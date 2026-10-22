@@ -87,3 +87,17 @@ def test_zero_length_reads_like_bedtools_coverage():
     reads = signal.Reads.from_intervals("t", np.array(["chr1"] * 7, dtype=object), starts, ends, 7)
     regions = pd.DataFrame({"chr": ["chr1", "chr1"], "start": [100, 300], "end": [200, 400]})
     assert reads.count(regions).tolist() == [2, 3]
+
+
+def test_read_bam_in_script_without_main_guard(tmp_path, mini):
+    import subprocess
+    import sys
+
+    script = tmp_path / "script.py"
+    script.write_text(
+        "from abcmodel import signal\n"
+        f"reads = signal.read_bam({str(mini / 'dhs.bam')!r}, threads=2)\n"
+        "print(sum(len(v) for v in reads.starts.values()))\n"
+    )
+    out = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=True)
+    assert int(out.stdout) > 0

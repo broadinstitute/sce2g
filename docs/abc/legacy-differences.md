@@ -70,6 +70,8 @@ default settings.
   replaced by `parameters.json`; gzip compression levels differ.
 - **Workflow.** Snakemake is replaced by `abc-model run`, which reads the legacy `config.yaml` and
   biosample table and keeps the output layout and file names.
+- **Documentation.** The legacy methods page described interpolating Hi-C bins with low SCALE
+  factors; neither pipeline does this, and the description was dropped.
 - **Dependencies.** bedtools, samtools and pyranges are no longer used. SciPy changed the formula of
   `interp1d` after version 1.13; `abc-model` uses the SciPy 1.13 formula for quantile normalization.
 
@@ -97,8 +99,6 @@ These are method conventions; the published thresholds were calibrated with them
 - chrY is not scored.
 - The Hi-C pseudocount, `min(powerlaw(d), powerlaw(5 kb))`, equals the powerlaw contact.
 - Self-promoter numerators are part of the denominator before their scores are set to 1.
-- Low-coverage Hi-C bins are not interpolated (the legacy documentation described this, but the code
-  never did it).
 - All alignments are counted (no duplicate or secondary filtering), and the BAM library size is the
   number of mapped records.
 - Zero-length reads count as 1 bp on each side when counting overlaps, as in bedtools

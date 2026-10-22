@@ -4,8 +4,9 @@
 pip install abc-model
 ```
 
-Python 3.12 or later. MACS3 3.1 is distributed as source on PyPI, so a C compiler is needed for
-`pip install`; with conda or pixi, install the `c-compiler` package first.
+Python 3.12 or later. MACS3 3.1 is distributed as source on PyPI, so `pip install` needs a C
+compiler. The pixi environment of this repository includes the compilers (`c-compiler`,
+`cxx-compiler`); in a conda environment, install those packages first.
 
 Optional extras:
 

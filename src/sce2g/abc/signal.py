@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import gzip
 import os
+import sys
 from array import array
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
@@ -140,7 +141,7 @@ def read_bam(path: PathLike, *, threads: int | None = None) -> Reads:
         chroms = [s.contig for s in stats if s.mapped + s.unmapped > 0]
     workers = min(threads or _available_cpus(), 8, len(chroms))
     if workers > 1:
-        with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
+        with ProcessPoolExecutor(workers, mp_context=_process_context()) as pool:
             parts = list(pool.map(_bam_chrom, [str(path)] * len(chroms), chroms))
     else:
         parts = [_bam_chrom(str(path), c) for c in chroms]
@@ -162,6 +163,11 @@ def _bam_chrom(path: str, chrom: str) -> tuple[np.ndarray, np.ndarray]:
             s.append(begin)
             e.append(stop if stop is not None and stop > begin else begin + 1)
     return np.frombuffer(s, dtype=np.int64), np.frombuffer(e, dtype=np.int64)
+
+
+def _process_context():
+    """Fork on Linux, so scripts without a ``__main__`` guard work; spawn elsewhere."""
+    return get_context("fork" if sys.platform.startswith("linux") else "spawn")
 
 
 def _available_cpus() -> int:
