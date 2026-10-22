@@ -13,7 +13,7 @@ all columns, at 6 decimals, ignoring row order.
 
 | Configuration | Inputs | Result with the shims |
 |---|---|---|
-| a | DNase + H3K27ac BAM, intact Hi-C (`.hic` over HTTPS) | identical |
+| a | DNase + H3K27ac BAM, intact Hi-C (`.hic` over HTTPS with hic-straw, local with hictkpy) | identical |
 | b | ATAC tagAlign, powerlaw | identical |
 | c | DNase + H3K27ac BAM, powerlaw | identical |
 | d | as c, 2,000 strongest peaks (C and en_US locales) | identical |
@@ -72,6 +72,9 @@ default settings.
   biosample table and keeps the output layout and file names.
 - **Documentation.** The legacy methods page described interpolating Hi-C bins with low SCALE
   factors; neither pipeline does this, and the description was dropped.
+- **Hi-C.** Local `.hic` files are read with hictkpy, URLs with hic-straw. The normalized counts
+  are identical; the mean row sum is summed in a different order, which leaves the outputs
+  unchanged at 6 decimals.
 - **Dependencies.** bedtools, samtools and pyranges are no longer used. SciPy changed the formula of
   `interp1d` after version 1.13; `abc-model` uses the SciPy 1.13 formula for quantile normalization.
 
@@ -92,7 +95,8 @@ For legacy peaks, run MACS2 instead: `abc-model call-peaks --executable macs2` o
 
 ## Kept as in the legacy pipeline
 
-These are method conventions; the published thresholds were calibrated with them.
+These are method conventions; the published thresholds were calibrated with them. See
+{doc}`conventions` for the effect of changing them.
 
 - The TSS of a minus-strand gene is its BED `end`.
 - Counts on chrX and chrY are doubled.

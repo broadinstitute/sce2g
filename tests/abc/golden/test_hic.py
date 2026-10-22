@@ -8,15 +8,24 @@ from tests.golden import legacy
 PRED = legacy.LEGACY / "tests" / "test_data" / "test_pred_df.tsv"
 pytestmark = [
     pytest.mark.golden,
-    pytest.mark.network,
     pytest.mark.slow,
     pytest.mark.skipif(not PRED.exists(), reason="legacy test data not available"),
 ]
+SOURCES = [
+    pytest.param(legacy.HIC_URL, "hicstraw", marks=pytest.mark.network, id="hicstraw-url"),
+    pytest.param(
+        str(legacy.HIC_LOCAL),
+        "hictkpy",
+        marks=pytest.mark.skipif(not legacy.HIC_LOCAL.exists(), reason="local .hic not available"),
+        id="hictkpy-local",
+    ),
+]
 
 
-def test_hic_streaming_matches_juicebox_values():
+@pytest.mark.parametrize(("path", "backend"), SOURCES)
+def test_hic_matches_juicebox_values(path, backend):
     pred = pd.read_csv(PRED, sep="\t")
-    hic = contact.HiC(legacy.HIC_URL, resolution=5000)
+    hic = contact.HiC(path, resolution=5000, backend=backend)
     enh_bin = np.floor(pred["enh_midpoint"] / 5000).astype(np.int64)
     tss_bin = np.floor(pred["TargetGeneTSS"] / 5000).astype(np.int64)
     values = hic.contacts("chr22", np.minimum(enh_bin, tss_bin), np.maximum(enh_bin, tss_bin))

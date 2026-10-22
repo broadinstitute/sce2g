@@ -9,6 +9,7 @@ Outputs go to `/scratch/$USER/abc-model` (`ABC_WORK` changes it).
 | `make_scatac.sh` | synthetic fragments, per-group tagAlign files and their legacy outputs |
 | `make_mini.sh` | the small inputs and legacy outputs in `tests/data/mini` |
 | `bench_genome.sh` | genome-wide K562 run of both pipelines, with timings |
+| `conventions.py` | effect of changing method conventions on the genome-wide K562 predictions |
 
 ```bash
 cd validation

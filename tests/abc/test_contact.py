@@ -72,3 +72,11 @@ class FakeHiC:
 def test_fit_powerlaw_recovers_exponent():
     fit = contact.fit_powerlaw(FakeHiC(), ["chr1"], max_distance=500_000)
     assert fit.gamma == pytest.approx(1.1, rel=0.05)
+
+
+def test_backend_selection():
+    assert contact.HiC("https://example.org/x.hic").backend == "hicstraw"
+    assert contact.HiC("/data/x.hic").backend == "hictkpy"
+    assert contact.HiC("/data/x.hic", backend="hicstraw").backend == "hicstraw"
+    with pytest.raises(ValueError, match="backend"):
+        contact.HiC("/data/x.hic", backend="cooler")

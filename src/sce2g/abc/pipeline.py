@@ -71,6 +71,7 @@ class Config:
     scale: float = contact.DEFAULT_SCALE
     pseudocount_distance: int = 5000
     scale_hic_using_powerlaw: bool = True
+    include_chry: bool = False
     score_column: str = "ABC.Score"
     threshold: float | None = None
     include_self_promoter: bool = True
@@ -201,6 +202,7 @@ def load_config(path: io.PathLike) -> Config:
         scale=pred.get("hic_scale", contact.DEFAULT_SCALE),
         pseudocount_distance=pred.get("hic_pseudocount_distance", 5000),
         scale_hic_using_powerlaw="--scale_hic_using_powerlaw" in flags,
+        include_chry=pred.get("include_chrY", "--include_chrY" in flags),
         score_column=filt.get("score_column", "ABC.Score"),
         threshold=filt.get("threshold"),
         include_self_promoter=filt.get("include_self_promoter", True),
@@ -396,6 +398,7 @@ class Run:
             scale=self.config.scale,
             scale_hic_using_powerlaw=self.config.scale_hic_using_powerlaw,
             pseudocount_distance=self.config.pseudocount_distance,
+            include_chry=self.config.include_chry,
             cell_type=sample.name,
         )
         is_expressed = pred["TargetGeneIsExpressed"].to_numpy(bool)

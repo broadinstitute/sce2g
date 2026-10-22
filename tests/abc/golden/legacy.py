@@ -30,6 +30,7 @@ HIC_URL = (
     "https://encode-public.s3.amazonaws.com/2022/05/15/"
     "0571c671-3645-4f92-beae-51dfd3f42c36/ENCFF621AIY.hic"
 )
+HIC_LOCAL = Path(os.environ.get("ABCMODEL_HIC", WORK / "hic" / "ENCFF621AIY.hic"))
 
 LEGACY_FILES = {
     "peaks": "Peaks/macs2_peaks.narrowPeak",
@@ -107,10 +108,13 @@ def chr22_samples() -> dict[str, Sample]:
         ),
         ("h_atac_k27", "main", "ATAC", {"ATAC": [atac], "H3K27ac": [k27]}, 0.016, {}),
     ]
-    return {
+    out = {
         name: Sample(name, acc, files, t, GOLDEN / run / name, **common, **extra)
         for name, run, acc, files, t, extra in rows
     }
+    local = Sample(**{**out["a_dhs_k27_hic"].__dict__, "hic": str(HIC_LOCAL)})
+    out["a_dhs_k27_hic_local"] = local
+    return out
 
 
 def scatac_samples() -> dict[str, Sample]:

@@ -183,9 +183,19 @@ def quantify(
 @click.option("--gamma", type=float, help="Powerlaw exponent of the sample.")
 @click.option("--scale", type=float, help="Powerlaw scale of the sample.")
 @click.option("--cell-type")
+@click.option("--include-chry", is_flag=True, help="Also score chrY.")
 @click.option("-o", "--outdir", required=True, type=click.Path())
 def predict(
-    enhancers, genes, accessibility, hic, hic_resolution, gamma, scale, cell_type, outdir
+    enhancers,
+    genes,
+    accessibility,
+    hic,
+    hic_resolution,
+    gamma,
+    scale,
+    cell_type,
+    include_chry,
+    outdir,
 ) -> None:
     """Score all element-gene pairs within 5 Mb."""
     import pandas as pd
@@ -201,6 +211,7 @@ def predict(
         gamma=gamma or contact.DEFAULT_GAMMA,
         scale=scale or contact.DEFAULT_SCALE,
         cell_type=cell_type,
+        include_chry=include_chry,
     )
     Path(outdir).mkdir(parents=True, exist_ok=True)
     expressed = pred["TargetGeneIsExpressed"].to_numpy(bool)

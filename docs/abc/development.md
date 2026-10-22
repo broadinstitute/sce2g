@@ -2,8 +2,9 @@
 
 The repository uses [pixi](https://pixi.sh) for environments.
 
-Environments: `default` (Python 3.12, with hic-straw for `.hic` files), `pandas2` (pandas 2.2)
-and `py313` (Python 3.13, without hic-straw, which has no 3.13 build).
+Environments: `default` (Python 3.12), `pandas2` (pandas 2.2) and `py313` (Python 3.13). All
+read local `.hic` files with hictkpy; `default` and `pandas2` also have hic-straw for URLs, which
+has no Python 3.13 build.
 
 ```bash
 pixi install

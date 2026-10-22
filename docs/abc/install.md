@@ -12,11 +12,12 @@ Optional extras:
 
 | Extra | Adds |
 |---|---|
-| `abc-model[hic]` | `.hic` files, local or over HTTP (hic-straw) |
+| `abc-model[hic]` | local `.hic` files (hictkpy) |
+| `abc-model[hic-url]` | `.hic` files streamed over HTTP (hic-straw, built from source) |
 | `abc-model[plot]` | QC plots (matplotlib) |
 | `abc-model[sc]` | AnnData and bigWig tracks for single-cell data (anndata, figwig) |
 
-hic-straw is also available from bioconda (`hic-straw`).
+hic-straw is also available from bioconda (`hic-straw`); both read the same normalized contacts.
 
 ## Development
 

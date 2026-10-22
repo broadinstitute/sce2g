@@ -24,6 +24,7 @@ pipeline
 single-cell
 tutorials/bulk
 methods
+conventions
 ```
 
 ```{toctree}

@@ -61,6 +61,7 @@ params_predict:
   hic_gamma: 1.024238616787792
   hic_scale: 5.9594510043736655
   hic_pseudocount_distance: 5000
+  include_chrY: false            # score chrY (male samples)
 
 params_filter_predictions:
   score_column: ABC.Score

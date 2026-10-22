@@ -32,6 +32,11 @@ class HiC:
 
     Contacts are read chromosome by chromosome. Each diagonal bin is replaced by the larger of
     its two neighbours, and all values are divided by the mean row sum of the matrix.
+
+    ``backend`` is ``"hictkpy"`` (local files), ``"hicstraw"`` (local files and URLs) or
+    ``"auto"``: hictkpy for local files when installed, hicstraw otherwise. Both give the same
+    normalized counts; the mean row sum can differ in the last bits because records are summed in
+    a different order.
     """
 
     path: str
@@ -39,9 +44,14 @@ class HiC:
     normalization: str = "SCALE"
     rows_per_query: int = 8000
     tss_hic_contribution: float = 100.0
+    backend: str = "auto"
 
     def __post_init__(self):
         self.path = str(self.path)
+        if self.backend not in ("auto", "hictkpy", "hicstraw"):
+            raise ValueError("backend must be 'auto', 'hictkpy' or 'hicstraw'")
+        if self.backend == "auto":
+            self.backend = "hictkpy" if _local(self.path) and _has("hictkpy") else "hicstraw"
 
     def contacts(self, chrom: str, bin1: np.ndarray, bin2: np.ndarray) -> np.ndarray:
         """Normalized contact between bins ``bin1 <= bin2``; NaN where the matrix has no entry."""
@@ -71,12 +81,45 @@ class HiC:
 
     def chromosomes(self) -> dict[str, int]:
         """Chromosome names and lengths in the file."""
+        if self.backend == "hictkpy":
+            import hictkpy
+
+            return dict(hictkpy.File(self.path, self.resolution).chromosomes())
         import hicstraw
 
         return {c.name: c.length for c in hicstraw.HiCFile(self.path).getChromosomes()}
 
     def _chunks(self, chrom: str, rows: _RowSums):
         """Yield sorted bin keys and diagonal-filled values per block of rows, updating ``rows``."""
+        if self.backend == "hictkpy":
+            yield from self._hictk_chunks(chrom, rows)
+        else:
+            yield from self._straw_chunks(chrom, rows)
+
+    def _hictk_chunks(self, chrom: str, rows: _RowSums):
+        import hictkpy
+
+        res = self.resolution
+        hic = hictkpy.File(self.path, res)
+        sizes = hic.chromosomes()
+        name = _match_chrom(chrom, sizes)
+        offset = hic.bins().get_id(name, 0)
+        weights = np.asarray(hic.weights(self.normalization), dtype=np.float64)
+        pixels = hic.fetch(name, normalization="NONE", count_type="float").to_df()
+        b1 = pixels["bin1_id"].to_numpy()
+        b2 = pixels["bin2_id"].to_numpy()
+        # same arithmetic as hic-straw: float32(count / (w1 * w2))
+        v = np.float32(pixels["count"].to_numpy() / (weights[b1] * weights[b2])).astype(np.float64)
+        keep = np.isfinite(v)
+        b1, b2, v = b1[keep] - offset, b2[keep] - offset, v[keep]
+        rows.resize(sizes[name] // res + 2)
+        rows.add(b1, b2, v)
+        keys = _bin_key(b1, b2)
+        order = np.argsort(keys, kind="stable")
+        keys, values = keys[order], v[order]
+        yield keys, _fill_diagonal(keys, values, res, self.tss_hic_contribution)
+
+    def _straw_chunks(self, chrom: str, rows: _RowSums):
         import hicstraw
 
         hic = hicstraw.HiCFile(self.path)
@@ -167,6 +210,16 @@ class _RowSums:
 def scale_to_reference(hic, powerlaw_contact, powerlaw_reference):
     """Rescale Hi-C contacts from the sample powerlaw to the reference powerlaw."""
     return hic * (powerlaw_reference / powerlaw_contact)
+
+
+def _local(path: str) -> bool:
+    return "://" not in path
+
+
+def _has(module: str) -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec(module) is not None
 
 
 def _bin_key(bin1: np.ndarray, bin2: np.ndarray) -> np.ndarray:
