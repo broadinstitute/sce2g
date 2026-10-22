@@ -1,0 +1,133 @@
+"""Readers and writers for genomic tables."""
+
+from __future__ import annotations
+
+import gzip
+import os
+from collections.abc import Sequence
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+PathLike = str | os.PathLike
+
+BED3 = ["chr", "start", "end"]
+NARROWPEAK = [*BED3, "name", "score", "strand", "signal", "pvalue", "qvalue", "summit"]
+GENE_BED = [*BED3, "name", "score", "strand", "Ensembl_ID", "gene_type"]
+
+
+def _open_text(path: PathLike):
+    path = Path(path)
+    if path.suffix == ".gz":
+        return gzip.open(path, "rt")
+    return path.open()
+
+
+def _header_lines(path: PathLike) -> int:
+    with _open_text(path) as f:
+        first = f.readline()
+    return int(first.startswith(("track", "browser")))
+
+
+def read_bed(path: PathLike, names: Sequence[str] | None = None) -> pd.DataFrame:
+    """Read a BED-like file.
+
+    Parameters
+    ----------
+    path
+        Plain or gzipped file. ``#`` comments and a leading ``track`` line are skipped.
+    names
+        Column names. By default ``chr``, ``start``, ``end``, ``name``, ``score``, ``strand``
+        and ``col<i>`` for further columns.
+    """
+    df = pd.read_csv(
+        path,
+        sep="\t",
+        header=None,
+        comment="#",
+        skiprows=_header_lines(path),
+        dtype={0: str},
+    )
+    if names is None:
+        default = [*BED3, "name", "score", "strand"]
+        names = default[: df.shape[1]] + [f"col{i}" for i in range(len(default), df.shape[1])]
+    df = df.iloc[:, : len(names)].copy()
+    df.columns = list(names)
+    df["start"] = df["start"].astype(np.int64)
+    df["end"] = df["end"].astype(np.int64)
+    return df
+
+
+def read_narrowpeak(path: PathLike) -> pd.DataFrame:
+    """Read a MACS narrowPeak file."""
+    return read_bed(path, NARROWPEAK)
+
+
+def read_chrom_sizes(path: PathLike) -> dict[str, int]:
+    """Read a two-column chromosome sizes file, keeping its order."""
+    df = pd.read_csv(path, sep="\t", header=None, usecols=[0, 1], dtype={0: str, 1: np.int64})
+    return dict(zip(df[0], df[1], strict=True))
+
+
+def read_genes(path: PathLike) -> pd.DataFrame:
+    """Read a gene BED file whose columns 7 and 8 are ``Ensembl_ID`` and ``gene_type``."""
+    genes = read_bed(path, GENE_BED)
+    ids = genes["Ensembl_ID"]
+    if ids.isna().all() or not ids.astype(str).str.contains("EN").all():
+        raise ValueError(f"{path}: column 7 must hold Ensembl gene IDs")
+    return genes
+
+
+def read_expression(path: PathLike) -> pd.Series:
+    """Read a headerless two-column table of gene id and expression.
+
+    Duplicate gene ids keep their maximum value.
+    """
+    df = pd.read_csv(path, sep="\t", header=None, usecols=[0, 1], names=["gene", "value"])
+    values = pd.to_numeric(df["value"], errors="coerce")
+    bad = values.isna() & df["value"].notna()
+    if bad.any():
+        raise ValueError(f"{path}: non-numeric expression value {df['value'][bad].iloc[0]!r}")
+    return values.groupby(df["gene"].astype(str)).max()
+
+
+def read_gene_list(path: PathLike) -> list[str]:
+    """Read one gene name per line."""
+    with _open_text(path) as f:
+        return [line.strip() for line in f if line.strip()]
+
+
+def write_table(df: pd.DataFrame, path: PathLike, *, na_rep: str = "") -> None:
+    """Write a tab-separated table with a header and floats at 6 decimals.
+
+    The text is the same as pandas ``to_csv`` with ``float_format="%.6f"``; ``.gz`` paths are
+    gzip-compressed.
+    """
+    data = format_table(df, na_rep=na_rep).encode()
+    if str(path).endswith(".gz"):
+        from isal import igzip
+
+        data = igzip.compress(data, 2)
+    Path(path).write_bytes(data)
+
+
+def format_table(df: pd.DataFrame, *, na_rep: str = "") -> str:
+    """Tab-separated text of a table, as written by :func:`write_table`."""
+    import polars as pl
+
+    out = df.copy()
+    for col in out.columns:
+        if out[col].dtype == bool:
+            out[col] = np.where(out[col].to_numpy(), "True", "False")
+    table = pl.from_pandas(out)
+    floats = [c for c, t in table.schema.items() if t in (pl.Float32, pl.Float64)]
+    table = table.with_columns([pl.col(c).fill_nan(None) for c in floats])
+    return table.write_csv(
+        separator="\t", float_precision=6, float_scientific=False, null_value=na_rep
+    )
+
+
+def write_bed(df: pd.DataFrame, path: PathLike) -> None:
+    """Write a headerless tab-separated file."""
+    df.to_csv(path, sep="\t", index=False, header=False)

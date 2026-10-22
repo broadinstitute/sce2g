@@ -1,0 +1,32 @@
+[workspace]
+name = "abc-legacy"
+description = "Pinned legacy ABC environment (commit 92ac503) used only to generate golden outputs."
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = { version = "==3.10.14", build = "hd12c33a_0_cpython" }
+numpy = { version = "==1.26.4", build = "py310hb13e2d6_0" }
+pandas = { version = "==2.2.2", build = "py310hf9f9076_1" }
+scipy = { version = "==1.13.1", build = "py310h93e2701_0" }
+pyranges = { version = "==0.0.129", build = "pyh7cba7a3_0" }
+pyrle = { version = "==0.0.40", build = "py310h4b81fae_0" }
+ncls = { version = "==0.0.68", build = "py310h4b81fae_2" }
+sorted_nearest = { version = "==0.0.39", build = "py310h4b81fae_1" }
+pysam = { version = "==0.22.1", build = "py310h41dec4a_0" }
+pybigwig = { version = "==0.3.22", build = "py310h79000e5_2" }
+hic-straw = "==1.3.1"
+bedtools = { version = "==2.26.0", build = "0" }
+macs2 = { version = "==2.2.9.1", build = "py310h4b81fae_0" }
+samtools = { version = "==1.20", build = "h50ea8bc_0" }
+htslib = { version = "==1.20", build = "h81da01d_0" }
+tabix = { version = "==1.11", build = "hdfd78af_0" }
+snakemake-minimal = { version = "==7.32.4", build = "pyhdfd78af_1" }
+matplotlib = { version = "==3.8.4", build = "py310hff52083_2" }
+seaborn = { version = "==0.13.2", build = "hd8ed1ab_2" }
+click = { version = "==8.1.7", build = "unix_pyh707e725_0" }
+pyyaml = { version = "==6.0.1", build = "py310h2372a71_1" }
+packaging = "*"
+pytest = { version = "==8.2.1", build = "pyhd8ed1ab_0" }
+pytest-xdist = { version = "==3.5.0", build = "pyhd8ed1ab_0" }
+ucsc-bedgraphtobigwig = "*"

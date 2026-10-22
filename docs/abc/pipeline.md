@@ -1,0 +1,105 @@
+# Pipeline
+
+`abc-model run` runs every step for each biosample. It reads the config and biosample table of
+the legacy ABC pipeline and writes the same files.
+
+```bash
+abc-model run --config config.yaml                 # all biosamples
+abc-model run --config config.yaml -b K562         # one biosample
+abc-model run --config config.yaml --steps predictions,filter --force
+```
+
+Steps skip outputs that already exist; `--force` recomputes them.
+
+## Biosample table
+
+| Column | Content |
+|---|---|
+| `biosample` | Name, used for the output directory and the `CellType` column. |
+| `DHS` / `ATAC` | Accessibility files, comma-separated: BAM, tagAlign, bigWig, or one fragment file (`*fragments*.tsv.gz`, read as in the legacy scATAC-seq conversion). Give exactly one of the two. |
+| `H3K27ac` | Optional H3K27ac files. |
+| `default_accessibility_feature` | `DHS` or `ATAC`, matching the column used. |
+| `HiC_file`, `HiC_type`, `HiC_resolution` | Optional `.hic` file or URL, `hic`, `5000`. Without them contact is the powerlaw. |
+| `alt_TSS`, `alt_genes` | Optional promoter regions and gene annotation replacing the defaults. |
+| `expression` | Optional expression tables (gene, value; no header), comma-separated. |
+| `peaks` | Optional narrowPeak file with summits, used instead of calling peaks (needed for bigWig inputs). |
+
+## Config
+
+All keys are optional except `biosamplesTable`.
+
+```yaml
+biosamplesTable: biosamples.tsv
+results_dir: results
+genome: hg38                     # packaged references: hg38 or hg19
+parquet: false                   # also write all pairs to EnhancerPredictionsAllPutative.parquet
+
+ref:                             # replace packaged references
+  chrom_sizes: ...
+  regions_blocklist: ...
+  genes: ...
+  genome_tss: ...
+  ubiquitous_genes: ...
+  qnorm: ...
+  abc_thresholds: ...
+
+params_macs:
+  pval: 0.1
+  genome_size: hs
+  threads: 8
+  executable: macs3              # or macs2 for legacy peaks
+
+params_candidate:
+  peakExtendFromSummit: 250
+  nStrongestPeaks: 150000
+
+params_neighborhoods:
+  use_qnorm: true
+
+params_predict:
+  flags: "--scale_hic_using_powerlaw"
+  hic_gamma: 1.024238616787792
+  hic_scale: 5.9594510043736655
+  hic_pseudocount_distance: 5000
+
+params_filter_predictions:
+  score_column: ABC.Score
+  threshold: null                # null: recommended threshold for the inputs
+  include_self_promoter: true
+  only_expressed_genes: false
+```
+
+## Outputs
+
+```
+results/<biosample>/
+  Peaks/          macs2_peaks.narrowPeak(.sorted), macs2_summits.bed,
+                  macs2_peaks.narrowPeak.sorted.candidateRegions.bed
+  Neighborhoods/  EnhancerList.txt/.bed, GeneList.txt/.bed, GeneList.TSS1kb.bed
+  Predictions/    EnhancerPredictionsAllPutative.tsv.gz              all pairs, expressed genes
+                  EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz
+                  EnhancerPredictionsFull_<label>.tsv                thresholded pairs
+                  EnhancerPredictions_<label>.tsv                    thresholded, main columns
+                  EnhancerPredictionsFull_<label>.bedpe.gz
+                  GenePredictionStats_<label>.tsv
+                  EnhancerPredictionsAllPutative.ForVariantOverlap.shrunk150bp.tsv.gz
+  Metrics/        QCSummary_<label>.tsv, QCPlots_<label>.pdf
+  parameters.json
+```
+
+`<label>` is `threshold<value>_self_promoter`.
+
+## Slurm
+
+Run biosamples in parallel with a job array:
+
+```bash
+#!/bin/bash
+#SBATCH -J abc
+#SBATCH -c 4
+#SBATCH --mem=32G
+#SBATCH --array=1-12%4
+#SBATCH -o logs/%x-%A_%a.out
+name=$(awk -v n=$((SLURM_ARRAY_TASK_ID + 1)) 'NR == n {print $1}' biosamples.tsv)
+abc-model run --config config.yaml -b "$name" --threads "$SLURM_CPUS_PER_TASK"
+```

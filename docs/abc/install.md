@@ -1,0 +1,32 @@
+# Installation
+
+```bash
+pip install abc-model
+```
+
+Python 3.12 or later. MACS3 3.1 is distributed as source on PyPI, so a C compiler is needed for
+`pip install`; with conda or pixi, install the `c-compiler` package first.
+
+Optional extras:
+
+| Extra | Adds |
+|---|---|
+| `abc-model[hic]` | `.hic` files, local or over HTTP (hic-straw) |
+| `abc-model[plot]` | QC plots (matplotlib) |
+| `abc-model[sc]` | AnnData and bigWig tracks for single-cell data (anndata, figwig) |
+
+hic-straw is also available from bioconda (`hic-straw`).
+
+## Development
+
+The repository uses [pixi](https://pixi.sh):
+
+```bash
+pixi install
+pixi run test
+pixi run lint
+pixi run docs
+```
+
+`pixi run lint` runs the pre-commit hooks: ruff, formatting, and a 512 KB limit on committed files.
+Install the git hook once with `pixi run pre-commit install`. See {doc}`development`.

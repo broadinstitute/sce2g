@@ -1,0 +1,89 @@
+import gzip
+
+import numpy as np
+import pandas as pd
+import pysam
+
+from abcmodel import signal
+
+
+def regions_on(chrom, starts, width):
+    starts = np.asarray(starts)
+    return pd.DataFrame({"chr": chrom, "start": starts, "end": starts + width})
+
+
+def test_bam_counts_match_pysam(mini):
+    path = mini / "dhs.bam"
+    reads = signal.read_bam(path)
+    regions = regions_on("chr22", np.arange(19_500_000, 20_500_000, 7_919), 500)
+    with pysam.AlignmentFile(str(path)) as bam:
+        want = [
+            bam.count("chr22", s, e) for s, e in zip(regions["start"], regions["end"], strict=True)
+        ]
+        assert reads.total == bam.mapped
+    assert reads.count(regions).tolist() == want
+
+
+def test_tagalign_counts_and_total(mini):
+    path = mini / "atac.tagAlign.gz"
+    reads = signal.read_tagalign(path)
+    with gzip.open(path, "rt") as f:
+        rows = [line.split("\t")[:3] for line in f]
+    assert reads.total == len(rows)
+    starts = np.array([int(r[1]) for r in rows])
+    ends = np.array([int(r[2]) for r in rows])
+    regions = regions_on("chr22", [19_600_000, 19_800_000, 20_100_000], 1_000)
+    want = [
+        int(((starts < e) & (ends > s)).sum())
+        for s, e in zip(regions["start"], regions["end"], strict=True)
+    ]
+    assert reads.count(regions).tolist() == want
+
+
+def test_sex_chromosomes_are_doubled():
+    reads = signal.Reads.from_intervals(
+        "x", np.array(["chrX", "chr1"], dtype=object), np.array([10, 10]), np.array([20, 20]), 2
+    )
+    regions = pd.DataFrame({"chr": ["chrX", "chr1"], "start": [0, 0], "end": [100, 100]})
+    assert signal.count(reads, regions).tolist() == [2, 1]
+    assert signal.count(reads, regions, double_sex_chromosomes=False).tolist() == [1, 1]
+
+
+def test_mean_count_averages_sources():
+    a = signal.Reads.from_intervals(
+        "a", np.array(["chr1"], dtype=object), np.array([5]), np.array([6]), 1
+    )
+    b = signal.Reads.from_intervals(
+        "b", np.array(["chr1"] * 2, dtype=object), np.array([5, 7]), np.array([6, 8]), 2
+    )
+    regions = pd.DataFrame({"chr": ["chr1"], "start": [0], "end": [10]})
+    assert signal.mean_count([a, b], regions).tolist() == [1.5]
+
+
+def test_bigwig_sum_and_total(tmp_path):
+    import pyBigWig
+
+    path = tmp_path / "t.bw"
+    bw = pyBigWig.open(str(path), "w")
+    bw.addHeader([("chr1", 1000), ("chr2", 500)])
+    bw.addEntries(["chr1", "chr1"], [10, 100], ends=[20, 200], values=[0.5, 2.0])
+    bw.close()
+    track = signal.BigWig.open(path)
+    assert track.total == 0.5 * 10 + 2.0 * 100
+    regions = pd.DataFrame(
+        {"chr": ["chr1", "chr2", "chr3"], "start": [0, 0, 0], "end": [150, 100, 10]}
+    )
+    assert track.count(regions).tolist() == [5.0 + 100.0, 0.0, 0.0]
+
+
+def test_load_dispatches_on_name(mini):
+    assert isinstance(signal.load(mini / "dhs.bam"), signal.Reads)
+    assert isinstance(signal.load(mini / "atac.tagAlign.gz"), signal.Reads)
+
+
+def test_zero_length_reads_like_bedtools_coverage():
+    starts = np.array([99, 150, 199, 200, 250, 300, 400])
+    ends = np.array([100, 150, 200, 201, 350, 300, 400])
+    reads = signal.Reads.from_intervals("t", np.array(["chr1"] * 7, dtype=object), starts, ends, 7)
+    regions = pd.DataFrame({"chr": ["chr1", "chr1"], "start": [100, 300], "end": [200, 400]})
+    assert reads.count(regions).tolist() == [2, 3]

@@ -1,0 +1,2 @@
+biosamplesTable: "${CONFIGS}/main_biosamples.tsv"
+results_dir: "${OUT}/"
