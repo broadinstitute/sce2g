@@ -33,6 +33,11 @@ abc-model = { git = "ssh://git@github.com/broadinstitute/abc-model.git", tag = "
 macs3 = ">=3.1"
 deflate = ">=0.9"
 fast_kendall_sc = ">=1.0"
+snapatac2 = ">=2.9"
+
+[pypi-options.dependency-overrides]
+# snapatac2 pins macs3<3.1; sce2g calls peaks with MACS3 3.1 through abc-model
+macs3 = ">=3.1"
 
 [feature.py313.dependencies]
 python = "3.13.*"

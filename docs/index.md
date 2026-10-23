@@ -8,6 +8,7 @@ experiment. It is a Python rewrite of [scE2G](https://github.com/EngreitzLab/scE
 :maxdepth: 2
 :caption: Guide
 
+install
 quickstart
 pipeline
 training
