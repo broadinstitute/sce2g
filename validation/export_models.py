@@ -14,7 +14,8 @@ from pathlib import Path
 def coefficients(path: Path) -> dict:
     with open(path, "rb") as f:
         model = pickle.load(f)
-    assert type(model).__name__ == "LogisticRegression" and list(model.classes_) == [0, 1]
+    assert type(model).__name__ == "LogisticRegression"
+    assert list(model.classes_) == [0, 1]
     return {
         "coef": [float(c) for c in model.coef_[0]],
         "intercept": float(model.intercept_[0]),
