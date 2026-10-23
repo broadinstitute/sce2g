@@ -1,0 +1,15 @@
+# Legacy scE2G runner (as workflow/envs/run_snakemake.yml); rule envs are built by snakemake --use-conda.
+[workspace]
+name = "sce2g-validation"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.11.*"
+snakemake = "7.*"
+mamba = "==1.5.11"
+pytest = "*"
+pytest-xdist = "*"
+pandas = "*"
+numpy = "*"
+pyyaml = "*"
