@@ -22,7 +22,7 @@ def test_reference_files(genome):
     ref = abc.reference.load(genome)
     for path in (ref.chrom_sizes, ref.qnorm, ref.ubiquitous_genes, ref.thresholds):
         assert path.read_text().strip()
-    for path in (ref.genes, ref.tss, ref.blocklist):
+    for path in (ref.genes, ref.tss, ref.exclusion_list):
         with gzip.open(path, "rt") as f:
             assert f.readline().strip()
 

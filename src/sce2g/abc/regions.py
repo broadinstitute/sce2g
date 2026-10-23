@@ -38,7 +38,7 @@ def candidates(
     signal: Sequence[_signal.Source | io.PathLike],
     chrom_sizes: Mapping[str, int],
     *,
-    blocklist: pd.DataFrame | io.PathLike | None = None,
+    exclusion_list: pd.DataFrame | io.PathLike | None = None,
     include: pd.DataFrame | io.PathLike | None = None,
     n_strongest: int = 150_000,
     extend: int = 250,
@@ -48,12 +48,13 @@ def candidates(
     Parameters
     ----------
     peaks
-        narrowPeak table with a ``summit`` offset column, e.g. from :func:`abcmodel.peaks.call`.
+        Peaks, e.g. from :func:`abcmodel.peaks.call`. The ``summit`` column is the offset of the
+        summit from ``start``; without it, the summit is the peak center.
     signal
         Accessibility files or loaded sources used to rank peaks; counts are averaged.
     chrom_sizes
         Chromosome sizes; also defines the sort order.
-    blocklist
+    exclusion_list
         Regions to remove.
     include
         Regions always added, typically gene promoters (TSS ± 250 bp).
@@ -71,13 +72,16 @@ def candidates(
     counts = _signal.mean_count(sources, peaks)
     top = strongest(peaks, counts, n_strongest, chrom_sizes)
     kept = peaks[_intervals.overlaps_any(peaks, top)]
-    summit = kept["start"].to_numpy() + kept["summit"].to_numpy()
+    if "summit" in kept:
+        summit = kept["start"].to_numpy() + kept["summit"].to_numpy()
+    else:
+        summit = (kept["start"].to_numpy() + kept["end"].to_numpy()) // 2
     regions = pd.DataFrame({"chr": kept["chr"].to_numpy(), "start": summit, "end": summit})
     regions = _intervals.slop(regions, extend, chrom_sizes)
     regions = _intervals.merge(_intervals.sort(regions, chrom_sizes))
-    if blocklist is not None:
-        blocked = _as_regions(blocklist)
-        regions = regions[~_intervals.overlaps_any(regions, blocked)]
+    if exclusion_list is not None:
+        excluded = _as_regions(exclusion_list)
+        regions = regions[~_intervals.overlaps_any(regions, excluded)]
     if include is not None:
         extra = _as_regions(include)
         extra = extra[_intervals.in_bounds(extra, chrom_sizes)]

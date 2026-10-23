@@ -90,7 +90,7 @@ def call_peaks(files, outdir, pvalue, genome_size, threads, executable) -> None:
     "--genome", default="hg38", show_default=True, help="Packaged reference for defaults."
 )
 @click.option("--chrom-sizes", type=click.Path(exists=True))
-@click.option("--blocklist", type=click.Path(exists=True))
+@click.option("--exclusion-list", type=click.Path(exists=True))
 @click.option(
     "--include",
     type=click.Path(exists=True),
@@ -100,17 +100,17 @@ def call_peaks(files, outdir, pvalue, genome_size, threads, executable) -> None:
 @click.option("--extend", default=250, show_default=True)
 @click.option("-o", "--out", required=True, type=click.Path())
 def candidates(
-    peak_file, signal, genome, chrom_sizes, blocklist, include, n_strongest, extend, out
+    peak_file, signal, genome, chrom_sizes, exclusion_list, include, n_strongest, extend, out
 ) -> None:
     """Make candidate elements from peak summits."""
     from abcmodel import io, reference, regions
 
     ref = reference.load(genome)
     table = regions.candidates(
-        io.read_narrowpeak(peak_file),
+        io.read_peaks(peak_file),
         signal,
         io.read_chrom_sizes(chrom_sizes or ref.chrom_sizes),
-        blocklist=blocklist or ref.blocklist,
+        exclusion_list=exclusion_list or ref.exclusion_list,
         include=include or ref.tss,
         n_strongest=n_strongest,
         extend=extend,

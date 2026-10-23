@@ -9,10 +9,10 @@ on 8 CPUs. Legacy: Snakemake pipeline at commit `92ac503` in its pinned environm
 | Peak calling (MACS2 2.2.9.1 / MACS3 3.1.0) | 320 s | 21 s |
 | Candidate regions | 209 s | 5 s |
 | Element and gene activity | 196 s | 2 s |
-| Predictions (13.6 million pairs, written as `.tsv.gz`) | 743 s | 16 s |
+| Predictions (13.6 million pairs, written as `.tsv.gz`) | 743 s | 10 s |
 | Thresholding | 59 s | 3 s |
 | QC | 4 s | 2 s |
-| **Total** (`abc-model run`) | **1,534 s** | **49 s** |
+| **Total** (`abc-model run`) | **1,534 s** | **42 s** |
 
 The candidate-region time of `abc-model` includes reading both BAM files once; later steps reuse
 the reads in memory.
@@ -26,8 +26,9 @@ the reads in memory.
   that are not plain BGZF-compressed BAM are read with pysam.
 - **Peak calling** is MACS3's own: threads to read the input and worker processes to call peaks,
   up to `threads` (`params_macs`, `--threads`).
-- **Tables** are formatted by polars and gzip-compressed by ISA-L on threads. Writing the floats
-  at 6 decimals, as legacy did, takes most of the time of the prediction step.
+- **Tables** are formatted by numba kernels and gzip-compressed by ISA-L, both on threads, with
+  the same text as pandas `to_csv`. A float is written from `round(x * 1e6)` when that is its
+  exact rounding to 6 decimals, and by Python otherwise (about 1 value in 10,000).
 
 ## Notebooks
 

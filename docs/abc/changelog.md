@@ -7,6 +7,12 @@ First release of the Python rewrite of the ABC pipeline (legacy commit `92ac503`
 - Python API (`abcmodel.io`, `regions`, `activity`, `contact`, `predict`, `score`, `sc`) and the
   `abc-model` command line, replacing the Snakemake workflow.
 - Peak calling with MACS3, in-process (in a child process from notebooks, see {doc}`performance`).
-- BAM files decoded with libdeflate and numba on threads.
+- BAM files decoded with libdeflate and numba on threads; tables written by numba kernels on
+  threads, with the same text as pandas.
+- Gene annotation from a GENCODE release or GTF (`ref: gencode`), recorded in `parameters.json`.
+- Peaks from narrowPeak or BED files (`.gz` too); BED peaks use their centers as summits.
+- Single-cell peak calling runs all groups in one MACS3 process.
+- "Blocklist" is now "exclusion list" (`exclusion_list`, `regions_exclusion_list`); the legacy
+  config key `regions_blocklist` is still read.
 - Pseudobulk single-cell ATAC-seq from fragment files, with counting flavors.
 - Legacy bugs fixed, see {doc}`legacy-differences`.

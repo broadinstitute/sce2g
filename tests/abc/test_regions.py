@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from abcmodel import regions, signal
 
@@ -47,11 +48,35 @@ def test_candidates_from_summits():
         np.array([1110, 1160, 1360, 1370, 9110, 160]),
         6,
     )
-    blocklist = pd.DataFrame({"chr": ["chr1"], "start": [9000], "end": [9100]})
+    exclusion_list = pd.DataFrame({"chr": ["chr1"], "start": [9000], "end": [9100]})
     include = pd.DataFrame({"chr": ["chr1"], "start": [50_000], "end": [50_500]})
     out = regions.candidates(
-        pk, [reads], SIZES, blocklist=blocklist, include=include, n_strongest=2
+        pk, [reads], SIZES, exclusion_list=exclusion_list, include=include, n_strongest=2
     )
     assert out.values.tolist() == [["chr1", 950, 1650], ["chr1", 50_000, 50_500]]
     out = regions.candidates(pk, [reads], SIZES, n_strongest=3)
     assert out.values.tolist() == [["chr1", 950, 1650], ["chr1", 8800, 9300], ["chr2", 0, 360]]
+
+
+@pytest.mark.parametrize(
+    "name", ["peaks.bed", "peaks.bed.gz", "peaks.narrowPeak", "peaks.narrowPeak.gz"]
+)
+def test_read_peaks_formats(tmp_path, name):
+    import gzip
+
+    from abcmodel import io
+
+    rows = ["chr1\t100\t201\tp1\t0\t.\t5\t3\t2\t30", "chr1\t500\t600\tp2\t0\t.\t5\t3\t2\t10"]
+    if "bed" in name:
+        rows = ["\t".join(r.split("\t")[:3]) for r in rows]
+    text = "\n".join(rows) + "\n"
+    path = tmp_path / name
+    if name.endswith(".gz"):
+        with gzip.open(path, "wt") as f:
+            f.write(text)
+    else:
+        path.write_text(text)
+    peaks = io.read_peaks(path)
+    expected = [30, 10] if "narrowPeak" in name else [50, 50]
+    assert peaks["summit"].tolist() == expected
+    assert peaks["start"].tolist() == [100, 500]

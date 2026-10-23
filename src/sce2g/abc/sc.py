@@ -57,7 +57,7 @@ def predict_groups(
     flavor
         Counting flavor, see :func:`abcmodel.signal.read_fragments`.
     genome
-        Packaged reference used for chromosome sizes, blocklist and defaults.
+        Packaged reference used for chromosome sizes, exclusion list and defaults.
     genes, tss
         Gene annotation and promoter regions; default to the packaged reference.
     candidate_regions
@@ -65,7 +65,8 @@ def predict_groups(
         group from peaks.
     group_peaks
         narrowPeak tables per group. Missing groups get peaks from MACS3, called on the group's
-        fragments split into reads as in ABC's scATAC-seq tagAlign conversion.
+        fragments split into reads as in ABC's scATAC-seq tagAlign conversion, all in one
+        process.
     hic
         Hi-C contacts; without it, contact is the powerlaw.
     threshold
@@ -95,24 +96,29 @@ def predict_groups(
     ubiquitous = io.read_gene_list(ref.ubiquitous_genes)
     chroms, starts, ends, codes, labels = _signal._read_fragment_table(fragments, groups)
     base = Path(fragments).name
-    tables = []
+    kept = {}
     for i, group in enumerate(labels):
         rows = codes == i
-        c, s, e = chroms[rows], starts[rows], ends[rows]
-        source = _signal._fragment_source(f"{base}.{group}", c, s, e, flavor)
+        fragments_of_group = chroms[rows], starts[rows], ends[rows]
+        source = _signal._fragment_source(f"{base}.{group}", *fragments_of_group, flavor)
         if source.total < min_reads:
             log.info("skipping group %s: library size %d", group, source.total)
             continue
+        kept[group] = fragments_of_group, source
+    group_peaks = dict(group_peaks or {})
+    if candidate_regions is None:
+        missing = {g: f for g, (f, _) in kept.items() if g not in group_peaks}
+        if missing:
+            group_peaks.update(peaks.call_fragment_groups(missing, workdir=workdir))
+    tables = []
+    for group, (_, source) in kept.items():
         cand = candidate_regions
         if cand is None:
-            pk = (group_peaks or {}).get(group)
-            if pk is None:
-                pk = peaks.call_fragments(c, s, e, name=str(group), workdir=workdir)
             cand = regions.candidates(
-                pk,
+                group_peaks[group],
                 [source],
                 sizes,
-                blocklist=ref.blocklist,
+                exclusion_list=ref.exclusion_list,
                 include=include,
                 n_strongest=n_strongest,
             )

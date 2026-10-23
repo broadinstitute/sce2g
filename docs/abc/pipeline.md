@@ -22,7 +22,7 @@ Steps skip outputs that already exist; `--force` recomputes them.
 | `HiC_file`, `HiC_type`, `HiC_resolution` | Optional `.hic` file or URL, `hic`, `5000`. Without them contact is the powerlaw. |
 | `alt_TSS`, `alt_genes` | Optional promoter regions and gene annotation replacing the defaults. |
 | `expression` | Optional expression tables (gene, value; no header), comma-separated. |
-| `peaks` | Optional narrowPeak file with summits, used instead of calling peaks (needed for bigWig inputs). |
+| `peaks` | Optional peak file used instead of calling peaks (needed for bigWig inputs): narrowPeak with summits, or BED, whose peak centers are used as summits. |
 
 ## Config
 
@@ -36,9 +36,11 @@ parquet: false                   # also write all pairs to EnhancerPredictionsAl
 
 ref:                             # replace packaged references
   chrom_sizes: ...
-  regions_blocklist: ...
-  genes: ...
+  regions_exclusion_list: ...     # legacy key regions_blocklist also accepted
+  genes: ...                     # gene BED; or instead:
   genome_tss: ...
+  gencode: 44                    # GENCODE release, or a GTF path or URL
+  gene_types: [protein_coding, lncRNA]
   ubiquitous_genes: ...
   qnorm: ...
   abc_thresholds: ...
@@ -69,6 +71,22 @@ params_filter_predictions:
   include_self_promoter: true
   only_expressed_genes: false
 ```
+
+## Gene annotation
+
+By default genes come from the packaged legacy list: one canonical RefSeq promoter per GENCODE v29
+gene (20,666 genes on hg38). The recommended thresholds were calibrated with it.
+
+`gencode` builds the gene and TSS files from a GENCODE basic annotation instead, written once to
+`<results_dir>/Reference/`. Each gene of `gene_types` spans its Ensembl canonical transcript (the
+MANE Select transcript for protein-coding genes), or its gene record when it has none, and its TSS
+is that transcript's first base. Of genes with the same name, a protein-coding gene and a gene off
+chrY are kept. GENCODE v44 gives 38,854 genes; of the 20,540 genes shared with the packaged list,
+11% have the same TSS and 91% a TSS within 1 kb.
+
+The source, its sha256, the gene types and the number of genes are recorded under `annotation` in
+`parameters.json`. From Python: `abcmodel.reference.genes_from_gtf` and
+`abcmodel.reference.tss_regions`.
 
 ## Outputs
 

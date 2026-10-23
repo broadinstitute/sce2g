@@ -54,9 +54,12 @@ class Config:
     results_dir: str = "results"
     genome: str = "hg38"
     chrom_sizes: str | None = None
-    blocklist: str | None = None
+    exclusion_list: str | None = None
     genes: str | None = None
     tss: str | None = None
+    gencode: str | None = None
+    gene_types: tuple[str, ...] = reference.GENE_TYPES
+    annotation: dict | None = None
     ubiquitous_genes: str | None = None
     qnorm: str | None = None
     use_qnorm: bool = True
@@ -80,10 +83,13 @@ class Config:
 
     def __post_init__(self):
         ref = reference.load(self.genome)
+        if self.gencode is not None and (self.genes or self.tss):
+            raise ValueError("set either gencode or genes and genome_tss, not both")
         self.chrom_sizes = self.chrom_sizes or str(ref.chrom_sizes)
-        self.blocklist = self.blocklist or str(ref.blocklist)
-        self.genes = self.genes or str(ref.genes)
-        self.tss = self.tss or str(ref.tss)
+        self.exclusion_list = self.exclusion_list or str(ref.exclusion_list)
+        if self.gencode is None:
+            self.genes = self.genes or str(ref.genes)
+            self.tss = self.tss or str(ref.tss)
         self.ubiquitous_genes = self.ubiquitous_genes or str(ref.ubiquitous_genes)
         self.qnorm = self.qnorm or str(ref.qnorm)
         self.thresholds = self.thresholds or str(ref.thresholds)
@@ -185,9 +191,11 @@ def load_config(path: io.PathLike) -> Config:
         results_dir=raw.get("results_dir", "results"),
         genome=raw.get("genome", "hg38"),
         chrom_sizes=ref.get("chrom_sizes"),
-        blocklist=ref.get("regions_blocklist"),
+        exclusion_list=ref.get("regions_exclusion_list") or ref.get("regions_blocklist"),
         genes=ref.get("genes"),
         tss=ref.get("genome_tss"),
+        gencode=None if ref.get("gencode") is None else str(ref["gencode"]),
+        gene_types=tuple(ref.get("gene_types", reference.GENE_TYPES)),
         ubiquitous_genes=ref.get("ubiquitous_genes"),
         qnorm=ref.get("qnorm"),
         use_qnorm=neigh.get("use_qnorm", True),
@@ -277,6 +285,8 @@ class Run:
     def run(self, steps: Sequence[str] = STEPS) -> None:
         """Run ``steps`` in pipeline order."""
         self.root.mkdir(parents=True, exist_ok=True)
+        if self.config.gencode is not None and self.config.annotation is None:
+            prepare_gencode(self.config)
         for step in STEPS:
             if step in steps:
                 log.info("%s: %s", self.sample.name, step)
@@ -289,7 +299,7 @@ class Run:
             return
         self.peaks_file.parent.mkdir(parents=True, exist_ok=True)
         if self.sample.peaks:
-            table = io.read_narrowpeak(self.sample.peaks)
+            table = io.read_peaks(self.sample.peaks)
             io.write_bed(table, self.peaks_file)
         else:
             accessibility = self.sample.signal[self.sample.accessibility]
@@ -322,7 +332,7 @@ class Run:
             io.read_narrowpeak(self.sorted_peaks_file),
             self.signals[self.sample.accessibility],
             self.chrom_sizes,
-            blocklist=self.config.blocklist,
+            exclusion_list=self.config.exclusion_list,
             include=self.sample.tss or self.config.tss,
             n_strongest=self.config.n_strongest_peaks,
             extend=self.config.peak_extend,
@@ -402,8 +412,9 @@ class Run:
             cell_type=sample.name,
         )
         is_expressed = pred["TargetGeneIsExpressed"].to_numpy(bool)
-        io.write_table(pred[is_expressed], expressed_file, na_rep="NaN")
-        io.write_table(pred[~is_expressed], other_file, na_rep="NaN")
+        io.write_tables(
+            pred, {expressed_file: is_expressed, other_file: ~is_expressed}, na_rep="NaN"
+        )
         if self.config.parquet:
             pred.to_parquet(self.predictions("EnhancerPredictionsAllPutative.parquet"))
         overlap = score.variant_overlap(
@@ -518,6 +529,51 @@ class Run:
         }
         with open(self.root / "parameters.json", "w") as f:
             json.dump(params, f, indent=2, default=_json_default)
+
+
+def prepare_gencode(config: Config) -> None:
+    """Write gene and TSS files from ``config.gencode`` and record where they come from.
+
+    ``gencode`` is a release number, or the path or URL of a GENCODE GTF. The files are written
+    once into ``<results_dir>/Reference``.
+    """
+    source = config.gencode
+    url = reference.gencode_url(source, config.genome) if source.isdigit() else source
+    gtf = reference.fetch(url) if "://" in url else Path(url)
+    stem = gtf.name.removesuffix(".gz").removesuffix(".gtf")
+    outdir = Path(config.results_dir) / "Reference"
+    genes_file = outdir / f"{stem}.genes.bed.gz"
+    tss_file = outdir / f"{stem}.tss500bp.bed.gz"
+    info_file = outdir / f"{stem}.json"
+    if info_file.exists():
+        info = json.loads(info_file.read_text())
+    else:
+        outdir.mkdir(parents=True, exist_ok=True)
+        genes = reference.genes_from_gtf(gtf, config.gene_types)
+        io.write_bed(genes, genes_file)
+        io.write_bed(reference.tss_regions(genes), tss_file)
+        info = {
+            "source": url,
+            "sha256": _sha256(gtf),
+            "gene_types": list(config.gene_types),
+            "tss": "Ensembl canonical transcript, else gene record",
+            "genes": len(genes),
+            "duplicate_names_dropped": genes.attrs["duplicates_dropped"],
+            "genes_file": str(genes_file),
+            "tss_file": str(tss_file),
+        }
+        info_file.write_text(json.dumps(info, indent=2))
+    config.genes, config.tss, config.annotation = str(genes_file), str(tss_file), info
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        while block := f.read(1 << 20):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def run(

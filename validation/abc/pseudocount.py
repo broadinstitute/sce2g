@@ -24,7 +24,7 @@ cand = regions.candidates(
     peaks,
     signals["DHS"],
     sizes,
-    blocklist=ref.blocklist,
+    exclusion_list=ref.exclusion_list,
     include=EX / "RefSeqCurated.170308.bed.CollapsedGeneBounds.chr22.hg38.TSS500bp.bed",
 )
 genes = activity.prepare_genes(

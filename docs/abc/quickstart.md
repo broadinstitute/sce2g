@@ -37,7 +37,7 @@ sizes = abc.io.read_chrom_sizes(ref.chrom_sizes)
 signals = abc.activity.load_signals({"DHS": [data.dhs], "H3K27ac": [data.h3k27ac]})
 peaks = abc.peaks.call([data.dhs], "peaks")
 regions = abc.regions.candidates(
-    peaks, signals["DHS"], sizes, blocklist=ref.blocklist, include=data.tss
+    peaks, signals["DHS"], sizes, exclusion_list=ref.exclusion_list, include=data.tss
 )
 
 genes = abc.activity.prepare_genes(abc.io.read_genes(data.genes), sizes)

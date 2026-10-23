@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import io as _io
 import sys
 
 from abcmodel import score
@@ -16,8 +15,7 @@ SLIM = ["chr", "start", "end", "name", "TargetGene", "TargetGeneTSS", "CellType"
 
 
 def reports(sample: legacy.Sample, result: legacy.Result) -> list[Report]:
-    old = read_text(sample.golden_file("candidates"), header=False)
-    old.columns = ["chr", "start", "end"]
+    old = read_text(sample.golden_file("candidates"), names=["chr", "start", "end"])
     out = [compare("candidateRegions", as_text(result.regions), old, ["chr", "start", "end"])]
     out.append(
         compare(
@@ -69,12 +67,9 @@ def reports(sample: legacy.Sample, result: legacy.Result) -> list[Report]:
         )
     )
     bedpe = score.to_bedpe(result.filtered)
-    buf = _io.StringIO()
-    bedpe.to_csv(buf, sep="\t", header=False, index=False)
-    buf.seek(0)
-    new_bedpe = read_text(buf, header=False)
-    old_bedpe = read_text(sample.golden_file("bedpe"), header=False)
-    new_bedpe.columns = old_bedpe.columns = list(bedpe.columns)
+    names = list(bedpe.columns)
+    new_bedpe = read_text(bedpe.to_csv(sep="\t", header=False, index=False).encode(), names)
+    old_bedpe = read_text(sample.golden_file("bedpe"), names)
     out.append(compare("bedpe", new_bedpe, old_bedpe, ["chr1", "x1", "x2", "name"]))
     out.append(
         compare(

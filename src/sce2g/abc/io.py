@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import gzip
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -66,6 +66,16 @@ def read_narrowpeak(path: PathLike) -> pd.DataFrame:
     return read_bed(path, NARROWPEAK)
 
 
+def read_peaks(path: PathLike) -> pd.DataFrame:
+    """Read peaks from a narrowPeak file, or from a BED file with the peak center as summit."""
+    peaks = read_bed(path)
+    if peaks.shape[1] >= len(NARROWPEAK):
+        return read_narrowpeak(path)
+    peaks = peaks[BED3].copy()
+    peaks["summit"] = (peaks["end"] - peaks["start"]) // 2
+    return peaks
+
+
 def read_chrom_sizes(path: PathLike) -> dict[str, int]:
     """Read a two-column chromosome sizes file, keeping its order."""
     df = pd.read_csv(path, sep="\t", header=None, usecols=[0, 1], dtype={0: str, 1: np.int64})
@@ -105,48 +115,58 @@ def write_table(
 ) -> None:
     """Write a tab-separated table with a header and floats at 6 decimals.
 
-    The text is the same as pandas ``to_csv`` with ``float_format="%.6f"``. ``.gz`` paths are
-    gzip-compressed on ``threads`` threads (default: available CPUs).
+    The text is the same as pandas ``to_csv`` with ``float_format="%.6f"``. It is formatted and,
+    for ``.gz`` paths, gzip-compressed on ``threads`` threads (default: available CPUs).
     """
-    table = _polars_table(df)
-    if str(path).endswith(".gz"):
-        from isal import igzip_threaded
+    write_tables(df, {path: None}, na_rep=na_rep, threads=threads)
 
-        threads = threads or _cpus.available()
-        with igzip_threaded.open(path, "wb", compresslevel=2, threads=threads) as f:
-            table.write_csv(f, **_csv_options(na_rep))
-    else:
-        table.write_csv(path, **_csv_options(na_rep))
+
+def write_tables(
+    df: pd.DataFrame,
+    outputs: Mapping[PathLike, np.ndarray | None],
+    *,
+    na_rep: str = "",
+    threads: int | None = None,
+) -> None:
+    """Write rows of ``df`` to several files, as :func:`write_table`.
+
+    ``outputs`` maps each path to a boolean mask of its rows, or None for all rows.
+    """
+    from abcmodel import _tsv
+
+    threads = threads or _cpus.available()
+    table = None if _tsv.special(na_rep) else _tsv.columns(df)
+    for path, rows in outputs.items():
+        with _binary_writer(path, threads) as out:
+            if table is None:
+                part = df if rows is None else df[rows]
+                out.write(_pandas_text(part, na_rep))
+            else:
+                index = None if rows is None else np.flatnonzero(rows)
+                for piece in _tsv.chunks(table, na_rep, threads, index):
+                    out.write(piece)
 
 
 def format_table(df: pd.DataFrame, *, na_rep: str = "") -> str:
     """Tab-separated text of a table, as written by :func:`write_table`."""
-    return _polars_table(df).write_csv(**_csv_options(na_rep))
+    from abcmodel import _tsv
+
+    table = None if _tsv.special(na_rep) else _tsv.columns(df)
+    if table is None:
+        return _pandas_text(df, na_rep).decode()
+    return b"".join(_tsv.chunks(table, na_rep, _cpus.available())).decode()
 
 
-def _polars_table(df: pd.DataFrame):
-    """``df`` in polars, with booleans as ``True``/``False`` and NaN as missing."""
-    import polars as pl
-
-    table = pl.from_pandas(df)
-    columns = []
-    for name, dtype in table.schema.items():
-        col = pl.col(name)
-        if dtype == pl.Boolean:
-            text = pl.when(col).then(pl.lit("True")).when(col.not_()).then(pl.lit("False"))
-            columns.append(text.alias(name))
-        elif dtype in (pl.Float32, pl.Float64):
-            columns.append(col.fill_nan(None))
-    return table.with_columns(columns)
+def _pandas_text(df: pd.DataFrame, na_rep: str) -> bytes:
+    return df.to_csv(sep="\t", index=False, float_format="%.6f", na_rep=na_rep).encode()
 
 
-def _csv_options(na_rep: str) -> dict:
-    return {
-        "separator": "\t",
-        "float_precision": 6,
-        "float_scientific": False,
-        "null_value": na_rep,
-    }
+def _binary_writer(path: PathLike, threads: int):
+    if str(path).endswith(".gz"):
+        from isal import igzip_threaded
+
+        return igzip_threaded.open(path, "wb", compresslevel=2, threads=threads)
+    return open(path, "wb")
 
 
 def write_bed(df: pd.DataFrame, path: PathLike) -> None:

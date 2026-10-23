@@ -263,10 +263,7 @@ def legacy_ubiquitous() -> list[str]:
 
 def round_trip(df: pd.DataFrame) -> pd.DataFrame:
     """Write at 6 decimals and read back, as legacy steps did between scripts."""
-    buf = _io.StringIO()
-    df.to_csv(buf, sep="\t", index=False, float_format="%.6f")
-    buf.seek(0)
-    return pd.read_csv(buf, sep="\t")
+    return pd.read_csv(_io.StringIO(io.format_table(df)), sep="\t")
 
 
 def legacy_gene_stats(filtered: pd.DataFrame, threshold: float, score_column: str) -> pd.DataFrame:
@@ -327,7 +324,7 @@ def run(sample: Sample, *, shims: bool = True) -> Result:
             peaks,
             signals[sample.accessibility],
             sizes,
-            blocklist=ref.blocklist,
+            exclusion_list=ref.exclusion_list,
             include=sample.tss,
             n_strongest=sample.n_strongest,
         )

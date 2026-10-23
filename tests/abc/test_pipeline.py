@@ -85,7 +85,7 @@ def test_run_mini_from_legacy_peaks(tmp_path, mini):
     ):
         assert out.exists()
     new = pd.read_csv(run.predictions("EnhancerPredictionsAllPutative.tsv.gz"), sep="\t")
-    old = read_text(legacy / "EnhancerPredictionsAllPutative.tsv.gz")
+    old = read_text(legacy / "EnhancerPredictionsAllPutative.tsv.gz").to_pandas()
     keys = ["chr", "start", "end", "TargetGene"]
     merged = new.merge(old[[*keys, "ABC.Score"]].astype({"start": int, "end": int}), on=keys)
     assert len(merged) == len(old)
@@ -112,3 +112,16 @@ def test_run_from_fragments(tmp_path, mini):
         run.predictions("EnhancerPredictionsFull_threshold0.013_self_promoter.tsv"), sep="\t"
     )
     assert len(full) > 0
+
+
+def test_legacy_blocklist_key(tmp_path):
+    from abcmodel import pipeline
+
+    excluded = tmp_path / "excluded.bed"
+    excluded.write_text("chr1\t0\t10\n")
+    (tmp_path / "samples.tsv").write_text("biosample\tDHS\nx\ta.bam\n")
+    for key in ("regions_blocklist", "regions_exclusion_list"):
+        (tmp_path / "config.yaml").write_text(
+            f'biosamplesTable: "{tmp_path}/samples.tsv"\nref:\n  {key}: "{excluded}"\n'
+        )
+        assert pipeline.load_config(tmp_path / "config.yaml").exclusion_list == str(excluded)

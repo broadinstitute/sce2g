@@ -37,3 +37,30 @@ def test_call_with_other_threads_alive(tmp_path, mini):
 def test_macs3_script_without_path(monkeypatch):
     monkeypatch.setenv("PATH", "")
     assert peaks._macs3_script().endswith("macs3")
+
+
+@pytest.mark.slow
+def test_fragment_groups_in_one_child_process(mini, monkeypatch):
+    import subprocess
+
+    from abcmodel import signal
+
+    table = signal._read_fragment_table(mini / "fragments.tsv.gz", None)
+    chroms, starts, ends = table[:3]
+    half = len(starts) // 2
+    groups = {"a": (chroms[:half], starts[:half], ends[:half]), "b": (chroms, starts, ends)}
+    inline = peaks.call_fragment_groups(groups)
+    calls = []
+    run = subprocess.run
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: calls.append(a) or run(*a, **k))
+    stop = threading.Event()
+    thread = threading.Thread(target=stop.wait)
+    thread.start()
+    try:
+        child = peaks.call_fragment_groups(groups)
+    finally:
+        stop.set()
+        thread.join()
+    assert len(calls) == 1
+    for name in groups:
+        pd.testing.assert_frame_equal(child[name], inline[name])

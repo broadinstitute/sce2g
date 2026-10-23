@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
-import io as _io
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.csv as pacsv
+from isal import igzip
+from numba import njit
+
+from abcmodel import io
 
 
 @dataclass
@@ -39,50 +46,62 @@ class Report:
         return "\n".join(lines)
 
 
-def as_text(df: pd.DataFrame, na_rep: str = "") -> pd.DataFrame:
+def as_text(df: pd.DataFrame, na_rep: str = "") -> pa.Table:
     """Render a table as written to disk (floats at 6 decimals) and read it back as strings."""
-    buf = _io.StringIO()
-    df.to_csv(buf, sep="\t", index=False, float_format="%.6f", na_rep=na_rep)
-    buf.seek(0)
-    return read_text(buf)
+    return read_text(io.format_table(df, na_rep=na_rep).encode())
 
 
-def read_text(path_or_buf, header: bool = True) -> pd.DataFrame:
-    return pd.read_csv(
-        path_or_buf,
-        sep="\t",
-        dtype=str,
-        keep_default_na=False,
-        header=0 if header else None,
-        compression="infer",
+def read_text(source: str | Path | bytes, names: Sequence[str] | None = None) -> pa.Table:
+    """A tab-separated table (with a header unless ``names`` are given) as strings."""
+    if not isinstance(source, bytes):
+        with igzip.open(source) if str(source).endswith(".gz") else open(source, "rb") as f:
+            source = f.read()
+    skip = 0
+    if names is None:
+        names = source[: source.find(b"\n")].decode().split("\t")
+        skip = 1
+    return pacsv.read_csv(
+        pa.BufferReader(source),
+        read_options=pacsv.ReadOptions(column_names=names, skip_rows=skip),
+        parse_options=pacsv.ParseOptions(delimiter="\t"),
+        convert_options=pacsv.ConvertOptions(
+            column_types=dict.fromkeys(names, pa.string()), strings_can_be_null=False
+        ),
     )
 
 
 def compare(
     name: str,
-    new: pd.DataFrame,
-    old: pd.DataFrame,
+    new: pa.Table | pd.DataFrame,
+    old: pa.Table | pd.DataFrame,
     keys: Sequence[str],
     *,
     ignore: Sequence[str] = (),
     sets: Sequence[str] = (),
 ) -> Report:
-    """Compare two text tables after sorting by ``keys``; ``sets`` hold comma-separated sets."""
-    report = Report(name, (len(new), len(old)))
-    old_cols = [c for c in old.columns if c not in ignore]
-    report.missing = [c for c in old_cols if c not in new.columns]
-    report.extra = [c for c in new.columns if c not in old.columns and c not in ignore]
-    if report.rows[0] != report.rows[1]:
+    """Compare two text tables as sets of rows; ``sets`` hold comma-separated sets.
+
+    Rows are compared by hash first; tables that differ are sorted by ``keys`` and compared
+    column by column for the report.
+    """
+    new, old = (
+        pa.Table.from_pandas(t.astype(str), preserve_index=False)
+        if isinstance(t, pd.DataFrame)
+        else t
+        for t in (new, old)
+    )
+    report = Report(name, (new.num_rows, old.num_rows))
+    old_cols = [c for c in old.column_names if c not in ignore]
+    report.missing = [c for c in old_cols if c not in new.column_names]
+    report.extra = [c for c in new.column_names if c not in old.column_names and c not in ignore]
+    if report.rows[0] != report.rows[1] or report.missing:
         return report
-    new = _sorted(new, keys)
-    old = _sorted(old, keys)
+    if np.array_equal(_row_hashes(new, old_cols, sets), _row_hashes(old, old_cols, sets)):
+        return report
+    new = _sorted(new.select(old_cols).to_pandas(), keys)
+    old = _sorted(old.select(old_cols).to_pandas(), keys)
     for col in old_cols:
-        if col not in new.columns:
-            continue
-        a, b = new[col].to_numpy(), old[col].to_numpy()
-        if col in sets:
-            a = np.array([",".join(sorted(x.split(","))) if x else "" for x in a])
-            b = np.array([",".join(sorted(x.split(","))) if x else "" for x in b])
+        a, b = _values(new[col], col in sets), _values(old[col], col in sets)
         diff = a != b
         if diff.any():
             report.mismatches[col] = int(diff.sum())
@@ -92,6 +111,41 @@ def compare(
             fb = pd.to_numeric(pd.Series(b[diff]), errors="coerce")
             report.max_abs[col] = float(np.nanmax(np.abs(fa - fb))) if fa.notna().any() else np.nan
     return report
+
+
+def _values(column: pd.Series, is_set: bool) -> np.ndarray:
+    values = column.to_numpy(dtype=object)
+    if is_set:
+        values = np.array([",".join(sorted(x.split(","))) if x else "" for x in values])
+    return values
+
+
+def _row_hashes(table: pa.Table, columns: Sequence[str], sets: Sequence[str]) -> np.ndarray:
+    """Sorted 64-bit hashes of the rows, over ``columns``."""
+    parts = []
+    for col in columns:
+        values = table.column(col)
+        if col in sets:
+            values = pa.array(_values(values.to_pandas(), True), pa.string())
+        parts.append(values.cast(pa.large_string()))
+    rows = pc.binary_join_element_wise(*parts, pa.scalar("\t", pa.large_string()))
+    if isinstance(rows, pa.ChunkedArray):
+        rows = rows.combine_chunks()
+    _, offsets, data = rows.buffers()
+    offsets = np.frombuffer(offsets, np.int64)[rows.offset : rows.offset + len(rows) + 1]
+    data = np.frombuffer(data, np.uint8) if data is not None else np.empty(0, np.uint8)
+    return np.sort(_fnv1a(offsets, data))
+
+
+@njit(cache=True, nogil=True)
+def _fnv1a(offsets, data):
+    out = np.empty(len(offsets) - 1, np.uint64)
+    for i in range(len(out)):
+        h = np.uint64(0xCBF29CE484222325)
+        for j in range(offsets[i], offsets[i + 1]):
+            h = (h ^ np.uint64(data[j])) * np.uint64(0x100000001B3)
+        out[i] = h
+    return out
 
 
 def _sorted(df: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:

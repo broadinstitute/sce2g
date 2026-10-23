@@ -28,7 +28,7 @@ import tempfile
 signals = abc.activity.load_signals({"DHS": [data.dhs], "H3K27ac": [data.h3k27ac]})
 with tempfile.TemporaryDirectory() as tmp:
     peaks = abc.peaks.call([data.dhs], tmp)
-regions = abc.regions.candidates(peaks, signals["DHS"], sizes, blocklist=ref.blocklist, include=data.tss)
+regions = abc.regions.candidates(peaks, signals["DHS"], sizes, exclusion_list=ref.exclusion_list, include=data.tss)
 regions.head()
 ```
 

@@ -13,8 +13,8 @@ Defaults are given in parentheses.
    ($N$ = 150,000).
 3. **Fixed-width elements.** Each summit of the kept peaks is extended by 250 bp on both sides.
    Overlapping regions are merged.
-4. **Blocklist and promoters.** Regions overlapping the blocklist are removed.
-   The TSS ± 250 bp of every gene is added (even if blocklisted), and overlapping regions are merged again.
+4. **Exclusion list and promoters.** Regions overlapping the exclusion list are removed.
+   The TSS ± 250 bp of every gene is added (even if in the exclusion list), and overlapping regions are merged again.
 
 ## Activity
 
