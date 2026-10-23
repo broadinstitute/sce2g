@@ -32,29 +32,80 @@ predictions are unchanged.
 
 ## Bug fixes
 
-These change outputs. Effects were measured on cluster 1 (legacy peaks) by adding each legacy
-behaviour back on its own; links are thresholded pairs.
+All fixes are on and cannot be turned off; results therefore differ from legacy scE2G. The
+validation above re-creates the legacy behaviours with test shims only. Effects are measured on
+chr22 cluster 1 (legacy peaks, `multiome_powerlaw_v3` and `scATAC_powerlaw_v3`); "links" are
+thresholded pairs. With all fixes, cluster 1 has 985 multiome links (legacy 1,041) and 28,750
+scATAC links (legacy 28,776); cluster 2 has 1,028 (1,086) and 29,077 (29,107).
 
-| Legacy behaviour | Legacy code | Now | Effect |
-|---|---|---|---|
-| Gene expression metrics were looked up with R's `df[genes, ]`, which falls back to partial matching of row names: genes not in the RNA matrix took the values of another gene whose name starts with theirs (e.g. GNB1 got GNB1L's) | `compute_arc_e2g.R:121` | exact gene names | 69 genes; multiome links 1,041 → 990 (all 51 removed links are to such genes); scATAC unchanged |
-| Peaks and elements were overlapped as closed intervals (GenomicRanges on BED coordinates), so elements touching a peak were paired with it | `make_kendall_pairs.R:26`, `compute_arc_e2g.R:35`, `merge_external_features.R` | half-open overlaps | more Kendall pairs and ARC inputs from adjacent elements; links unchanged |
-| Signac queried fragments from the peak start - 1 | Signac `FeatureMatrix` | fragments overlapping the peak | 93 of 230,684 matrix entries; links unchanged |
-| `isSelfGenic` tested whether the element contained the whole gene body (swapped columns in ABC `e6a0c0f`) | ABC `9574a53` | element overlaps its own gene body | `isSelfGenic` of genic elements; not a feature of the v3 models |
-| External features of a pair were the R `mean` of the overlapping ARC pairs, `NA` if any was `NA` | `merge_external_features.R` | mean of the available values | values of a few pairs before NA filling; links unchanged |
+### Expression of the wrong gene (ARC-E2G)
+
+- **Problem.** `compute_arc_e2g.R:121` looks up the RNA metrics of each pair with
+  `df.gene_exp[pairs$TargetGene, ]`. For a gene that is not a row name, R's `[.data.frame` falls
+  back to partial matching and returns the row of the only gene whose name starts with it: a gene
+  without RNA data gets the expression of another gene (GNB1 gets GNB1L's).
+- **Effect.** 10,660 pairs of 69 genes get another gene's `RNA_meanLogNorm`,
+  `RNA_pseudobulkTPM` and `RNA_percentCellsDetected`; these genes pass the TPM filter they should
+  fail. All 51 multiome links of legacy that sce2g does not have are to such genes. scATAC models
+  do not use RNA.
+- **Fix.** Exact gene names; genes without RNA data get missing values, filled as the feature
+  table says.
+
+### `numTSSEnhGene` counts TSSs inside the element
+
+- **Problem.** ENCODE_rE2G counts TSS regions between an element and its gene from the far edge
+  of the element (from the TSS to the element end, or from the element start to the TSS), so TSS
+  regions overlapping the element itself are counted as if they were between element and gene.
+- **Effect.** 6,352 pairs get a smaller `numTSSEnhGene` (nearly all of elements that contain a
+  TSS); their scores rise, which lowers the quantiles of the other pairs: 5 multiome and 26 scATAC
+  links fewer, none gained.
+- **Fix.** The span starts at the element midpoint (`tss_anchor="midpoint"`). `"near"`,
+  `"start"`, `"end"` and the legacy `"far"` are available.
+
+### Closed-interval overlaps
+
+- **Problem.** GenomicRanges treats BED coordinates as closed intervals, so an element and a peak
+  (or two elements) that only touch are counted as overlapping: in peak-gene pairing
+  (`make_kendall_pairs.R:26`), in the largest Kendall correlation of an element
+  (`compute_arc_e2g.R:35`) and in the external-feature merge (`merge_external_features.R`).
+- **Effect.** The largest Kendall correlation differs for 148 pairs (98 get one only from a
+  touching peak), which changes their ARC-E2G score; links unchanged. No touching intervals occur
+  in the pairing and external merge of the example data.
+- **Fix.** Half-open overlaps.
+
+### Fragments outside the peak in the ATAC matrix
+
+- **Problem.** Signac's `FeatureMatrix` queries fragments from peak start - 1, so a fragment
+  ending at the base before the peak counts as accessible.
+- **Effect.** 93 of 230,684 non-zero entries of the peak-by-cell matrix; Kendall correlations of
+  the affected peaks change, links unchanged.
+- **Fix.** Fragments that overlap the peak.
+
+### `isSelfGenic` never true
+
+- **Problem.** ABC `9574a53` tests whether a genic element contains the whole body of its gene,
+  because the start and end columns of the gene table were swapped in a rename (ABC `e6a0c0f`; the
+  original `29caf8f` was correct). An element of a few hundred bp almost never contains a gene.
+- **Effect.** `isSelfGenic` is false for every pair in legacy and true for 7,313 pairs in sce2g.
+  The v3 models do not use it.
+- **Fix.** True when a genic element overlaps the body of its own gene.
+
+### Missing values in aggregated external features
+
+- **Problem.** The external merge aggregates with R's `mean`/`max`, which return `NA` when any
+  aggregated value is `NA`.
+- **Effect.** None on the example data (no aggregated group has a missing value).
+- **Fix.** Aggregates of the available values.
+
+### ABC steps
+
+The fixes of abc-model 0.1 apply (the first ubiquitously expressed gene, tagAlign library size,
+and others); see the abc-model documentation.
 
 ## Other differences
 
 - **Peaks** are called with MACS3 3.1 instead of MACS2 (see abc-model). On the chr22 example,
   this changes most candidate elements; the validation above uses the legacy peaks.
-- **ABC** steps are abc-model 0.1, with its own documented fixes (the first ubiquitously expressed
-  gene, tagAlign library size, ...), reverted by its shims in the validation.
 - **Gene names** of RNA matrices are mapped to the annotation with the packaged GENCODE v43 name
   table; a GTF can be given instead (`gtf=`). The legacy GTF is the same release.
-- **Output files** keep floats in their shortest exact form (legacy: 15 significant digits in R
-  steps, 17 in Python steps) and missing values as empty fields (`NA` in R steps). Boolean
-  columns are `true`/`false`.
-- **`numTSSEnhGene`** keeps the legacy span by default (`tss_anchor="far"`: from the TSS to the
-  far edge of the element, with the TSS end taken as the element midpoint plus `distance` for
-  elements upstream of the gene); `"near"`, `"midpoint"`, `"start"` and `"end"` count from that
-  element position instead.
+- **Output files**: see {doc}`pipeline`.

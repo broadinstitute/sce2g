@@ -52,7 +52,7 @@ def cluster(
     rna_cells_only: bool = True,
     hic=None,
     cv: bool = False,
-    tss_anchor: str = "far",
+    tss_anchor: str = "midpoint",
     workdir=None,
     threads: int | None = None,
 ) -> Result:

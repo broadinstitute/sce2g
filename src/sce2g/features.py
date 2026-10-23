@@ -76,13 +76,13 @@ ANCHORS = ("far", "near", "midpoint", "start", "end")
 
 
 def num_tss_enh_gene(
-    pred: pd.DataFrame, tss_regions: pd.DataFrame, *, anchor: str = "far"
+    pred: pd.DataFrame, tss_regions: pd.DataFrame, *, anchor: str = "midpoint"
 ) -> np.ndarray:
     """Number of TSS regions overlapping the span between each element and its gene's TSS.
 
-    ``anchor`` is the element position the span starts from: ``"far"`` (the element edge farther
-    from the TSS, so the span covers the element), ``"near"``, ``"midpoint"``, ``"start"`` or
-    ``"end"``.
+    ``anchor`` is the element position the span starts from: ``"midpoint"``, ``"near"`` (the
+    element edge closer to the TSS), ``"start"``, ``"end"`` or ``"far"`` (legacy: the edge farther
+    from the TSS, so TSS regions within the element count too).
     """
     if anchor not in ANCHORS:
         raise ValueError(f"anchor must be one of {ANCHORS}, not {anchor!r}")
@@ -156,7 +156,7 @@ def activity_only(
     elements: pd.DataFrame | None = None,
     chrom_sizes: Mapping[str, int] | None = None,
     gene_classes: pd.DataFrame | None = None,
-    tss_anchor: str = "far",
+    tss_anchor: str = "midpoint",
 ) -> pd.DataFrame:
     """ABC pairs with the core columns and the ABC-derived inputs of ``feature_table``.
 

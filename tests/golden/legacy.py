@@ -291,6 +291,7 @@ def run_activity_only(cluster: Cluster, abc: elements.ABC, *, legacy: bool = Tru
     return features.activity_only(
         pred, feature_table(cluster), tss_regions=io.read_bed(TSS), elements=elements_table,
         chrom_sizes=sizes, gene_classes=pd.read_csv(GENE_CLASSES, sep="\t"),
+        tss_anchor="far" if legacy else "midpoint",
     )  # fmt: skip
 
 
