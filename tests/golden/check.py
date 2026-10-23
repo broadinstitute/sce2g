@@ -56,6 +56,14 @@ def abc_reports(cluster: legacy.Cluster, result) -> list:
     return out
 
 
+def kendall_reports(cluster: legacy.Cluster, abc) -> list:
+    peaks = legacy.io.read_narrowpeak(cluster.file("Peaks/macs2_peaks.narrowPeak.sorted"))
+    expressed = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
+    pairs = legacy.legacy_pairs(peaks, expressed)
+    old = read_text(cluster.file("Kendall/Pairs.tsv.gz"))
+    return [compare("Kendall pairs", as_text(pairs), old, ["PairName"])]
+
+
 def main(argv=None) -> int:
     clusters = legacy.chr22_clusters()
     names = (argv if argv is not None else sys.argv[1:]) or list(clusters)
@@ -63,7 +71,8 @@ def main(argv=None) -> int:
     for name in names:
         cluster = clusters[name]
         print(f"== {name}", flush=True)
-        for report in abc_reports(cluster, legacy.run_abc(cluster)):
+        abc = legacy.run_abc(cluster)
+        for report in abc_reports(cluster, abc) + kendall_reports(cluster, abc):
             print(report, flush=True)
             ok &= report.ok
     return 0 if ok else 1

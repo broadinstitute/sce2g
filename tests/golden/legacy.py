@@ -19,7 +19,7 @@ from abcmodel import _intervals, io, reference, regions
 from abcmodel import predict as abc_predict
 from abcmodel import signal as sig
 
-from sce2g import elements, features
+from sce2g import elements, features, kendall
 
 WORK = Path(os.environ.get("SCE2G_WORK", f"/scratch/{os.environ.get('USER', '')}/sce2g"))
 LEGACY = Path(os.environ.get("SCE2G_LEGACY", WORK / "legacy-src"))
@@ -153,6 +153,18 @@ def shims() -> ExitStack:
     ]:
         stack.enter_context(patch)
     return stack
+
+
+def legacy_pairs(peaks: pd.DataFrame, pred: pd.DataFrame) -> pd.DataFrame:
+    """Peak-gene pairs from closed-interval overlaps, as GenomicRanges on BED coordinates."""
+    out = _PAIRS(peaks.assign(end=peaks["end"] + 1), pred.assign(end=pred["end"] + 1))
+    out["end"] -= 1
+    out["PeakName"] = out["chr"] + "-" + out["start"].astype(str) + "-" + out["end"].astype(str)
+    out["PairName"] = out["PeakName"] + "_" + out["TargetGene"]
+    return out.sort_values("PairName", kind="stable").reset_index(drop=True)
+
+
+_PAIRS = kendall.pairs
 
 
 # --- run ---------------------------------------------------------------------------------------
