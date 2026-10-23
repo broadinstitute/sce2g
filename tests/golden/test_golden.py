@@ -17,7 +17,10 @@ if not CLUSTERS:
     pytest.skip("legacy goldens not available", allow_module_level=True)
 
 
-@pytest.fixture(scope="module", params=sorted(CLUSTERS))
+@pytest.fixture(
+    scope="module",
+    params=[pytest.param(c, marks=pytest.mark.xdist_group(c)) for c in sorted(CLUSTERS)],
+)
 def result(request):
     return stages.run(CLUSTERS[request.param])
 

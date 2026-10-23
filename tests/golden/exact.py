@@ -11,8 +11,11 @@ BOOL = {"TRUE": "True", "FALSE": "False", "True": "True", "False": "False"}
 
 
 def compare(ours: pd.DataFrame, path, keys, *, written_by: str = "fwrite", ignore=()) -> list[str]:
-    """Columns whose values differ, with counts; floats are compared after the writer's rounding."""
-    old = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
+    """Columns whose values differ, with counts; floats are compared after the writer's rounding.
+
+    Legacy floats are parsed correctly rounded, so equal values mean equal text.
+    """
+    old = read(path)
     report = [f"rows ours={len(ours)} legacy={len(old)}"]
     missing = [c for c in old.columns if c not in ours.columns and c not in ignore]
     if missing:
@@ -30,16 +33,14 @@ def compare(ours: pd.DataFrame, path, keys, *, written_by: str = "fwrite", ignor
         if a.dtype.kind == "f":
             values = a.to_numpy(np.float64)
             got = fwrite.round_trip(values) if written_by == "fwrite" else values
-            want = np.array([float(v) if v not in ("", "NA", "NaN") else np.nan for v in b])
+            want = pd.to_numeric(b, errors="coerce").to_numpy(np.float64)
             diff = ~((got == want) | (np.isnan(got) & np.isnan(want)))
-        elif a.dtype.kind == "b" or set(b.unique()) <= set(BOOL):
-            diff = (
-                a.astype(str).map(lambda v: BOOL.get(v, v)) != b.map(lambda v: BOOL.get(v, v))
-            ).to_numpy()
-        elif a.dtype.kind in "iu":
-            diff = (a.astype(str).replace("<NA>", "NA") != b.replace("", "NA")).to_numpy()
+        elif a.dtype.kind in "iub" and b.dtype.kind in "iufb":
+            x = a.astype("Float64").to_numpy(np.float64, na_value=np.nan)
+            y = b.astype("Float64").to_numpy(np.float64, na_value=np.nan)
+            diff = ~((x == y) | (np.isnan(x) & np.isnan(y)))
         else:
-            diff = (a.fillna("NA").astype(str) != b.replace("", "NA")).to_numpy()
+            diff = _differ(a, b)
         if diff.any():
             i = int(np.flatnonzero(diff)[0])
             report.append(f"{col}: {int(diff.sum())} differ, e.g. {a.iloc[i]!r} vs {b.iloc[i]!r}")
@@ -48,27 +49,58 @@ def compare(ours: pd.DataFrame, path, keys, *, written_by: str = "fwrite", ignor
 
 def rounded(ours: pd.DataFrame, path, keys, *, ignore=()) -> list[str]:
     """Columns that differ when both tables are written with floats at 6 decimals."""
-    from abcmodel import io
-
-    old = pd.read_csv(path, sep="\t")
-    cols = [c for c in old.columns if c in ours.columns and c not in ignore]
+    old = read(path)
+    cols = [c for c in old.columns if c in ours.columns and c not in ignore and c not in keys]
     report = [f"rows ours={len(ours)} legacy={len(old)}"]
-
-    def text(df):
-        df = df[cols].set_index(keys).sort_index()
-        return pd.read_csv(
-            __import__("io").StringIO(io.format_table(df.reset_index(), na_rep="NaN")),
-            sep="\t",
-            dtype=str,
-            keep_default_na=False,
-        )
-
-    a, b = text(ours), text(old)
+    old = old.set_index(keys)
+    new = ours.set_index(keys)
+    if not new.index.is_unique or not old.index.is_unique:
+        return [*report, "keys are not unique"]
+    new = new.reindex(old.index)
     for col in cols:
-        diff = (a[col] != b[col]).to_numpy()
+        a, b = new[col], old[col]
+        if a.dtype.kind == "f" or b.dtype.kind == "f":
+            x, y = micro(a.to_numpy(np.float64)), micro(b.to_numpy(np.float64))
+            diff = ~((x == y) | (np.isnan(x) & np.isnan(y)))
+        else:
+            diff = _differ(a, b)
         if diff.any():
             i = int(np.flatnonzero(diff)[0])
             report.append(
-                f"{col}: {int(diff.sum())} differ at 6 decimals, e.g. {a[col].iloc[i]} vs {b[col].iloc[i]}"
+                f"{col}: {int(diff.sum())} differ at 6 decimals, e.g. {a.iloc[i]} vs {b.iloc[i]}"
             )
     return report
+
+
+def read(path) -> pd.DataFrame:
+    """A legacy table, floats parsed correctly rounded; ``NA``, ``NaN`` and empty fields missing."""
+    import pyarrow.csv as pacsv
+
+    table = pacsv.read_csv(
+        path,
+        parse_options=pacsv.ParseOptions(delimiter="\t"),
+        convert_options=pacsv.ConvertOptions(
+            null_values=["", "NA", "NaN"], strings_can_be_null=True,
+            true_values=["TRUE", "True", "true"], false_values=["FALSE", "False", "false"],
+        ),
+    )  # fmt: skip
+    return table.to_pandas()
+
+
+def _differ(a: pd.Series, b: pd.Series) -> np.ndarray:
+    """Rows where two columns differ; missing equals missing (booleans are parsed by :func:`read`)."""
+    x, y = a.to_numpy(object), b.to_numpy(object)
+    diff = x != y
+    rows = np.flatnonzero(diff)
+    diff[rows[pd.isna(x[rows]) & pd.isna(y[rows])]] = False
+    return diff
+
+
+def micro(values: np.ndarray) -> np.ndarray:
+    """``values`` as written with 6 decimals (``%.6f``), in millionths; NaN stays NaN."""
+    scaled = values * 1e6
+    out = np.rint(scaled)
+    ties = np.isfinite(values) & (np.abs(np.abs(scaled - np.trunc(scaled)) - 0.5) < 1e-6)
+    for k in np.flatnonzero(ties):
+        out[k] = round(float(f"{values[k]:.6f}") * 1e6)
+    return out

@@ -238,7 +238,7 @@ def run_kendall(cluster: Cluster, abc: elements.ABC, *, legacy: bool = True) -> 
     access = matrix.accessibility(
         cluster.fragments, unique.assign(start=unique["start"] - shift), cells
     )
-    ids = rna.gene_ids(counts, io.read_genes(GENES), rna.gene_names(GTF))
+    ids = rna.gene_ids(counts, io.read_genes(GENES))  # packaged names = the legacy GTF's
     table, _ = kendall.expression_pairs(pairs, counts.cells_subset(cells), access, gene_ids=ids)
     return table
 
@@ -340,25 +340,27 @@ def _r_mean(values: np.ndarray) -> float:
 
 def legacy_aggregate_hits(hits, aggregate):
     """R ``mean``/``max``/``min``/``sum`` per group: NA when any value is NA, means in long double."""
+    row = hits["_row"].to_numpy()
+    order = np.argsort(row, kind="stable")
+    sorted_rows = row[order]
+    starts = np.flatnonzero(np.r_[True, sorted_rows[1:] != sorted_rows[:-1]])
+    ends = np.r_[starts[1:], len(row)]
+    several = np.flatnonzero(ends - starts > 1)
     out = {}
-    groups = hits.groupby("_row").indices
-    rows = np.fromiter(groups, dtype=np.int64, count=len(groups))
     for col in (c for c in hits.columns if c != "_row"):
-        values = hits[col].to_numpy(np.float64)
+        values = hits[col].to_numpy(np.float64)[order]
         fn = aggregate[col]
-        result = np.empty(len(rows))
-        for k, idx in enumerate(groups.values()):
-            v = values[idx]
-            if len(v) == 1:
-                result[k] = v[0]
-            elif fn == "mean":
+        result = values[starts].copy()
+        for k in several:
+            v = values[starts[k] : ends[k]]
+            if fn == "mean":
                 result[k] = _r_mean(v)
             elif np.isnan(v).any():
                 result[k] = np.nan
             else:
                 result[k] = {"max": np.max, "min": np.min, "sum": np.sum}[fn](v)
         out[col] = result
-    return pd.DataFrame(out, index=rows)
+    return pd.DataFrame(out, index=sorted_rows[starts])
 
 
 def run_genomewide(cluster, activity_table, arc_table, *, legacy: bool = True) -> pd.DataFrame:

@@ -70,7 +70,7 @@ lint = { features = ["lint"], no-default-feature = true }
 [tasks]
 lint = "pre-commit run --all-files"
 test = "pytest -n 4 -m 'not golden'"
-test-golden = "pytest -n 4 -m 'golden and not genome' tests/golden"
+test-golden = "pytest -n 4 --dist loadgroup -m 'golden and not genome' tests/golden"
 
 [feature.docs.tasks]
 docs = { cmd = "sphinx-build -W --keep-going -b html docs docs/_build/html", env = { SCE2G_DOCS_EXECUTE = "cache" } }
