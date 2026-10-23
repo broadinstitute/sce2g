@@ -37,5 +37,9 @@ so with these shims every output must be identical.
 
 ## Release
 
-Versions come from git tags (`hatch-vcs`). Tagging `vX.Y.Z` on GitHub builds the sdist and wheel and
-publishes them to PyPI through trusted publishing (`.github/workflows/release.yml`).
+Versions come from git tags (`hatch-vcs`). Tagging `vX.Y.Z` on GitHub builds the sdist and wheel
+(`.github/workflows/release.yml`); they are published to PyPI through trusted publishing only when
+the repository variable `PUBLISH_TO_PYPI` is `true`.
+
+The `legacy` branch holds the 0.1 series, which reproduces the legacy pipeline (commit `92ac503`);
+fixes for it are tagged `v0.1.x` from that branch.

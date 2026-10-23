@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-10-23)
 
-First release of the Python rewrite of the ABC pipeline (legacy commit `92ac503`).
+First release of the Python rewrite of the ABC pipeline, compatible with legacy commit `92ac503`: with the shims in `tests/golden/legacy.py`, it reproduces the legacy outputs exactly. Fixes for this version go to the `legacy` branch.
 
 - Python API (`abcmodel.io`, `regions`, `activity`, `contact`, `predict`, `score`, `sc`) and the
   `abc-model` command line, replacing the Snakemake workflow.
