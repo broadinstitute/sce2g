@@ -20,6 +20,7 @@ pysam = ">=0.22"
 python-isal = ">=1.6"
 pyyaml = ">=6"
 scipy = ">=1.11"
+scanpy = ">=1.10"
 # build tools for PyPI sdists (macs3)
 c-compiler = "*"
 cxx-compiler = "*"
@@ -30,6 +31,7 @@ sce2g = { path = ".", editable = true }
 abc-model = { git = "ssh://git@github.com/broadinstitute/abc-model.git", tag = "v0.1.0" }
 macs3 = ">=3.1"
 deflate = ">=0.9"
+fast_kendall_sc = ">=1.0"
 
 [feature.py313.dependencies]
 python = "3.13.*"

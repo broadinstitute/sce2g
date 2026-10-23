@@ -26,6 +26,7 @@ dependencies = [
     "abc-model>=0.1,<0.2",
     "anndata>=0.10",
     "click>=8.1",
+    "fast_kendall_sc>=1.0",
     "h5py>=3.10",
     "numba>=0.60",
     "numpy>=2.0",
@@ -38,6 +39,7 @@ dependencies = [
 [project.optional-dependencies]
 hic = ["abc-model[hic]>=0.1,<0.2"]
 plot = ["matplotlib>=3.8"]
+sc = ["scanpy>=1.10"]
 test = ["pytest>=8", "pytest-xdist>=3", "hypothesis>=6"]
 docs = [
     "sphinx>=8",

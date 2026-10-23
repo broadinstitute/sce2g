@@ -31,23 +31,22 @@ class Counts:
         return Counts(self.matrix[:, index].tocsc(), self.genes, np.asarray(cells, dtype=object))
 
 
-def read_counts(path: PathLike) -> Counts:
-    """Read an RNA count matrix: ``.h5ad``, 10x ``.h5``, a 10x matrix directory or ``.csv.gz``.
+def read_counts(source, *, layer: str | None = None) -> Counts:
+    """RNA counts from an AnnData object (e.g. from scanpy) or a file.
 
-    A ``.csv.gz`` has genes as rows (names in the first column) and cells as columns.
+    Files can be ``.h5ad``, 10x ``.h5``, a 10x matrix directory or ``.csv.gz`` (genes as rows,
+    names in the first column, cells as columns). For AnnData, ``layer`` selects the raw counts
+    (default: ``X``).
     """
-    path = Path(path)
+    if hasattr(source, "obs_names"):
+        return from_anndata(source, layer=layer)
+    path = Path(source)
     if path.is_dir():
         return _read_10x_dir(path)
     if path.suffix == ".h5ad":
         import anndata
 
-        adata = anndata.read_h5ad(path)
-        return Counts(
-            sp.csc_matrix(adata.X.T),
-            adata.var_names.to_numpy(object),
-            adata.obs_names.to_numpy(object),
-        )
+        return from_anndata(anndata.read_h5ad(path), layer=layer)
     if path.suffix == ".h5":
         return _read_10x_h5(path)
     if path.name.endswith(".csv.gz"):
@@ -58,6 +57,16 @@ def read_counts(path: PathLike) -> Counts:
             df.columns.to_numpy(object),
         )
     raise ValueError(f"{path}: unsupported RNA matrix format")
+
+
+def from_anndata(adata, *, layer: str | None = None) -> Counts:
+    """RNA counts of a cells-by-genes AnnData object; ``layer`` holds raw counts if not ``X``."""
+    x = adata.X if layer is None else adata.layers[layer]
+    return Counts(
+        sp.csc_matrix(x.T, dtype=np.float64),
+        adata.var_names.to_numpy(object),
+        adata.obs_names.to_numpy(object),
+    )
 
 
 def log_normalize(counts: sp.csc_matrix, scale: float = 10_000) -> sp.csc_matrix:

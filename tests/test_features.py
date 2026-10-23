@@ -58,3 +58,18 @@ def test_self_genic_is_overlap_with_own_gene():
     )
     genes = pd.DataFrame({"name": ["G"], "start": [500], "end": [1000]})
     assert features.self_genic(pred, genes).tolist() == [True, True, False, False]
+
+
+def test_rna_counts_from_anndata():
+    import anndata as ad
+    import scipy.sparse as sp
+
+    from sce2g import rna
+
+    x = sp.csr_matrix(np.array([[1, 0, 3], [0, 2, 0]], dtype=float))
+    adata = ad.AnnData(x, layers={"counts": x * 2})
+    adata.obs_names, adata.var_names = ["c1", "c2"], ["g1", "g2", "g3"]
+    counts = rna.read_counts(adata, layer="counts")
+    assert counts.matrix.shape == (3, 2)
+    assert counts.matrix.toarray().tolist() == [[2, 0], [0, 4], [6, 0]]
+    assert list(counts.cells) == ["c1", "c2"]
