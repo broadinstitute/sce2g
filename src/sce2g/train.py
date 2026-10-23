@@ -122,11 +122,18 @@ class Fit:
         if score_threshold is None:
             data = self.predictions[self.predictions["E2G.Score"].notna()]
             score_threshold = threshold_at_recall(data["Regulated"], data["E2G.Score"])
+            if score_threshold is None:
+                raise ValueError("held-out scores never reach 70 % recall; give score_threshold")
         return _model.Model(
             name=name, feature_table=self.feature_table, coef=self.coef,
             intercept=self.intercept, epsilon=self.epsilon, score_threshold=score_threshold,
             tpm_threshold=tpm_threshold, cv=self.cv, qnorm_reference=qnorm_reference,
         )  # fmt: skip
+
+    def scores(self, features: pd.DataFrame) -> np.ndarray:
+        """``E2G.Score`` of the full model for a feature table (e.g. genome-wide features)."""
+        m = self.model("_", qnorm_reference=pd.DataFrame(), score_threshold=0.0)
+        return m.score(_model.fill(features))
 
 
 def fit(data: pd.DataFrame, feature_table: pd.DataFrame, *, epsilon: float = 0.01) -> Fit:

@@ -21,8 +21,11 @@ Steps ({mod}`sce2g.train`):
    all pairs and once without each chromosome. `E2G.Score` of a pair comes from the model trained
    without its chromosome.
 3. **Threshold**: the held-out score at 70 % recall ({func}`~sce2g.train.threshold_at_recall`).
-4. **Quantile reference**: 10,001 quantiles of a score distribution; by default the CRISPR pairs'
-   full-model scores, or a file (`--qnorm-reference`).
+4. **Quantile reference**: 10,001 quantiles of the full model's scores of all pairs of the
+   `--features` tables (genome-wide), or a file (`--qnorm-reference`). Quantile normalization
+   then maps another cluster's genome-wide score distribution onto the training clusters'. As
+   normalization against the training clusters' own distribution is close to the identity, the
+   threshold on raw held-out scores is approximately the threshold on their normalized scores.
 
 ## Differences from legacy ENCODE_rE2G
 

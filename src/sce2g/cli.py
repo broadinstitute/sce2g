@@ -107,6 +107,7 @@ def train(
     """Train a model on CRISPR-tested pairs and write it with its CV predictions and metrics."""
     from pathlib import Path
 
+    import numpy as np
     import pandas as pd
     from abcmodel import io as abc_io
 
@@ -115,16 +116,16 @@ def train(
 
     table = pd.read_csv(feature_table, sep="\t")
     tss = abc_io.read_bed(reference.load().tss)
+    tables = [pd.read_csv(p, sep="\t", float_precision="round_trip") for p in feature_files]
     pairs = []
-    for path in feature_files:
-        feats = pd.read_csv(path, sep="\t", float_precision="round_trip")
+    for feats in tables:
         merged, _ = _train.crispr_overlap(feats, _train.read_crispr(crispr), table, tss)
         pairs.append(_train.for_training(merged, tss))
     fit = _train.fit(pd.concat(pairs, ignore_index=True), table)
     if qnorm_reference:
         ref = pd.read_csv(qnorm_reference, sep="\t")
     else:
-        ref = _train.qnorm_reference(fit.predictions["E2G.Score_full"])
+        ref = _train.qnorm_reference(np.concatenate([fit.scores(f) for f in tables]))
     m = fit.model(name, qnorm_reference=ref, tpm_threshold=tpm_threshold)
     out = Path(outdir)
     _train.save(m, out / name)
