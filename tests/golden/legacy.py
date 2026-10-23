@@ -238,13 +238,25 @@ def run_kendall(cluster: Cluster, abc: elements.ABC, *, legacy: bool = True) -> 
     access = matrix.accessibility(
         cluster.fragments, unique.assign(start=unique["start"] - shift), cells
     )
-    key = rna.gene_key(rna.gene_names(GTF), io.read_genes(GENES))
-    table, _ = kendall.expression_pairs(pairs, counts.cells_subset(cells), access, gene_key=key)
+    ids = rna.gene_ids(counts, io.read_genes(GENES), rna.gene_names(GTF))
+    table, _ = kendall.expression_pairs(pairs, counts.cells_subset(cells), access, gene_ids=ids)
     return table
 
 
 def legacy_gene_values(table: pd.DataFrame, genes) -> pd.DataFrame:
-    """R ``df[genes, ]``: exact row names, else a unique row name starting with the gene."""
+    """R ``df[genes, ]`` on gene names: exact row names, else a unique row name starting with the gene.
+
+    ``table`` and ``genes`` use Ensembl IDs; they are compared by their names in the annotation.
+    """
+    names_of = io.read_genes(GENES).set_index("Ensembl_ID")["name"]
+    out = _legacy_name_lookup(
+        table.set_axis(names_of.reindex(table.index).to_numpy()),
+        names_of.reindex(genes).to_numpy(),
+    )
+    return out.set_axis(pd.Index(genes))
+
+
+def _legacy_name_lookup(table: pd.DataFrame, genes) -> pd.DataFrame:
     names = table.index.to_numpy(dtype=str)
     order = np.argsort(names)
     ordered = names[order]
@@ -290,7 +302,10 @@ def run_activity_only(cluster: Cluster, abc: elements.ABC, *, legacy: bool = Tru
         pred, elements_table = round_trip(pred), round_trip(elements_table)
     return features.activity_only(
         pred, feature_table(cluster), tss_regions=io.read_bed(TSS), elements=elements_table,
-        chrom_sizes=sizes, gene_classes=pd.read_csv(GENE_CLASSES, sep="\t"),
+        chrom_sizes=sizes,
+        gene_classes=features.gene_classes_by_id(
+            pd.read_csv(GENE_CLASSES, sep="\t"), io.read_genes(GENES)
+        ),
         tss_anchor="far" if legacy else "midpoint",
     )  # fmt: skip
 

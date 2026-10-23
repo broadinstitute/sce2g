@@ -60,6 +60,7 @@ def test_crispr_overlap_aggregates_and_fills():
             "start": [100, 200, 900],
             "end": [200, 300, 1000],
             "TargetGene": "G",
+            "TargetGeneEnsembl_ID": "ENSG1",
             "a": [1.0, 3.0, 5.0],
             "b": [np.nan, 2.0, 1.0],
         }
@@ -75,7 +76,9 @@ def test_crispr_overlap_aggregates_and_fills():
             "Regulated": [True, False, True],
         }
     )
-    tss = pd.DataFrame({"chr": "chr1", "start": [0], "end": [500], "name": ["G"]})
+    tss = pd.DataFrame(
+        {"chr": "chr1", "start": [0], "end": [500], "name": ["G"], "Ensembl_ID": ["ENSG1"]}
+    )
     merged, missing = train.crispr_overlap(feats, crispr, FEATURES, tss)
     assert merged["name"].tolist() == ["x"]
     assert merged[["a", "b"]].to_numpy().tolist() == [[3.0, 2.0]]

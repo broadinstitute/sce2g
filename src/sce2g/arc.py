@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from sce2g import _intervals
+from sce2g.features import GENE
 
 EXPRESSION = ["mean_log_normalized_rna", "RnaDetectedPercent", "RnaPseudobulkTPM"]
 
@@ -42,15 +43,15 @@ def arc_predictions(pred: pd.DataFrame, kendall: pd.DataFrame, abc_column: str) 
     out = pred.copy(deep=False)
     out["Kendall"] = max_kendall(out, kendall)
     out["ARC.E2G.Score"] = integrate(out[abc_column].to_numpy(), out["Kendall"].to_numpy())
-    genes = kendall[kendall["Kendall"].notna()].drop_duplicates("TargetGene")
-    values = gene_values(genes.set_index("TargetGene")[EXPRESSION], out["TargetGene"].to_numpy())
+    genes = kendall[kendall["Kendall"].notna()].drop_duplicates(GENE)
+    values = gene_values(genes.set_index(GENE)[EXPRESSION], out[GENE].to_numpy())
     for col in EXPRESSION:
         out[col] = values[col].to_numpy()
     return out
 
 
 def gene_values(table: pd.DataFrame, genes) -> pd.DataFrame:
-    """Rows of ``table`` (indexed by gene) for ``genes``; NaN for genes not in it."""
+    """Rows of ``table`` (indexed by Ensembl ID) for ``genes``; NaN for genes not in it."""
     return table.reindex(genes)
 
 

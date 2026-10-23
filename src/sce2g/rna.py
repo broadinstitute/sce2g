@@ -15,18 +15,24 @@ PathLike = str | Path
 
 @dataclass
 class Counts:
-    """A genes by cells count matrix (CSC) with gene and cell names."""
+    """A genes by cells count matrix (CSC) with gene names, cell names and, when known, Ensembl IDs."""
 
     matrix: sp.csc_matrix
     genes: np.ndarray
     cells: np.ndarray
+    gene_ids: np.ndarray | None = None
 
     def cells_subset(self, cells) -> Counts:
         """The columns of ``cells``, in that order."""
         index = pd.Index(self.cells).get_indexer(cells)
         if (index < 0).any():
             raise KeyError("cells missing from the RNA matrix")
-        return Counts(self.matrix[:, index].tocsc(), self.genes, np.asarray(cells, dtype=object))
+        return Counts(
+            self.matrix[:, index].tocsc(),
+            self.genes,
+            np.asarray(cells, dtype=object),
+            self.gene_ids,
+        )
 
 
 def read_counts(source, *, layer: str | None = None) -> Counts:
@@ -60,10 +66,14 @@ def read_counts(source, *, layer: str | None = None) -> Counts:
 def from_anndata(adata, *, layer: str | None = None) -> Counts:
     """RNA counts of a cells-by-genes AnnData object; ``layer`` holds raw counts if not ``X``."""
     x = adata.X if layer is None else adata.layers[layer]
+    names = adata.var_names.to_numpy(object)
+    ids = None
+    if "gene_ids" in adata.var:
+        ids = adata.var["gene_ids"].to_numpy(object)
+    elif all(str(n).startswith("ENS") for n in names):
+        ids = names
     return Counts(
-        sp.csc_matrix(x.T, dtype=np.float64),
-        adata.var_names.to_numpy(object),
-        adata.obs_names.to_numpy(object),
+        sp.csc_matrix(x.T, dtype=np.float64), names, adata.obs_names.to_numpy(object), ids
     )
 
 
@@ -93,19 +103,25 @@ def metrics(counts: sp.csc_matrix, normalized: sp.csc_matrix, genes) -> pd.DataF
     )
 
 
-def gene_key(names: pd.DataFrame, genes: pd.DataFrame) -> dict[str, str]:
-    """Map RNA gene names to the names of ``genes`` through Ensembl IDs shared one to one.
+def gene_ids(counts: Counts, genes: pd.DataFrame, names: pd.DataFrame | None = None) -> np.ndarray:
+    """Ensembl ID in ``genes`` of each row of ``counts``; None for rows without one.
 
-    ``names`` has the ``gene_ref_name`` and ``Ensembl_ID`` of the RNA matrix's annotation (see
-    :func:`gene_names`).
+    Rows are matched by their Ensembl IDs (version removed) when the matrix has them. Otherwise
+    gene names are mapped through ``names`` (``gene_ref_name`` and ``Ensembl_ID`` of the RNA
+    matrix's annotation, see :func:`gene_names`), keeping IDs that have a single name there; a name
+    with several such IDs takes the first in ``genes`` order.
     """
-    abc = genes[["name", "Ensembl_ID"]].merge(names, on="Ensembl_ID", how="left")
-    abc = abc[abc["gene_ref_name"].notna()]
-    abc = abc[abc.groupby("Ensembl_ID")["Ensembl_ID"].transform("size") == 1]
-    key = {}
-    for ref_name, name in zip(abc["gene_ref_name"], abc["name"], strict=True):
-        key.setdefault(ref_name, name)
-    return key
+    known = pd.Index(genes["Ensembl_ID"])
+    if counts.gene_ids is not None:
+        ids = pd.Series(counts.gene_ids, dtype=object).str.replace(r"\.\d+$", "", regex=True)
+        return np.where(known.get_indexer(ids) >= 0, ids.to_numpy(object), None)
+    names = gene_names() if names is None else names
+    ref = names[names["Ensembl_ID"].isin(known)]
+    ref = ref[ref.groupby("Ensembl_ID")["Ensembl_ID"].transform("size") == 1]
+    ref = ref.iloc[np.argsort(known.get_indexer(ref["Ensembl_ID"]), kind="stable")]
+    ref = ref.drop_duplicates("gene_ref_name")
+    key = pd.Series(ref["Ensembl_ID"].to_numpy(object), index=ref["gene_ref_name"].to_numpy(object))
+    return key.reindex(counts.genes).to_numpy(object)
 
 
 def gene_names(gtf: PathLike | None = None) -> pd.DataFrame:
@@ -146,7 +162,9 @@ def _read_10x_dir(path: Path) -> Counts:
         first("features.tsv.gz", "genes.tsv.gz", "features.tsv", "genes.tsv"), sep="\t", header=None
     )
     cells = pd.read_csv(first("barcodes.tsv.gz", "barcodes.tsv"), sep="\t", header=None)
-    return Counts(matrix.astype(np.float64), genes[0].to_numpy(object), cells[0].to_numpy(object))
+    names = genes[1 if genes.shape[1] > 1 else 0].to_numpy(object)
+    ids = genes[0].to_numpy(object) if genes.shape[1] > 1 else None
+    return Counts(matrix.astype(np.float64), names, cells[0].to_numpy(object), ids)
 
 
 def _read_10x_h5(path: Path) -> Counts:
@@ -158,11 +176,13 @@ def _read_10x_h5(path: Path) -> Counts:
         matrix = sp.csc_matrix((g["data"][:], g["indices"][:], g["indptr"][:]), shape=shape)
         features = g["features"]
         names = features["name"][:] if "name" in features else features["id"][:]
+        ids = features["id"][:]
         cells = g["barcodes"][:]
     decode = np.vectorize(lambda b: b.decode())
     return Counts(
-        matrix.astype(np.float64), decode(names).astype(object), decode(cells).astype(object)
-    )
+        matrix.astype(np.float64), decode(names).astype(object), decode(cells).astype(object),
+        decode(ids).astype(object),
+    )  # fmt: skip
 
 
 @njit(cache=True)

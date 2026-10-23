@@ -12,7 +12,7 @@ def random_pairs(n, seed):
     df = pd.DataFrame(
         {
             "chr": rng.choice(["chr1", "chr2"], n),
-            "TargetGene": rng.choice([f"g{i}" for i in range(50)], n),
+            "TargetGeneEnsembl_ID": rng.choice([f"ENSG{i}" for i in range(50)], n),
             "start": rng.integers(0, 100_000, n),
         }
     )
@@ -25,8 +25,8 @@ def test_overlap_by_gene_matches_string_keys():
     b.loc[0, "end"] = b.loc[0, "start"] + 10_000_000
     ia, ib = _intervals.overlap_by_gene(a, b)
     ja, jb = abc_intervals.overlap_pairs(
-        a.assign(chr=a["chr"] + ":" + a["TargetGene"]),
-        b.assign(chr=b["chr"] + ":" + b["TargetGene"]),
+        a.assign(chr=a["chr"] + ":" + a["TargetGeneEnsembl_ID"]),
+        b.assign(chr=b["chr"] + ":" + b["TargetGeneEnsembl_ID"]),
     )
     assert set(zip(ia, ib, strict=True)) == set(zip(ja, jb, strict=True))
 
@@ -34,7 +34,7 @@ def test_overlap_by_gene_matches_string_keys():
 def test_num_candidate_enh_gene_counts_outward_from_tss():
     pred = pd.DataFrame(
         {
-            "TargetGene": ["A", "A", "A", "A", "B", "B"],
+            "TargetGeneEnsembl_ID": ["E1", "E1", "E1", "E1", "E2", "E2"],
             "start": [100, 300, 900, 1500, 100, 5000],
             "end": [200, 400, 1100, 1600, 200, 5100],
             "TargetGeneTSS": [1000, 1000, 1000, 1000, 3000, 3000],
@@ -50,11 +50,13 @@ def test_kendall_pairs_dedup_and_order():
             "chr": "chr1",
             "start": [150, 160, 1500],
             "end": [250, 260, 1600],
-            "TargetGene": ["B", "B", "A"],
+            "TargetGene": ["B", "B2", "A"],
+            "TargetGeneEnsembl_ID": ["E2", "E2", "E1"],
         }
     )
     out = kendall.pairs(peaks, pred)
-    assert out["PairName"].tolist() == ["chr1-100-200_B", "chr1-1000-10000_A"]
+    assert out["PairName"].tolist() == ["chr1-100-200_E2", "chr1-1000-10000_E1"]
+    assert out["TargetGene"].tolist() == ["B", "A"]
 
 
 def test_gtf_gene_names(tmp_path):

@@ -49,6 +49,13 @@ def write_table(
             out.write(piece)
 
 
+def read_table(path: PathLike) -> pd.DataFrame:
+    """A table written by :func:`write_table` (or a legacy tab-separated file)."""
+    if Path(path).suffix == ".parquet":
+        return pd.read_parquet(path)
+    return pd.read_csv(path, sep="\t", float_precision="round_trip")
+
+
 def round_significant(values: np.ndarray, digits: int) -> np.ndarray:
     """``values`` rounded to ``digits`` significant digits; zeros and non-finite values kept."""
     return _round_significant(np.asarray(values, dtype=np.float64), digits)

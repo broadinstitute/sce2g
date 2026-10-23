@@ -87,7 +87,7 @@ def models_() -> None:
     multiple=True,
     required=True,
     type=click.Path(exists=True),
-    help="genomewide_features.tsv.gz of one or more clusters.",
+    help="genomewide_features.parquet (or .tsv.gz) of one or more clusters.",
 )
 @click.option("-t", "--feature-table", required=True, type=click.Path(exists=True))
 @click.option(
@@ -115,8 +115,8 @@ def train(
     from sce2g import train as _train
 
     table = pd.read_csv(feature_table, sep="\t")
-    tss = abc_io.read_bed(reference.load().tss)
-    tables = [pd.read_csv(p, sep="\t", float_precision="round_trip") for p in feature_files]
+    tss = abc_io.read_genes(reference.load().tss)
+    tables = [io.read_table(p) for p in feature_files]
     pairs = []
     for feats in tables:
         merged, _ = _train.crispr_overlap(feats, _train.read_crispr(crispr), table, tss)

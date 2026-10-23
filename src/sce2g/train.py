@@ -15,6 +15,7 @@ import pandas as pd
 
 from sce2g import features as _features
 from sce2g import model as _model
+from sce2g.features import GENE
 
 CRISPR_DROP = ["pair_uid", "merged_uid", "merged_start", "merged_end"]
 
@@ -35,22 +36,24 @@ def crispr_overlap(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """CRISPR pairs with the features of the predicted pairs overlapping them.
 
+    Genes are matched by Ensembl ID: the CRISPR table's ``measuredGeneEnsemblId`` if it has one,
+    else the ID of its ``measuredGeneSymbol`` in ``tss`` (a gene table with ``name`` and
+    ``Ensembl_ID``, see :func:`abcmodel.io.read_genes`); pairs of other genes are dropped.
     Features of several overlapping pairs are aggregated with the feature table's
-    ``aggregate_function``; with ``fill``, missing values get its ``fill_value``. Pairs of genes
-    not in ``tss`` (by ``name``) are dropped. Returns the CRISPR pairs with an overlap and those
-    without.
+    ``aggregate_function``; with ``fill``, missing values get its ``fill_value``. Returns the
+    CRISPR pairs with an overlap and those without.
     """
     table = feature_table[feature_table["feature"].isin(features.columns)]
     cols = list(dict.fromkeys(table["feature"]))
     agg = dict(zip(table["feature"], table["aggregate_function"], strict=True))
-    crispr = crispr[crispr["measuredGeneSymbol"].isin(tss["name"])].reset_index(drop=True)
+    crispr = with_gene_ids(crispr, tss)
     a = pd.DataFrame(
         {
             "chr": crispr["chrom"], "start": crispr["chromStart"], "end": crispr["chromEnd"],
-            "TargetGene": crispr["measuredGeneSymbol"],
+            GENE: crispr[GENE],
         }
     )  # fmt: skip
-    ia, ib = _features._overlap_by_gene(a, features[["chr", "start", "end", "TargetGene"]])
+    ia, ib = _features._overlap_by_gene(a, features[["chr", "start", "end", GENE]])
     hits = pd.DataFrame({"_row": ia})
     for col in cols:
         hits[col] = features[col].to_numpy()[ib]
@@ -64,14 +67,26 @@ def crispr_overlap(
     missing = crispr.drop(index=np.unique(ia)).reset_index(drop=True)
     for col in cols:
         missing[col] = np.nan
-    ref = tss[["name", "start", "end"]].set_axis(
-        ["measuredGeneSymbol", "startTSS_ref", "endTSS_ref"], axis=1
-    )
-    merged = merged.merge(ref, on="measuredGeneSymbol", how="left")
-    missing = missing.merge(ref, on="measuredGeneSymbol", how="left")
+    ref = tss[["Ensembl_ID", "start", "end"]].drop_duplicates("Ensembl_ID")
+    ref = ref.set_axis([GENE, "startTSS_ref", "endTSS_ref"], axis=1)
+    merged = merged.merge(ref, on=GENE, how="left")
+    missing = missing.merge(ref, on=GENE, how="left")
     if fill:
         merged = merged.fillna(fill_values(features, table))
     return merged, missing
+
+
+def with_gene_ids(crispr: pd.DataFrame, genes: pd.DataFrame) -> pd.DataFrame:
+    """CRISPR pairs of genes in ``genes`` with their ``TargetGeneEnsembl_ID``."""
+    known = pd.Index(genes["Ensembl_ID"])
+    if "measuredGeneEnsemblId" in crispr:
+        ids = crispr["measuredGeneEnsemblId"].astype(str).str.replace(r"\.\d+$", "", regex=True)
+        ids = ids.where(ids.isin(known))
+    else:
+        by_name = genes.drop_duplicates("name").set_index("name")["Ensembl_ID"]
+        ids = by_name.reindex(crispr["measuredGeneSymbol"]).set_axis(crispr.index)
+    out = crispr.assign(**{GENE: ids.to_numpy(object)})
+    return out[out[GENE].notna()].reset_index(drop=True)
 
 
 def fill_values(features: pd.DataFrame, feature_table: pd.DataFrame) -> dict[str, float]:
@@ -89,7 +104,7 @@ def fill_values(features: pd.DataFrame, feature_table: pd.DataFrame) -> dict[str
 
 
 def for_training(merged: pd.DataFrame, genes: pd.DataFrame) -> pd.DataFrame:
-    """Pairs tested with a known outcome (``Regulated``) for genes in ``genes`` (by ``name``)."""
+    """Pairs tested with a known outcome (``Regulated``) for genes in ``genes`` (by Ensembl ID)."""
     out = merged.rename(
         columns={
             "chrom": "chr",
@@ -98,7 +113,7 @@ def for_training(merged: pd.DataFrame, genes: pd.DataFrame) -> pd.DataFrame:
             "measuredGeneSymbol": "TargetGene",
         }
     )
-    out = out[out["Regulated"].notna() & out["TargetGene"].isin(genes["name"])]
+    out = out[out["Regulated"].notna() & out[GENE].isin(genes["Ensembl_ID"])]
     return out.reset_index(drop=True)
 
 

@@ -49,6 +49,12 @@ hypothesis = ">=6"
 ruff = "*"
 pre-commit = "*"
 
+[feature.lint.dependencies]
+pre-commit = "*"
+
+[feature.lint.tasks]
+lint = "pre-commit run --all-files --show-diff-on-failure"
+
 [feature.docs.dependencies]
 sphinx = ">=8"
 sphinx-book-theme = ">=1.1"
@@ -59,6 +65,7 @@ sphinx-copybutton = ">=0.5"
 default = { features = ["dev"], solve-group = "default" }
 docs = { features = ["docs"], solve-group = "default" }
 py313 = { features = ["py313", "dev"] }
+lint = { features = ["lint"], no-default-feature = true }
 
 [tasks]
 lint = "pre-commit run --all-files"

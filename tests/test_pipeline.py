@@ -39,13 +39,15 @@ def test_write_table_chunks_round_trip(tmp_path, monkeypatch):
 
 
 def test_stats_leave_out_promoters():
-    pred = pd.DataFrame({"TargetGene": ["A", "A", "B", "C"], "E2G.Score.qnorm": [0.5, 0.2, 0, 0.9]})
+    pred = pd.DataFrame(
+        {"TargetGeneEnsembl_ID": ["A", "A", "B", "C"], "E2G.Score.qnorm": [0.5, 0.2, 0, 0.9]}
+    )
     hits = pd.DataFrame(
         {
             "chr": "chr1",
             "start": [0, 0, 100],
             "end": [50, 50, 300],
-            "TargetGene": ["A", "C", "C"],
+            "TargetGeneEnsembl_ID": ["A", "C", "C"],
             "class": ["genic", "genic", "promoter"],
             "distance": [10.0, 30.0, 5.0],
         }

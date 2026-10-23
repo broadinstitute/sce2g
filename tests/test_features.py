@@ -54,9 +54,10 @@ def test_self_genic_is_overlap_with_own_gene():
             "end": [600, 1100, 5500, 600],
             "class": ["genic", "genic", "genic", "intergenic"],
             "TargetGene": ["G", "G", "G", "G"],
+            "TargetGeneEnsembl_ID": ["ENSG1", "ENSG1", "ENSG1", "ENSG1"],
         }
     )
-    genes = pd.DataFrame({"name": ["G"], "start": [500], "end": [1000]})
+    genes = pd.DataFrame({"name": ["G"], "Ensembl_ID": ["ENSG1"], "start": [500], "end": [1000]})
     assert features.self_genic(pred, genes).tolist() == [True, True, False, False]
 
 
@@ -73,3 +74,16 @@ def test_rna_counts_from_anndata():
     assert counts.matrix.shape == (3, 2)
     assert counts.matrix.toarray().tolist() == [[2, 0], [0, 4], [6, 0]]
     assert list(counts.cells) == ["c1", "c2"]
+
+
+def test_rna_gene_ids_from_ids_or_names():
+    from sce2g import rna
+
+    genes = pd.DataFrame({"name": ["A", "B", "C"], "Ensembl_ID": ["E1", "E2", "E3"]})
+    counts = rna.Counts(None, np.array(["A", "B", "X"], dtype=object), np.array([]))
+    names = pd.DataFrame(
+        {"gene_ref_name": ["A", "B", "B", "X"], "Ensembl_ID": ["E1", "E2", "E9", "E3"]}
+    )
+    assert rna.gene_ids(counts, genes, names).tolist() == ["E1", "E2", "E3"]
+    counts.gene_ids = np.array(["E1.4", "E5", "E3"], dtype=object)
+    assert rna.gene_ids(counts, genes).tolist() == ["E1", None, "E3"]

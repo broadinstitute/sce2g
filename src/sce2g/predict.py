@@ -74,7 +74,8 @@ def cluster(
     genes, tss, gene_classes
         Gene bodies, TSS regions and gene classes; default to the packaged scE2G reference.
     gtf
-        GTF of the RNA matrix gene names (default: GENCODE v43).
+        GTF of the RNA matrix gene names, to find their Ensembl IDs when the matrix has none
+        (default: GENCODE v43).
     chrom_sizes
         Chromosome sizes (default: abc-model's hg38).
     max_cells
@@ -98,6 +99,7 @@ def cluster(
     gene_classes = (
         gene_classes if gene_classes is not None else pd.read_csv(ref.gene_classes, sep="\t")
     )
+    gene_classes = features.gene_classes_by_id(gene_classes, genes)
     loaded = [m if isinstance(m, model.Model) else model.Model.load(m) for m in models]
     needs_rna = [_uses_rna(m) for m in loaded]
     if rna_counts is None:
@@ -128,10 +130,10 @@ def cluster(
         pairs = kendall.pairs(abc.peaks, pred)
         unique = pairs.drop_duplicates("PeakName")[["chr", "start", "end"]]
         access = matrix.accessibility(fragments, unique, cells)
-        key = rna.gene_key(rna.gene_names(gtf), genes)
+        ids = rna.gene_ids(counts, genes, None if gtf is None else rna.gene_names(gtf))
         used = counts.cells_subset(cells)
         result.kendall, result.gene_expression = kendall.expression_pairs(
-            pairs, used, access, gene_key=key, threads=threads or 1
+            pairs, used, access, gene_ids=ids, threads=threads or 1
         )
         result.umi_count = int(used.matrix.sum())
         abc_column = "ABC.Score" if hic is not None else "powerlaw.Score"

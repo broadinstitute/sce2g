@@ -10,6 +10,7 @@ from abcmodel import _intervals
 
 from sce2g import _intervals as _gene_intervals
 
+GENE = "TargetGeneEnsembl_ID"
 CORE = [
     "chr", "start", "end", "name", "class", "TargetGene", "TargetGeneTSS", "TargetGeneEnsembl_ID",
     "isSelfPromoter", "isSelfGenic", "CellType", "distance",
@@ -53,7 +54,7 @@ def num_candidate_enh_gene(pred: pd.DataFrame) -> np.ndarray:
 
     Elements whose midpoint is at the TSS get 0.
     """
-    gene, _ = pd.factorize(pred["TargetGene"])
+    gene, _ = pd.factorize(pred[GENE])
     mid = ((pred["start"] + pred["end"]) / 2).astype("int").to_numpy()
     tss = pred["TargetGeneTSS"].to_numpy()
     order = np.lexsort((mid, gene))
@@ -108,11 +109,11 @@ def num_tss_enh_gene(
 def self_genic(pred: pd.DataFrame, genes: pd.DataFrame) -> np.ndarray:
     """Whether each genic element overlaps the body of its own target gene.
 
-    ``genes`` has the gene ``name`` with its body ``start`` and ``end``.
+    ``genes`` has the gene ``Ensembl_ID`` with its body ``start`` and ``end``.
     """
-    bounds = genes.drop_duplicates("name").set_index("name")[["start", "end"]]
-    gene_start = bounds["start"].reindex(pred["TargetGene"]).to_numpy()
-    gene_end = bounds["end"].reindex(pred["TargetGene"]).to_numpy()
+    bounds = genes.drop_duplicates("Ensembl_ID").set_index("Ensembl_ID")[["start", "end"]]
+    gene_start = bounds["start"].reindex(pred[GENE]).to_numpy()
+    gene_end = bounds["end"].reindex(pred[GENE]).to_numpy()
     return (
         (pred["class"].to_numpy() == "genic")
         & (pred["start"].to_numpy() < gene_end)
@@ -160,6 +161,7 @@ def activity_only(
 ) -> pd.DataFrame:
     """ABC pairs with the core columns and the ABC-derived inputs of ``feature_table``.
 
+    ``gene_classes`` are keyed by ``TargetGeneEnsembl_ID`` (see :func:`gene_classes_by_id`);
     ``tss_anchor`` is passed to :func:`num_tss_enh_gene`.
     """
     inputs = input_columns(feature_table)
@@ -186,8 +188,8 @@ def activity_only(
                 np.where(missing, 0, values).astype(np.int64), missing
             )
     if gene_classes is not None:
-        cols = [c for c in gene_classes.columns if c in inputs and c != "TargetGene"]
-        out = _left_join(out, gene_classes, "TargetGene", cols)
+        cols = [c for c in gene_classes.columns if c in inputs and c not in ("TargetGene", GENE)]
+        out = _left_join(out, gene_classes, GENE, cols)
     return out
 
 
@@ -203,7 +205,7 @@ def add_external(
     output column (``mean``, ``max``, ``min`` or ``sum``) over the source pairs of the same gene
     whose element overlaps. Pairs without one get NaN.
     """
-    keys = ["chr", "start", "end", "TargetGene"]
+    keys = ["chr", "start", "end", GENE]
     src = source[keys + list(columns)].rename(columns=dict(columns)).reset_index(drop=True)
     ia, ib = _overlap_by_gene(pred[keys].reset_index(drop=True), src)
     hits = pd.DataFrame({"_row": ia})
@@ -222,6 +224,15 @@ def add_external(
 def aggregate_hits(hits: pd.DataFrame, aggregate: Mapping[str, str]) -> pd.DataFrame:
     """Columns of ``hits`` aggregated per ``_row`` by their functions in ``aggregate``."""
     return hits.groupby("_row").agg({c: aggregate[c] for c in hits.columns if c != "_row"})
+
+
+def gene_classes_by_id(gene_classes: pd.DataFrame, genes: pd.DataFrame) -> pd.DataFrame:
+    """Gene classes keyed by Ensembl ID; classes given by gene name are matched to ``genes``."""
+    if GENE in gene_classes:
+        return gene_classes
+    ids = genes.drop_duplicates("name").set_index("name")["Ensembl_ID"]
+    out = gene_classes.assign(**{GENE: ids.reindex(gene_classes["TargetGene"]).to_numpy()})
+    return out[out[GENE].notna()].drop_duplicates(GENE)
 
 
 def final_features(df: pd.DataFrame, feature_table: pd.DataFrame) -> pd.DataFrame:

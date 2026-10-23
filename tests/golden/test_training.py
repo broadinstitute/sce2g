@@ -30,13 +30,16 @@ def test_crispr_overlap_identical():
         mock.patch.object(features, "aggregate_hits", legacy.legacy_aggregate_hits),
     ):
         merged, missing = train.crispr_overlap(
-            feats, train.read_crispr(CRISPR), pd.read_csv(TABLE, sep="\t"), io.read_bed(legacy.TSS)
+            feats,
+            train.read_crispr(CRISPR),
+            pd.read_csv(TABLE, sep="\t"),
+            io.read_genes(legacy.TSS),
         )
     gold = GOLD / "cluster1_multiome"
     keys = ["dataset", "name", "measuredGeneSymbol"]
     assert exact.compare(merged, gold / "crispr_features.tsv.gz", keys)[1:] == []
     assert exact.compare(missing, gold / "crispr_missing.tsv.gz", keys)[1:] == []
-    processed = train.for_training(merged, io.read_bed(legacy.TSS))
+    processed = train.for_training(merged, io.read_genes(legacy.TSS))
     assert (
         exact.compare(processed, gold / "for_training.tsv.gz", ["dataset", "name", "TargetGene"])[
             1:
