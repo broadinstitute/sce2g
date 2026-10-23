@@ -142,3 +142,22 @@ def test_expressed():
 def test_accessibility_must_be_given():
     with pytest.raises(ValueError, match="no DHS signal"):
         activity._check_accessibility("DHS", {"ATAC": []})
+
+
+def test_genes_are_identified_by_ensembl_id(hg38_sizes):
+    genes = pd.DataFrame(
+        {
+            "chr": "chr1",
+            "start": [100, 500, 900],
+            "end": [200, 600, 1000],
+            "name": ["A", "A", "B"],
+            "score": 0,
+            "strand": "+",
+            "Ensembl_ID": ["ENSG1.3", "ENSG2", "ENSG3"],
+            "gene_type": "protein_coding",
+        }
+    )
+    out = activity.prepare_genes(genes, hg38_sizes)
+    assert out["Ensembl_ID"].tolist() == ["ENSG1", "ENSG2", "ENSG3"]
+    table = pd.Series({"ENSG2.1": 5.0, "B": 7.0, "A": 1.0})
+    assert activity._by_gene(out, table).tolist() == [1.0, 5.0, 7.0]

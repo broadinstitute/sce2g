@@ -139,13 +139,15 @@ def predict_groups(
 def link_matrix(
     pred: pd.DataFrame, *, score_column: str = "ABC.Score", group: str | None = None
 ) -> pd.DataFrame:
-    """Element-by-gene table of scores (0 where there is no prediction)."""
+    """Element-by-gene (Ensembl ID) table of scores (0 where there is no prediction)."""
     if group is not None:
         pred = pred[pred["group"] == group]
     element = pred["chr"] + ":" + pred["start"].astype(str) + "-" + pred["end"].astype(str)
     return (
         pred.assign(element=element)
-        .pivot_table(index="element", columns="TargetGene", values=score_column, aggfunc="max")
+        .pivot_table(
+            index="element", columns="TargetGeneEnsembl_ID", values=score_column, aggfunc="max"
+        )
         .fillna(0.0)
     )
 

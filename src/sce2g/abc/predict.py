@@ -236,12 +236,10 @@ def _powerlaw_fallback(
     """Use the powerlaw for genes whose self-promoter contacts sum below 0.01."""
     self_promoter = pred["isSelfPromoter"].to_numpy(bool)
     totals = (
-        pd.Series(contact[self_promoter])
-        .groupby(pred["TargetGene"].to_numpy()[self_promoter])
-        .sum()
+        pd.Series(contact[self_promoter]).groupby(pred[_score.GENE].to_numpy()[self_promoter]).sum()
     )
     bad = totals.index[totals < 0.01]
-    rows = pred["TargetGene"].isin(bad).to_numpy()
+    rows = pred[_score.GENE].isin(bad).to_numpy()
     contact = contact.copy()
     contact[rows] = _contact.powerlaw(
         pred["distance"].to_numpy()[rows], gamma, scale, min_distance=resolution

@@ -66,7 +66,7 @@ def qc_report(pred, regions_table, chrom_order, path, *, gamma=None, scale=None)
     from matplotlib.backends.backend_pdf import PdfPages
 
     with PdfPages(path) as pdf:
-        per_gene = pred.groupby("TargetGene").size()
+        per_gene = pred.groupby("TargetGeneEnsembl_ID").size()
         per_element = pred.groupby(["chr", "start", "end"]).size()
         per_chrom = pred.groupby("chr").size()
         per_chrom = per_chrom.reindex([c for c in chrom_order if c in per_chrom.index])

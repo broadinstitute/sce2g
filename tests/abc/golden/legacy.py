@@ -328,7 +328,7 @@ def run(sample: Sample, *, shims: bool = True) -> Result:
             include=sample.tss,
             n_strongest=sample.n_strongest,
         )
-        genes = activity.prepare_genes(io.read_genes(sample.genes), sizes)
+        genes = activity.prepare_genes(legacy_unique_ids(io.read_genes(sample.genes)), sizes)
         ubiquitous = legacy_ubiquitous() if shims else io.read_gene_list(ref.ubiquitous_genes)
         gene_table = activity.genes(
             genes,
@@ -356,4 +356,24 @@ def run(sample: Sample, *, shims: bool = True) -> Result:
         stats = legacy_gene_stats(filtered, sample.threshold, "ABC.Score")
     else:
         stats = score.gene_stats(pred_in, sample.threshold)
+    gene_table, pred, overlap, filtered, stats = (
+        restore_ids(t) for t in (gene_table, pred, overlap, filtered, stats)
+    )
     return Result(cand, enh, gene_table, pred, overlap, filtered, stats)
+
+
+def legacy_unique_ids(genes: pd.DataFrame) -> pd.DataFrame:
+    """Legacy gene tables give some genes the same Ensembl ID; tell them apart by name."""
+    shared = genes["Ensembl_ID"].duplicated(keep=False)
+    return genes.assign(
+        Ensembl_ID=genes["Ensembl_ID"].where(~shared, genes["Ensembl_ID"] + "|" + genes["name"])
+    )
+
+
+def restore_ids(table: pd.DataFrame) -> pd.DataFrame:
+    """Ensembl IDs as written in the legacy gene table (see :func:`legacy_unique_ids`)."""
+    out = table.copy(deep=False)
+    for col in ("Ensembl_ID", "TargetGeneEnsembl_ID"):
+        if col in out:
+            out[col] = out[col].astype(str).str.split("|").str[0]
+    return out

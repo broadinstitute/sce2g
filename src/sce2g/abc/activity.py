@@ -67,7 +67,8 @@ def prepare_genes(
     """Keep genes inside ``chrom_sizes``, sort them, split names and add the TSS.
 
     The ``name`` column holds ``;``-separated identifiers named by ``name_fields``; ``primary``
-    becomes the gene name and must be unique. The TSS is ``start`` on + strand, ``end`` on -.
+    becomes the gene name. Genes are identified by ``Ensembl_ID`` (version removed), which must
+    be unique. The TSS is ``start`` on + strand, ``end`` on -.
     """
     if primary not in name_fields:
         raise ValueError(f"primary identifier {primary!r} is not in {list(name_fields)}")
@@ -79,10 +80,11 @@ def prepare_genes(
     names.columns = list(name_fields)
     genes = pd.concat([genes, names], axis=1)
     genes["name"] = genes[primary]
+    genes["Ensembl_ID"] = genes["Ensembl_ID"].astype(str).str.replace(r"\.\d+$", "", regex=True)
     genes["tss"] = genes["start"].where(genes["strand"] != "-", genes["end"])
-    duplicated = genes["name"][genes["name"].duplicated()]
+    duplicated = genes["Ensembl_ID"][genes["Ensembl_ID"].duplicated()]
     if len(duplicated):
-        raise ValueError(f"gene names are not unique, e.g. {duplicated.iloc[0]!r}")
+        raise ValueError(f"gene Ensembl IDs are not unique, e.g. {duplicated.iloc[0]!r}")
     return genes
 
 
@@ -117,9 +119,10 @@ def genes(
     accessibility
         ``"DHS"`` or ``"ATAC"``.
     expression
-        Expression tables indexed by gene name; their mean is stored in ``Expression``.
+        Expression tables indexed by Ensembl ID (version removed) or, for genes whose ID is
+        not in a table, gene name; their mean is stored in ``Expression``.
     ubiquitous
-        Names of ubiquitously expressed genes, flagged in ``is_ue``.
+        Ensembl IDs or names of ubiquitously expressed genes, flagged in ``is_ue``.
     cell_type
         Value of the ``cellType`` column.
     tss_slop
@@ -131,7 +134,7 @@ def genes(
         cols = []
         for i, table in enumerate(expression):
             col = f"{table.name or f'expression{i}'}.Expression"
-            out[col] = out["symbol"].map(table).astype(float)
+            out[col] = _by_gene(out, table)
             cols.append(col)
         out["Expression"] = out[cols].mean(axis=1)
         out["Expression.quantile"] = out["Expression"].rank(
@@ -140,7 +143,10 @@ def genes(
     else:
         out["Expression"] = np.nan
     if ubiquitous is not None:
-        out["is_ue"] = out["name"].isin(set(ubiquitous))
+        listed = set(ubiquitous)
+        out["is_ue"] = out["Ensembl_ID"].isin(listed) | (
+            ~out["Ensembl_ID"].isin(listed) & out["name"].isin(listed)
+        )
     out["cellType"] = cell_type
     body = quantify(out, signals)
     promoter = quantify(tss_windows(out, tss_slop, chrom_sizes), signals)
@@ -296,6 +302,17 @@ def _check_accessibility(accessibility: str, signals: Signals) -> None:
         raise ValueError(f"accessibility must be one of {ACCESSIBILITY}, not {accessibility!r}")
     if accessibility not in signals:
         raise ValueError(f"no {accessibility} signal provided")
+
+
+def _by_gene(genes: pd.DataFrame, table: pd.Series) -> np.ndarray:
+    """Values of ``table`` for each gene: by Ensembl ID, else by name."""
+    index = table.index.astype(str).str.replace(r"\.\d+$", "", regex=True)
+    by_id = pd.Series(table.to_numpy(), index=index)
+    by_id = by_id[~by_id.index.duplicated()]
+    values = genes["Ensembl_ID"].map(by_id).astype(float)
+    missing = values.isna() & ~genes["Ensembl_ID"].isin(by_id.index)
+    values[missing] = genes.loc[missing, "symbol"].map(table).astype(float)
+    return values.to_numpy()
 
 
 def _rank(values) -> np.ndarray:

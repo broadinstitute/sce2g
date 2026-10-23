@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Breaking changes; results differ from 0.1 and the legacy pipeline.
+
+- Genes are identified by Ensembl ID (version removed), which must be unique in the gene
+  table; names need not be. Scores, Hi-C fallbacks, gene statistics and `sc.link_matrix` group
+  by `TargetGeneEnsembl_ID`. Expression tables and the ubiquitous-gene list match Ensembl IDs,
+  else gene names.
+
 ## 0.1.0 (2026-10-23)
 
 First release of the Python rewrite of the ABC pipeline, compatible with legacy commit `92ac503`: with the shims in `tests/golden/legacy.py`, it reproduces the legacy outputs exactly. Fixes for this version go to the `legacy` branch.

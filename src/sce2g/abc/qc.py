@@ -13,7 +13,7 @@ def prediction_metrics(
     pred: pd.DataFrame, chrom_order: Sequence[str]
 ) -> tuple[dict[str, float], dict[str, pd.Series]]:
     """Summary statistics of thresholded predictions, and the per-gene/element/chromosome counts."""
-    per_gene = pred.groupby("TargetGene").size()
+    per_gene = pred.groupby("TargetGeneEnsembl_ID").size()
     per_element = pred.groupby(["chr", "start", "end"]).size()
     per_chrom = pred.groupby("chr").size()
     per_chrom = per_chrom.reindex([c for c in chrom_order if c in per_chrom.index])

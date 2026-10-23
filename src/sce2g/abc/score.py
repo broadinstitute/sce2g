@@ -10,7 +10,8 @@ import pandas as pd
 
 from abcmodel import io, reference
 
-GENE_KEYS = ["TargetGene", "TargetGeneTSS"]
+GENE = "TargetGeneEnsembl_ID"
+GENE_KEYS = [GENE, "TargetGeneTSS"]
 
 
 def compute(
@@ -29,8 +30,8 @@ def compute(
 
 
 def gene_groups(table: pd.DataFrame) -> np.ndarray:
-    """Group number of each row's ``(TargetGene, TargetGeneTSS)``; -1 where one is missing."""
-    gene = pd.factorize(table["TargetGene"])[0]
+    """Group number of each row's ``(TargetGeneEnsembl_ID, TargetGeneTSS)``; -1 where one is missing."""
+    gene = pd.factorize(table[GENE])[0]
     tss = pd.factorize(table["TargetGeneTSS"])[0]
     groups = np.full(len(table), -1, np.int64)
     found = (gene >= 0) & (tss >= 0)
@@ -134,9 +135,10 @@ def gene_stats(
     keys = ["chr", *GENE_KEYS]
     score = pred[score_column].astype(float)
     distal = (pred["class"] != "promoter") & (score > threshold)
-    columns = pred[[*keys, "TargetGeneIsExpressed", "name"]]
+    columns = pred[[*keys, "TargetGene", "TargetGeneIsExpressed", "name"]]
     grouped = columns.assign(_failed=score.isna(), _distal=distal).groupby(keys, sort=False)
     stats = grouped.agg(
+        TargetGene=("TargetGene", "first"),
         geneIsExpressed=("TargetGeneIsExpressed", "first"),
         geneFailed=("_failed", "all"),
         nEnhancersConsidered=("name", "count"),

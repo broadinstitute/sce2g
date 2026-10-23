@@ -26,6 +26,7 @@ def pred_table(n=200, seed=0):
     ).assign(
         end=lambda d: d["start"] + 500,
         TargetGeneTSS=lambda d: d["TargetGene"].map({"A": 1, "B": 2, "C": 3}),
+        TargetGeneEnsembl_ID=lambda d: "ENSG" + d["TargetGene"],
     )
 
 
@@ -97,3 +98,11 @@ def test_compute_leaves_input_unchanged():
     before = pred.copy()
     score.compute(pred, ["activity", "contact"], adjust_self_promoters=True)
     pd.testing.assert_frame_equal(pred, before)
+
+
+def test_genes_are_grouped_by_ensembl_id():
+    pred = pred_table()
+    pred["TargetGene"] = "same name"
+    out = score.compute(pred, ["activity", "contact"], adjust_self_promoters=False)
+    totals = out.groupby("TargetGeneEnsembl_ID")["ABC.Score"].sum()
+    np.testing.assert_allclose(totals, 1)
