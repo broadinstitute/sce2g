@@ -70,21 +70,52 @@ def num_candidate_enh_gene(pred: pd.DataFrame) -> np.ndarray:
     return out
 
 
-def num_tss_enh_gene(pred: pd.DataFrame, tss_regions: pd.DataFrame) -> np.ndarray:
+ANCHORS = ("far", "near", "midpoint", "start", "end")
+
+
+def num_tss_enh_gene(
+    pred: pd.DataFrame, tss_regions: pd.DataFrame, *, anchor: str = "far"
+) -> np.ndarray:
     """Number of TSS regions overlapping the span between each element and its gene's TSS.
 
-    For a gene downstream of the element midpoint the span runs from the element start to the
-    TSS; for a gene upstream, from the TSS to the element end.
+    ``anchor`` is the element position the span starts from: ``"far"`` (the element edge farther
+    from the TSS, so the span covers the element), ``"near"``, ``"midpoint"``, ``"start"`` or
+    ``"end"``.
     """
+    if anchor not in ANCHORS:
+        raise ValueError(f"anchor must be one of {ANCHORS}, not {anchor!r}")
+    starts, ends = pred["start"].to_numpy(), pred["end"].to_numpy()
     mid = ((pred["start"] + pred["end"]) / 2).astype("int").to_numpy()
     tss = pred["TargetGeneTSS"].to_numpy()
-    start = pred["start"].to_numpy().copy()
-    end = (mid + pred["distance"].to_numpy()).astype("int")
     upstream_gene = tss < mid
-    end[upstream_gene] = pred["end"].to_numpy()[upstream_gene]
-    start[upstream_gene] = tss[upstream_gene]
+    if anchor == "far":
+        start = np.where(upstream_gene, tss, starts)
+        end = np.where(upstream_gene, ends, (mid + pred["distance"].to_numpy()).astype("int"))
+    else:
+        position = {
+            "near": np.where(upstream_gene, starts, ends),
+            "midpoint": mid,
+            "start": starts,
+            "end": ends,
+        }[anchor]
+        start, end = np.minimum(position, tss), np.maximum(position, tss)
     spans = pd.DataFrame({"chr": pred["chr"].to_numpy(), "start": start, "end": end})
     return _count(spans, tss_regions)
+
+
+def self_genic(pred: pd.DataFrame, genes: pd.DataFrame) -> np.ndarray:
+    """Whether each genic element overlaps the body of its own target gene.
+
+    ``genes`` has the gene ``name`` with its body ``start`` and ``end``.
+    """
+    bounds = genes.drop_duplicates("name").set_index("name")[["start", "end"]]
+    gene_start = bounds["start"].reindex(pred["TargetGene"]).to_numpy()
+    gene_end = bounds["end"].reindex(pred["TargetGene"]).to_numpy()
+    return (
+        (pred["class"].to_numpy() == "genic")
+        & (pred["start"].to_numpy() < gene_end)
+        & (pred["end"].to_numpy() > gene_start)
+    )
 
 
 def nearby_elements(

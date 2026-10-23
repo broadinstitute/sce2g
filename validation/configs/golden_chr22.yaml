@@ -1,0 +1,20 @@
+# Legacy scE2G goldens: the two chr22 example multiome clusters, powerlaw models.
+cell_clusters: "CLUSTERS"
+results_dir: "RESULTS"
+IGV_dir: "RESULTS/IGV"
+benchmark_performance: False
+make_IGV_tracks: True
+fragments_preprocessed: False
+RNA_matrix_filtered: True
+max_cell_count: 20000
+max_memory_allocation_mb: 32000
+threads: 4
+gene_annotations: "resources/genome_annotations/gencode.v43.chr_patch_hapl_scaff.annotation.gtf.gz"
+gene_TSS500: "resources/genome_annotations/CollapsedGeneBounds.hg38.intGENCODEv43.TSS500bp.bed"
+genes: "resources/genome_annotations/CollapsedGeneBounds.hg38.intGENCODEv43.bed"
+crispr_dataset: "resources/EPCrisprBenchmark_ensemble_data_GRCh38.intGENCODEv43.tsv.gz"
+qc_reference: "resources/reference_qc_metrics_sheth_qiu_2024.tsv"
+encode_re2g_dir: "ENCODE_rE2G"
+model_dir: "models/"
+reference_features: ["numTSSEnhGene", "distance", "activity_base", "TargetGenePromoterActivityQuantile", "numNearbyEnhancers", "sumNearbyEnhancers", "is_ubiquitous_uniform", "P2PromoterClass", "numCandidateEnhGene", "hic_contact_pl_scaled_adj", "ABC.Score", "ABC.Numerator", "ABC.Denominator", "normalized_dhs_prom", "normalized_dhs_enh", "normalized_atac_prom", "normalized_atac_enh", "Kendall", "ARC.E2G.Score"]
+final_score_col: "E2G.Score.qnorm"

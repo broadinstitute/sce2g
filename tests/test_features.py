@@ -1,0 +1,60 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from sce2g import features
+
+
+def pairs():
+    # elements on chr1, genes at TSS 1000 (downstream of the elements) or 0 (upstream)
+    pred = pd.DataFrame(
+        {
+            "chr": "chr1",
+            "start": [100, 400, 2000],
+            "end": [300, 600, 2200],
+            "TargetGene": ["A", "A", "A"],
+            "TargetGeneTSS": [1000, 1000, 1000],
+        }
+    )
+    mid = (pred["start"] + pred["end"]) / 2
+    pred["distance"] = np.abs(mid - pred["TargetGeneTSS"])
+    return pred
+
+
+def tss(*positions):
+    return pd.DataFrame(
+        {"chr": "chr1", "start": [p - 1 for p in positions], "end": [p + 1 for p in positions]}
+    )
+
+
+@pytest.mark.parametrize(
+    ("anchor", "expected"),
+    [
+        ("far", [3, 2, 2]),  # spans 100-1000, 400-1000, 1000-2200
+        ("near", [2, 2, 1]),  # 300-1000, 600-1000, 1000-2000
+        ("midpoint", [2, 2, 2]),  # 200-1000, 500-1000, 1000-2100
+        ("start", [3, 2, 1]),  # 100-1000, 400-1000, 1000-2000
+        ("end", [2, 2, 2]),  # 300-1000, 600-1000, 1000-2200
+    ],
+)
+def test_num_tss_enh_gene_anchors(anchor, expected):
+    regions = tss(150, 700, 1000, 2100)
+    assert features.num_tss_enh_gene(pairs(), regions, anchor=anchor).tolist() == expected
+
+
+def test_num_tss_enh_gene_rejects_unknown_anchor():
+    with pytest.raises(ValueError, match="anchor"):
+        features.num_tss_enh_gene(pairs(), tss(1000), anchor="center")
+
+
+def test_self_genic_is_overlap_with_own_gene():
+    pred = pd.DataFrame(
+        {
+            "start": [100, 900, 5000, 100],
+            "end": [600, 1100, 5500, 600],
+            "class": ["genic", "genic", "genic", "intergenic"],
+            "TargetGene": ["G", "G", "G", "G"],
+        }
+    )
+    genes = pd.DataFrame({"name": ["G"], "start": [500], "end": [1000]})
+    assert features.self_genic(pred, genes).tolist() == [True, True, False, False]
