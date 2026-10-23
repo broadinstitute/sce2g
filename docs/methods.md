@@ -10,8 +10,8 @@ For each cell cluster:
    ABC elements it overlaps. Up to `max_cells` cells are drawn as R's `sample` with seed 123. A
    binary peak-by-cell matrix is built from the fragments (a fragment overlapping a peak by at
    least 1 bp counts). RNA counts are log-normalized as Seurat's `NormalizeData`
-   (`log1p(x / total * 10^4)`), gene names are mapped to the gene annotation through Ensembl IDs
-   (GENCODE v43 names by default), and Kendall's tau-b is computed per pair with
+   (`log1p(x / total * 10^4)`), genes are matched to the annotation by Ensembl ID
+   (see below), and Kendall's tau-b is computed per pair with
    `fast_kendall_sc`.
 3. **ARC-E2G.** Each element takes the largest Kendall correlation of the peaks overlapping it,
    for the same gene. With `b` the slope of standardized log ABC on standardized Kendall over pairs
@@ -25,6 +25,11 @@ For each cell cluster:
    Scores are mapped onto the model's reference distribution by quantile (`E2G.Score.qnorm`), and
    set to 0 for genes below the model's pseudobulk TPM threshold. Pairs at or above the model
    threshold are kept; promoters only as self-promoters.
+
+Genes are identified by Ensembl ID (without version) in every step; the annotation's gene names
+are kept for display. RNA matrices are matched to the annotation by their Ensembl IDs when they
+have them, otherwise by gene name through the GENCODE v43 name table (IDs with a single name
+there), and the CRISPR benchmark by its gene symbols in the TSS annotation.
 
 The models are the scE2G v3 models; their coefficients were exported from the pickled scikit-learn
 models (`validation/export_models.py`) and give the same scores as `predict_proba`.

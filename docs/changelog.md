@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Breaking changes; results differ from 0.1 and legacy scE2G.
+
+- Genes are matched by Ensembl ID everywhere (peak-gene pairs, RNA matrices, ARC-E2G,
+  features, gene classes, the CRISPR overlap, gene lists and statistics); gene names are only
+  shown. RNA matrices with Ensembl IDs (10x `.h5` and directories, AnnData `var["gene_ids"]`)
+  are matched by ID; others by name through the GENCODE v43 names (or `gtf=`).
+- `numTSSEnhGene` counts from the element midpoint (`tss_anchor="midpoint"`), no longer
+  counting TSS regions inside the element.
+- Tables of all pairs are Parquet with floats at 3 significant digits
+  (`EnhancerPredictionsAllPutative.parquet`, `Pairs.Kendall.parquet`, ARC, `genomewide_features`,
+  `scE2G_predictions.parquet`); `sce2g train` reads Parquet or text.
+- `PairName` of Kendall pairs is `<peak>_<Ensembl ID>`.
+- The pixi environment has snapatac2, with its MACS3 requirement overridden to MACS3 3.1.
+
 ## 0.1.0 (2026-10-23)
 
 Legacy-compatible release of the Python rewrite of scE2G (commit `b76d206`, with ENCODE_rE2G
