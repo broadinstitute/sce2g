@@ -64,3 +64,27 @@ def test_write_table_matches_pandas(tmp_path):
     assert gzip.decompress((tmp_path / "t.tsv.gz").read_bytes()).decode() == df.to_csv(
         sep="\t", index=False, float_format="%.6f", na_rep="NaN"
     )
+
+
+def test_write_large_gzipped_table(tmp_path):
+    import gzip
+
+    import numpy as np
+    import pandas as pd
+
+    rng = np.random.default_rng(0)
+    n = 200_000
+    df = pd.DataFrame(
+        {
+            "chr": rng.choice(["chr1", "chr2", "chrX"], n),
+            "start": rng.integers(0, 10**8, n),
+            "score": rng.lognormal(-5, 3, n),
+            "contact": rng.uniform(-1, 1, n),
+            "flag": rng.random(n) < 0.5,
+        }
+    )
+    df.loc[::97, "score"] = np.nan
+    io.write_table(df, tmp_path / "t.tsv.gz", na_rep="NaN", threads=4)
+    text = gzip.decompress((tmp_path / "t.tsv.gz").read_bytes()).decode()
+    assert len(text) > 4 << 20
+    assert text == df.to_csv(sep="\t", index=False, float_format="%.6f", na_rep="NaN")

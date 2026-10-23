@@ -131,9 +131,7 @@ def call_fragments(
 
 
 def _run_macs3(args: list[str]) -> None:
-    script = shutil.which("macs3")
-    if script is None:
-        raise RuntimeError("macs3 is not installed")
+    script = _macs3_script()
     log.info("running macs3 %s", " ".join(args))
     if threading.active_count() > 1:
         # MACS3 runs peak calling in forked workers only from a process with one Python thread.
@@ -144,3 +142,14 @@ def _run_macs3(args: list[str]) -> None:
     from MACS3.Commands.callpeak_cmd import run
 
     run(options)
+
+
+def _macs3_script() -> str:
+    """The ``macs3`` script of this Python environment, else the one on ``PATH``."""
+    script = Path(sys.executable).with_name("macs3")
+    if script.is_file():
+        return str(script)
+    found = shutil.which("macs3")
+    if found is None:
+        raise RuntimeError("macs3 is not installed")
+    return found

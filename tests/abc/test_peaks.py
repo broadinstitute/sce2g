@@ -32,3 +32,8 @@ def test_call_with_other_threads_alive(tmp_path, mini):
         stop.set()
         thread.join()
     pd.testing.assert_frame_equal(table, peaks.call([mini / "dhs.bam"], tmp_path / "main"))
+
+
+def test_macs3_script_without_path(monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    assert peaks._macs3_script().endswith("macs3")

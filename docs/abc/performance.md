@@ -22,7 +22,7 @@ the reads in memory.
 - **BAM files** are decoded without one Python object per read. BGZF blocks are inflated by
   libdeflate (bundled in the `deflate` package) and the records are decoded by numba kernels,
   both on threads; the read intervals are the same as with pysam. The 41.6 million records of the
-  DNase-seq BAM file (1.6 GB) are read in 2 s instead of 23 s with pysam in 8 processes. Files
+  DNase-seq BAM file (1.6 GB) are read in 3 s instead of 23 s with pysam in 8 processes. Files
   that are not plain BGZF-compressed BAM are read with pysam.
 - **Peak calling** is MACS3's own: threads to read the input and worker processes to call peaks,
   up to `threads` (`params_macs`, `--threads`).
