@@ -43,9 +43,14 @@ class Cluster:
     rna: Path | None
     golden: Path
     models: tuple[str, ...] = ("multiome_powerlaw_v3", "scATAC_powerlaw_v3")
+    hic: Path | None = None
 
     def file(self, relative: str) -> Path:
         return self.golden / relative
+
+    @property
+    def abc_column(self) -> str:
+        return "powerlaw.Score" if self.hic is None else "ABC.Score"
 
 
 def chr22_clusters() -> dict[str, Cluster]:
@@ -59,6 +64,28 @@ def chr22_clusters() -> dict[str, Cluster]:
             root / f"K562_chr22_cluster{i}",
         )
         for i in (1, 2)
+    }
+
+
+HIC = Path(
+    os.environ.get(
+        "SCE2G_HIC", f"/scratch/{os.environ.get('USER', '')}/abc-model/hic/ENCFF621AIY.hic"
+    )
+)
+
+
+def chr22_hic_clusters() -> dict[str, Cluster]:
+    """Cluster 1 with Hi-C contacts and the megamap models (``validation/make_goldens_hic.sbatch``)."""
+    base = chr22_clusters()["cluster1"]
+    return {
+        "cluster1_hic": Cluster(
+            base.name,
+            base.fragments,
+            base.rna,
+            GOLDEN / "chr22_hic" / base.name,
+            ("multiome_megamap_v3", "scATAC_megamap_v3"),
+            HIC,
+        )
     }
 
 
@@ -187,8 +214,16 @@ def run_abc(cluster: Cluster, *, legacy: bool = True) -> elements.ABC:
     with shims() if legacy else ExitStack():
         return elements.abc(
             chroms, starts, ends, name=cluster.name, genes=io.read_genes(GENES),
-            tss=io.read_bed(TSS), chrom_sizes=sizes, cluster_peaks=peaks,
+            tss=io.read_bed(TSS), chrom_sizes=sizes, cluster_peaks=peaks, hic=_hic(cluster),
         )  # fmt: skip
+
+
+def _hic(cluster: Cluster):
+    if cluster.hic is None:
+        return None
+    from abcmodel import contact
+
+    return contact.HiC(str(cluster.hic), resolution=5000)
 
 
 def run_kendall(cluster: Cluster, abc: elements.ABC, *, legacy: bool = True) -> pd.DataFrame:
@@ -227,16 +262,19 @@ def legacy_gene_values(table: pd.DataFrame, genes) -> pd.DataFrame:
     return out.set_axis(pd.Index(genes))
 
 
-def run_arc(abc: elements.ABC, kendall_table: pd.DataFrame, *, legacy: bool = True) -> pd.DataFrame:
+def run_arc(
+    abc: elements.ABC, kendall_table: pd.DataFrame, *, legacy: bool = True,
+    abc_column: str = "powerlaw.Score",
+) -> pd.DataFrame:  # fmt: skip
     """ARC-E2G of the expressed-gene pairs, from the text files legacy steps exchanged."""
     pred = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
     if not legacy:
-        return arc.arc_predictions(pred, kendall_table, "powerlaw.Score")
+        return arc.arc_predictions(pred, kendall_table, abc_column)
     with (
         mock.patch.object(arc, "max_kendall", legacy_max_kendall),
         mock.patch.object(arc, "gene_values", legacy_gene_values),
     ):
-        return arc.arc_predictions(round_trip(pred), fwrite.table(kendall_table), "powerlaw.Score")
+        return arc.arc_predictions(round_trip(pred), fwrite.table(kendall_table), abc_column)
 
 
 def feature_table(cluster: Cluster) -> pd.DataFrame:

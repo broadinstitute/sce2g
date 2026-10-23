@@ -41,7 +41,7 @@ def run(cluster: legacy.Cluster) -> Stages:
     out.reports["Kendall"] = exact.compare(
         kendall_table, cluster.file("Kendall/Pairs.Kendall.tsv.gz"), ["PairName"]
     )
-    arc_table = legacy.run_arc(abc, kendall_table)
+    arc_table = legacy.run_arc(abc, kendall_table, abc_column=cluster.abc_column)
     out.kendall, out.arc = kendall_table, arc_table
     out.reports["ARC"] = exact.compare(
         arc_table, cluster.file("ARC/EnhancerPredictionsAllPutative_ARC.tsv.gz"), PAIR,
@@ -74,7 +74,11 @@ def run(cluster: legacy.Cluster) -> Stages:
 
 
 def main() -> None:
-    for name, cluster in legacy.chr22_clusters().items():
+    import sys
+
+    clusters = {**legacy.chr22_clusters(), **legacy.chr22_hic_clusters()}
+    for name in sys.argv[1:] or list(clusters):
+        cluster = clusters[name]
         stages = run(cluster)
         print(f"== {name}", flush=True)
         for stage, lines in stages.reports.items():

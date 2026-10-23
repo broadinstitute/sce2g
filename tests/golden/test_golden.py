@@ -8,8 +8,12 @@ from tests.golden import legacy, stages
 
 pytestmark = pytest.mark.golden
 
-CLUSTERS = legacy.chr22_clusters()
-if not all(c.golden.exists() for c in CLUSTERS.values()):
+CLUSTERS = {
+    name: c
+    for name, c in {**legacy.chr22_clusters(), **legacy.chr22_hic_clusters()}.items()
+    if c.golden.exists() and (c.hic is None or c.hic.exists())
+}
+if not CLUSTERS:
     pytest.skip("legacy goldens not available", allow_module_level=True)
 
 

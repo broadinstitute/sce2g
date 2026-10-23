@@ -6,7 +6,9 @@ ENCODE_rE2G `5930e746` and ABC `9574a53`). This page lists every intended differ
 ## Validation
 
 Legacy scE2G was run with its own conda environments (`validation/`) on the two chr22 multiome
-example clusters with the `multiome_powerlaw_v3` and `scATAC_powerlaw_v3` models. With the fixes
+example clusters with the `multiome_powerlaw_v3` and `scATAC_powerlaw_v3` models, and on cluster 1
+with Hi-C contacts (K562 intact Hi-C, ENCFF621AIY, in place of the megamap file) and the
+`multiome_megamap_v3` and `scATAC_megamap_v3` models. With the fixes
 below reverted by test shims (`tests/golden/legacy.py`) and the legacy peaks, every intermediate
 table has the same rows and values as the legacy one as written to disk, except for floating-point
 rounding in two places:
