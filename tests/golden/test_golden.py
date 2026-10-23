@@ -53,7 +53,8 @@ def test_predictions_identical_but_tied_qnorm(result):
     for name in result.cluster.models:
         assert set(differing(result.reports[name])) <= qnorm
         pred, old = result.predictions[name], result.legacy_predictions(name)
-        diff = ~np.isclose(pred["E2G.Score.qnorm.ignoreTPM"], old["E2G.Score.qnorm.ignoreTPM"])
+        col = stages.QNORM if stages.QNORM in old else "E2G.Score.qnorm"
+        diff = ~np.isclose(pred[col], old[col])
         assert np.unique(np.round(pred.loc[diff, "E2G.Score"], 12)).size <= 1
 
 

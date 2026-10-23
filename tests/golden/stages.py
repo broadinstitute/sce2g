@@ -11,6 +11,7 @@ from tests.golden import exact, legacy
 
 PAIR = ["name", "TargetGene"]
 LEAKED = ["enh_midpoint", "enh_idx", "gene_idx"]
+QNORM = "E2G.Score.qnorm.ignoreTPM"
 
 
 @dataclass
@@ -25,7 +26,7 @@ class Stages:
         """Legacy predictions of ``name`` in the row order of ours."""
         old = pd.read_csv(
             self.cluster.file(f"{name}/scE2G_predictions.tsv.gz"), sep="\t",
-            usecols=[*PAIR, "E2G.Score", "E2G.Score.qnorm.ignoreTPM"],
+            usecols=lambda c: c in {*PAIR, "E2G.Score", "E2G.Score.qnorm", QNORM},
         )  # fmt: skip
         keys = pd.MultiIndex.from_frame(self.predictions[name][PAIR])
         return old.set_index(PAIR).reindex(keys).reset_index(drop=True)
