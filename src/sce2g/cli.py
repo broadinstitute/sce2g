@@ -77,3 +77,56 @@ def models_() -> None:
 
     for name in model.available():
         click.echo(name)
+
+
+@main.command()
+@click.option(
+    "-f",
+    "--features",
+    "feature_files",
+    multiple=True,
+    required=True,
+    type=click.Path(exists=True),
+    help="genomewide_features.tsv.gz of one or more clusters.",
+)
+@click.option("-t", "--feature-table", required=True, type=click.Path(exists=True))
+@click.option(
+    "--crispr", required=True, type=click.Path(exists=True), help="EPCrisprBenchmark table."
+)
+@click.option("-n", "--name", required=True, help="Model name.")
+@click.option("-o", "--outdir", required=True, type=click.Path())
+@click.option(
+    "--qnorm-reference",
+    type=click.Path(exists=True),
+    help="Reference score distribution (default: the CRISPR pairs' full-model scores).",
+)
+@click.option("--tpm-threshold", default=0.0, show_default=True)
+def train(
+    feature_files, feature_table, crispr, name, outdir, qnorm_reference, tpm_threshold
+) -> None:
+    """Train a model on CRISPR-tested pairs and write it with its CV predictions and metrics."""
+    from pathlib import Path
+
+    import pandas as pd
+    from abcmodel import io as abc_io
+
+    from sce2g import io, reference
+    from sce2g import train as _train
+
+    table = pd.read_csv(feature_table, sep="\t")
+    tss = abc_io.read_bed(reference.load().tss)
+    pairs = []
+    for path in feature_files:
+        feats = pd.read_csv(path, sep="\t", float_precision="round_trip")
+        merged, _ = _train.crispr_overlap(feats, _train.read_crispr(crispr), table, tss)
+        pairs.append(_train.for_training(merged, tss))
+    fit = _train.fit(pd.concat(pairs, ignore_index=True), table)
+    if qnorm_reference:
+        ref = pd.read_csv(qnorm_reference, sep="\t")
+    else:
+        ref = _train.qnorm_reference(fit.predictions["E2G.Score_full"])
+    m = fit.model(name, qnorm_reference=ref, tpm_threshold=tpm_threshold)
+    out = Path(outdir)
+    _train.save(m, out / name)
+    io.write_table(fit.predictions, out / name / "training_predictions.tsv.gz")
+    io.write_table(fit.metrics, out / name / "performance_metrics.tsv")

@@ -17,7 +17,8 @@ rounding in two places:
 | Kendall pairs, ATAC matrix, RNA metrics | identical |
 | Kendall correlations | identical except 6 and 8 values that differ in the last bit |
 | ARC-E2G | identical up to 1e-14 relative (R's `lm` and `sd` round differently) |
-| features (`ActivityOnly`, `genomewide_features`) | identical (15 digits, as written) |
+| features: `ActivityOnly` | identical (15 digits, as written) |
+| features: `genomewide_features` | identical (6 decimals) |
 | `E2G.Score` | identical (6 decimals) |
 | `E2G.Score.qnorm` | identical, except one tie group of cluster 2 (below) |
 | thresholded predictions | identical |

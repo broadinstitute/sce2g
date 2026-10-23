@@ -19,6 +19,17 @@ class Stages:
     reports: dict[str, list[str]] = field(default_factory=dict)
     kendall: pd.DataFrame | None = None
     arc: pd.DataFrame | None = None
+    predictions: dict[str, pd.DataFrame] = field(default_factory=dict)
+
+    def legacy_predictions(self, name: str) -> pd.DataFrame:
+        """Legacy predictions of ``name`` in the row order of ours."""
+        old = pd.read_csv(
+            self.cluster.file(f"{name}/scE2G_predictions.tsv.gz"), sep="\t",
+            usecols=[*PAIR, "E2G.Score", "E2G.Score.qnorm.ignoreTPM"],
+        )  # fmt: skip
+        keys = pd.MultiIndex.from_frame(self.predictions[name][PAIR])
+        return old.set_index(PAIR).reindex(keys).reset_index(drop=True)
+
     thresholded: dict[str, tuple[set, set]] = field(default_factory=dict)
 
 
@@ -45,7 +56,8 @@ def run(cluster: legacy.Cluster) -> Stages:
     )
     for name in cluster.models:
         path = cluster.file(f"{name}/scE2G_predictions.tsv.gz")
-        pred = model.predict(final, name)
+        pred = model.predict(final, name).reset_index(drop=True)
+        out.predictions[name] = pred
         out.reports[name] = exact.rounded(pred, path, PAIR)
         m = model.Model.load(name)
         hits = model.threshold(pred, m.score_threshold, "E2G.Score.qnorm")

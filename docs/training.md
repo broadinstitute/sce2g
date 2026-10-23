@@ -1,0 +1,37 @@
+# Training
+
+`sce2g train` fits a model on CRISPR-tested element-gene pairs (the EPCrisprBenchmark K562 table
+of legacy scE2G) from the `genomewide_features.tsv.gz` of one or more clusters:
+
+```bash
+sce2g train -f results/K562/genomewide_features.tsv.gz -t feature_table.tsv \
+    --crispr EPCrisprBenchmark_ensemble_data_GRCh38.intGENCODEv43.tsv.gz -n my_model -o models
+```
+
+It writes a model directory (`model.json`, `feature_table.tsv`, `qnorm_reference.tsv.gz`) that
+`predict` and `run` accept, with the held-out predictions and per-chromosome metrics.
+
+Steps ({mod}`sce2g.train`):
+
+1. **Overlap** ({func}`~sce2g.train.crispr_overlap`): each CRISPR pair takes the features of the
+   predicted pairs of the same gene overlapping its element, aggregated with the feature table's
+   `aggregate_function`; missing values get its `fill_value`. Pairs of genes outside the TSS
+   annotation and pairs without a known outcome are dropped.
+2. **Fit** ({func}`~sce2g.train.fit`): unpenalized logistic regression on `log(|x| + 0.01)`, on
+   all pairs and once without each chromosome. `E2G.Score` of a pair comes from the model trained
+   without its chromosome.
+3. **Threshold**: the held-out score at 70 % recall ({func}`~sce2g.train.threshold_at_recall`).
+4. **Quantile reference**: 10,001 quantiles of a score distribution; by default the CRISPR pairs'
+   full-model scores, or a file (`--qnorm-reference`).
+
+## Differences from legacy ENCODE_rE2G
+
+- The fit is the exact likelihood maximum (Newton's method). Legacy used scikit-learn's lbfgs
+  with `tol=1e-4`, which stops earlier; on a test table of 10,356 pairs the coefficients agree to
+  1e-4 (held-out models to 1e-3) and the exact fit has the higher likelihood. scikit-learn's
+  lbfgs also changed between versions (1.2 to 1.8), so legacy fits depended on the version.
+- CRISPR elements and predicted elements are overlapped as half-open intervals (legacy: closed,
+  as for the external features).
+- A held-out chromosome whose remaining pairs have one outcome is skipped with a warning
+  (legacy failed); this is the case of the chr22 example data.
+- The CRISPR overlap is identical to legacy with the legacy overlap shims (`tests/golden`).

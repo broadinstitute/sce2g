@@ -166,6 +166,9 @@ def groups(
     ``cell_groups`` maps cell barcodes to groups: a Series, or the name of an ``rna.obs`` column
     when ``rna`` is an AnnData object with the RNA counts of all groups. ``names`` selects groups
     (default: all, in order of appearance). Other arguments are passed to :func:`cluster`.
+
+    Each group uses only the fragments of its cells in ``cell_groups``: cells without RNA
+    counts are left out of ABC too, unlike a per-cluster fragment file.
     """
     if isinstance(cell_groups, str):
         cell_groups = rna.obs[cell_groups]

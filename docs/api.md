@@ -16,6 +16,7 @@
    arc
    features
    model
+   train
    qc
    pipeline
 ```

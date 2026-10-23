@@ -21,6 +21,7 @@ python-isal = ">=1.6"
 pyyaml = ">=6"
 scipy = ">=1.11"
 scanpy = ">=1.10"
+scikit-learn = ">=1.2"
 # build tools for PyPI sdists (macs3)
 c-compiler = "*"
 cxx-compiler = "*"

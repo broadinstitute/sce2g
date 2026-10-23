@@ -6956,6 +6956,7 @@ packages:
   - hypothesis>=6 ; extra == 'test'
   - pytest-xdist>=3 ; extra == 'test'
   - pytest>=8 ; extra == 'test'
+  - scikit-learn>=1.2 ; extra == 'train'
   requires_python: '>=3.12'
 - pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.0#be094a86bf296277ed7b16ce82aa7fe444558834
   name: abc-model
