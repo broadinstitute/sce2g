@@ -57,3 +57,18 @@ def test_stats_leave_out_promoters():
     assert row["mean_dist_to_tss"] == 20
     assert row["n_genes_active_promoter"] == 3
     assert row["n_genes_not_expressed"] == 1
+
+
+def test_round_significant():
+    values = np.array([0.0, 1.23456e-7, -98765.4, 0.0012345, np.nan, np.inf])
+    out = io.round_significant(values, 3)
+    np.testing.assert_array_equal(out[[0, 4, 5]], values[[0, 4, 5]])
+    np.testing.assert_allclose(out[[1, 2, 3]], [1.23e-7, -98800.0, 0.00123], rtol=1e-12)
+
+
+def test_parquet_rounds_floats(tmp_path):
+    df = pd.DataFrame({"x": [1.23456, 2e-9], "name": ["a", "b"]})
+    io.write_table(df, tmp_path / "t.parquet", significant=3)
+    back = pd.read_parquet(tmp_path / "t.parquet")
+    np.testing.assert_allclose(back["x"], [1.23, 2e-9])
+    assert back["name"].tolist() == ["a", "b"]

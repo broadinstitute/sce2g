@@ -13,6 +13,7 @@ from abcmodel import io as abc_io
 from sce2g import io, model, predict, qc
 
 log = logging.getLogger(__name__)
+SIGNIFICANT = 3
 
 
 @dataclass
@@ -85,7 +86,7 @@ def run_cluster(config: Config, spec: io.ClusterSpec, *, force: bool = False) ->
     """Predictions and summaries of one cluster under ``results_dir/<cluster>``."""
     root = config.results_dir / spec.name
     models = [model.Model.load(m) for m in (spec.models or config.models)]
-    done = [root / m.name / "scE2G_predictions.tsv.gz" for m in models]
+    done = [root / m.name / "scE2G_predictions.parquet" for m in models]
     if not force and all(p.exists() for p in done):
         log.info("%s: outputs exist, skipping", spec.name)
         return root
@@ -124,6 +125,10 @@ def write(
     """Write a cluster's results in the legacy layout."""
     threads = config.threads
     abc = result.abc
+
+    def big(df, path):
+        io.write_table(df, path, significant=SIGNIFICANT)
+
     (root / "Peaks").mkdir(parents=True, exist_ok=True)
     abc_io.write_bed(abc.peaks, root / "Peaks" / "macs2_peaks.narrowPeak.sorted")
     abc_io.write_bed(
@@ -133,32 +138,21 @@ def write(
     abc_io.write_table(abc.enhancers, root / "Neighborhoods" / "EnhancerList.txt", threads=threads)
     abc_io.write_table(abc.genes, root / "Neighborhoods" / "GeneList.txt", threads=threads)
     expressed = abc.pred["TargetGeneIsExpressed"].astype(bool).to_numpy()
-    (root / "Predictions").mkdir(exist_ok=True)
-    abc_io.write_tables(
-        abc.pred,
-        {
-            root / "Predictions" / "EnhancerPredictionsAllPutative.tsv.gz": expressed,
-            root
-            / "Predictions"
-            / "EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz": ~expressed,
-        },
-        na_rep="NaN",
-        threads=threads,
-    )
+    pairs = root / "Predictions"
+    big(abc.pred[expressed], pairs / "EnhancerPredictionsAllPutative.parquet")
+    big(abc.pred[~expressed], pairs / "EnhancerPredictionsAllPutativeNonExpressedGenes.parquet")
     (root / "fragment_count.txt").write_text(f"{result.fragment_count}\n")
     expression = None
     if result.kendall is not None:
         (root / "cell_count.txt").write_text(f"{len(result.cells)}\n")
         (root / "umi_count.txt").write_text(f"{result.umi_count}\n")
-        io.write_table(result.kendall, root / "Kendall" / "Pairs.Kendall.tsv.gz", threads=threads)
+        big(result.kendall, root / "Kendall" / "Pairs.Kendall.parquet")
         expression = qc.expression_metrics(result.gene_expression)
         io.write_table(
             expression, root / "Kendall" / "gene_expression_metrics.tsv.gz", threads=threads
         )
-        io.write_table(
-            result.arc, root / "ARC" / "EnhancerPredictionsAllPutative_ARC.tsv.gz", threads=threads
-        )
-    io.write_table(result.features, root / "genomewide_features.tsv.gz", threads=threads)
+        big(result.arc, root / "ARC" / "EnhancerPredictionsAllPutative_ARC.parquet")
+    big(result.features, root / "genomewide_features.parquet")
     for m in models:
         if m.name not in result.predictions:
             continue
@@ -166,7 +160,7 @@ def write(
         out = root / model_name
         label = f"scE2G_predictions_threshold{m.score_threshold!r}"
         hits = result.thresholded[model_name]
-        io.write_table(pred, out / "scE2G_predictions.tsv.gz", threads=threads)
+        big(pred, out / "scE2G_predictions.parquet")
         io.write_table(hits, out / f"{label}.tsv.gz", threads=threads)
         stats = qc.stats(
             pred, hits, score_column=config.score_column, cluster=name, model_name=model_name,

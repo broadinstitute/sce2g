@@ -6,33 +6,65 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numba
+import numpy as np
 import pandas as pd
 from abcmodel import _cpus
 
 PathLike = str | os.PathLike
 
 
-def write_table(df: pd.DataFrame, path: PathLike, *, threads: int | None = None) -> None:
-    """Write a tab-separated table (``.gz``: gzip; ``.parquet``: Parquet).
+def write_table(
+    df: pd.DataFrame,
+    path: PathLike,
+    *,
+    significant: int | None = None,
+    threads: int | None = None,
+) -> None:
+    """Write a table as Parquet (``.parquet``) or tab-separated text (``.gz``: gzip).
 
-    Floats are written in their shortest exact form and missing values as empty fields. Text is
-    formatted and compressed on ``threads`` threads (default: available CPUs).
+    ``significant`` rounds floats to that many significant digits. In text, floats are written in
+    their shortest exact form and missing values as empty fields; text is formatted and compressed
+    on ``threads`` threads (default: available CPUs).
     """
     import pyarrow as pa
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if significant is not None:
+        df = df.copy(deep=False)
+        for col in df.columns:
+            if df[col].dtype.kind == "f":
+                df[col] = round_significant(df[col].to_numpy(), significant)
     table = pa.Table.from_pandas(df, preserve_index=False)
     if path.suffix == ".parquet":
         import pyarrow.parquet as pq
 
-        pq.write_table(table, path)
+        pq.write_table(table, path, compression="zstd")
         return
     threads = threads or _cpus.available()
     with _writer(path, threads) as out:
         out.write(("\t".join(table.column_names) + "\n").encode())
         for piece in _csv_chunks(table, threads):
             out.write(piece)
+
+
+def round_significant(values: np.ndarray, digits: int) -> np.ndarray:
+    """``values`` rounded to ``digits`` significant digits; zeros and non-finite values kept."""
+    return _round_significant(np.asarray(values, dtype=np.float64), digits)
+
+
+@numba.njit(parallel=True, cache=True)
+def _round_significant(values, digits):
+    out = np.empty_like(values)
+    for i in numba.prange(len(values)):
+        x = values[i]
+        if x == 0 or not np.isfinite(x):
+            out[i] = x
+        else:
+            scale = 10.0 ** (digits - 1 - np.floor(np.log10(abs(x))))
+            out[i] = np.round(x * scale) / scale
+    return out
 
 
 def _writer(path: Path, threads: int):
