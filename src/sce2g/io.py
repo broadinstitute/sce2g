@@ -1,1 +1,112 @@
-"""Readers for fragments, RNA matrices and the legacy cluster table."""
+"""Table writer and readers for the legacy config and cluster table."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pandas as pd
+from abcmodel import _cpus
+
+PathLike = str | os.PathLike
+
+
+def write_table(df: pd.DataFrame, path: PathLike, *, threads: int | None = None) -> None:
+    """Write a tab-separated table (``.gz``: gzip; ``.parquet``: Parquet).
+
+    Floats are written in their shortest exact form and missing values as empty fields. Text is
+    formatted and compressed on ``threads`` threads (default: available CPUs).
+    """
+    import pyarrow as pa
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    table = pa.Table.from_pandas(df, preserve_index=False)
+    if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+
+        pq.write_table(table, path)
+        return
+    threads = threads or _cpus.available()
+    with _writer(path, threads) as out:
+        out.write(("\t".join(table.column_names) + "\n").encode())
+        for piece in _csv_chunks(table, threads):
+            out.write(piece)
+
+
+def _writer(path: Path, threads: int):
+    if path.suffix == ".gz":
+        from isal import igzip_threaded
+
+        return igzip_threaded.open(path, "wb", compresslevel=2, threads=threads)
+    return open(path, "wb")
+
+
+def _csv_chunks(table, threads: int, rows: int = 200_000):
+    from concurrent.futures import ThreadPoolExecutor
+
+    import pyarrow as pa
+    import pyarrow.csv as pacsv
+
+    options = pacsv.WriteOptions(include_header=False, delimiter="\t", quoting_style="none")
+
+    def text(start: int) -> bytes:
+        sink = pa.BufferOutputStream()
+        pacsv.write_csv(table.slice(start, rows), sink, options)
+        return sink.getvalue().to_pybytes()
+
+    with ThreadPoolExecutor(threads) as pool:
+        yield from pool.map(text, range(0, table.num_rows, rows))
+
+
+@dataclass
+class ClusterSpec:
+    """One row of the cluster table."""
+
+    name: str
+    fragments: Path
+    rna: Path | None = None
+    hic: Path | None = None
+    hic_type: str | None = None
+    hic_resolution: int | None = None
+    tss: Path | None = None
+    genes: Path | None = None
+    models: list[str] = field(default_factory=list)
+
+
+def read_clusters(path: PathLike, root: PathLike | None = None) -> list[ClusterSpec]:
+    """Read a legacy cluster table; relative paths are taken from ``root`` (default: its folder).
+
+    Model directories whose last path component is a packaged model name load that model.
+    """
+    from sce2g import model
+
+    packaged = set(model.available())
+    root = Path(root) if root is not None else Path(path).parent
+    table = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
+    if table["cluster"].duplicated().any():
+        raise ValueError(f"{path}: cluster names must be unique")
+
+    def file(value: str | None) -> Path | None:
+        return root / value if value else None
+
+    out = []
+    for row in table.to_dict("records"):
+        models = [m for m in row.get("model_dir", "").split(",") if m]
+        out.append(
+            ClusterSpec(
+                name=row["cluster"],
+                fragments=file(row["atac_frag_file"]),
+                rna=file(row.get("rna_matrix_file")),
+                hic=file(row.get("HiC_file")),
+                hic_type=row.get("HiC_type") or None,
+                hic_resolution=int(row["HiC_resolution"]) if row.get("HiC_resolution") else None,
+                tss=file(row.get("alt_TSS")),
+                genes=file(row.get("alt_genes")),
+                models=[
+                    Path(m).name if Path(m).name in packaged else str(root / m) for m in models
+                ],
+            )
+        )
+    return out

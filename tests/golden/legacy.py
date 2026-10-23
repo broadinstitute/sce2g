@@ -19,7 +19,9 @@ from abcmodel import _intervals, io, reference, regions
 from abcmodel import predict as abc_predict
 from abcmodel import signal as sig
 
-from sce2g import elements, features, kendall
+from sce2g import arc, elements, features, kendall, matrix, rna
+from sce2g.model import Model
+from tests.golden import fwrite
 
 WORK = Path(os.environ.get("SCE2G_WORK", f"/scratch/{os.environ.get('USER', '')}/sce2g"))
 LEGACY = Path(os.environ.get("SCE2G_LEGACY", WORK / "legacy-src"))
@@ -165,6 +167,14 @@ def legacy_pairs(peaks: pd.DataFrame, pred: pd.DataFrame) -> pd.DataFrame:
 
 
 _PAIRS = kendall.pairs
+_MAX_KENDALL = arc.max_kendall
+
+
+def legacy_max_kendall(pred, kendall_table):
+    """Kendall of peaks matched to elements with closed-interval overlaps."""
+    return _MAX_KENDALL(
+        pred.assign(end=pred["end"] + 1), kendall_table.assign(end=kendall_table["end"] + 1)
+    )
 
 
 # --- run ---------------------------------------------------------------------------------------
@@ -179,3 +189,136 @@ def run_abc(cluster: Cluster, *, legacy: bool = True) -> elements.ABC:
             chroms, starts, ends, name=cluster.name, genes=io.read_genes(GENES),
             tss=io.read_bed(TSS), chrom_sizes=sizes, cluster_peaks=peaks,
         )  # fmt: skip
+
+
+def run_kendall(cluster: Cluster, abc: elements.ABC, *, legacy: bool = True) -> pd.DataFrame:
+    """Kendall correlations of the cluster's peak-gene pairs, with the legacy cell order."""
+    peaks = io.read_narrowpeak(cluster.file("Peaks/macs2_peaks.narrowPeak.sorted"))
+    expressed = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
+    pairs = (legacy_pairs if legacy else kendall.pairs)(peaks, expressed)
+    unique = pairs.drop_duplicates("PeakName")[["chr", "start", "end"]]
+    counts = rna.read_counts(cluster.rna)
+    cells = matrix.select_cells(list(counts.cells), 20_000)
+    shift = 1 if legacy else 0
+    access = matrix.accessibility(
+        cluster.fragments, unique.assign(start=unique["start"] - shift), cells
+    )
+    key = rna.gene_key(rna.gene_names(GTF), io.read_genes(GENES))
+    table, _ = kendall.expression_pairs(pairs, counts.cells_subset(cells), access, gene_key=key)
+    return table
+
+
+def legacy_gene_values(table: pd.DataFrame, genes) -> pd.DataFrame:
+    """R ``df[genes, ]``: exact row names, else a unique row name starting with the gene."""
+    names = table.index.to_numpy(dtype=str)
+    order = np.argsort(names)
+    ordered = names[order]
+    exact = pd.Index(names).get_indexer(genes)
+    rows = exact.copy()
+    missing = np.flatnonzero(exact < 0)
+    if len(missing):
+        query = np.asarray(genes, dtype=str)[missing]
+        lo = np.searchsorted(ordered, query, side="left")
+        hi = np.searchsorted(ordered, np.char.add(query, "\U0010ffff"), side="left")
+        unique = (hi - lo) == 1
+        rows[missing[unique]] = order[lo[unique]]
+    out = table.iloc[np.where(rows < 0, 0, rows)].copy()
+    out.iloc[rows < 0] = np.nan
+    return out.set_axis(pd.Index(genes))
+
+
+def run_arc(abc: elements.ABC, kendall_table: pd.DataFrame, *, legacy: bool = True) -> pd.DataFrame:
+    """ARC-E2G of the expressed-gene pairs, from the text files legacy steps exchanged."""
+    pred = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
+    if not legacy:
+        return arc.arc_predictions(pred, kendall_table, "powerlaw.Score")
+    with (
+        mock.patch.object(arc, "max_kendall", legacy_max_kendall),
+        mock.patch.object(arc, "gene_values", legacy_gene_values),
+    ):
+        return arc.arc_predictions(round_trip(pred), fwrite.table(kendall_table), "powerlaw.Score")
+
+
+def feature_table(cluster: Cluster) -> pd.DataFrame:
+    return features.combine_feature_tables([Model.load(m).feature_table for m in cluster.models])
+
+
+def run_activity_only(cluster: Cluster, abc: elements.ABC, *, legacy: bool = True) -> pd.DataFrame:
+    """ENCODE-rE2G activity-only features of the expressed-gene pairs."""
+    sizes = io.read_chrom_sizes(reference.load("hg38").chrom_sizes)
+    pred = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
+    elements_table = abc.enhancers
+    if legacy:
+        pred, elements_table = round_trip(pred), round_trip(elements_table)
+    return features.activity_only(
+        pred, feature_table(cluster), tss_regions=io.read_bed(TSS), elements=elements_table,
+        chrom_sizes=sizes, gene_classes=pd.read_csv(GENE_CLASSES, sep="\t"),
+    )  # fmt: skip
+
+
+_OVERLAP_BY_GENE = features._overlap_by_gene
+EXTERNAL = [
+    "mean_log_normalized_rna",
+    "RnaPseudobulkTPM",
+    "RnaDetectedPercent",
+    "Kendall",
+    "ARC.E2G.Score",
+]
+EXTERNAL_AGGREGATE = {
+    "mean_log_normalized_rna": "mean", "RnaPseudobulkTPM": "mean", "RnaDetectedPercent": "mean",
+    "Kendall": "max", "ARC.E2G.Score": "mean",
+}  # fmt: skip
+
+
+def legacy_overlap_by_gene(a, b):
+    """Closed-interval overlaps, as GenomicRanges on BED coordinates."""
+    return _OVERLAP_BY_GENE(a.assign(end=a["end"] + 1), b.assign(end=b["end"] + 1))
+
+
+def _r_mean(values: np.ndarray) -> float:
+    if np.isnan(values).any():
+        return np.nan
+    x = values.astype(np.longdouble)
+    mean = x.sum() / len(x)
+    mean += (x - mean).sum() / len(x)
+    return float(mean)
+
+
+def legacy_aggregate_hits(hits, aggregate):
+    """R ``mean``/``max``/``min``/``sum`` per group: NA when any value is NA, means in long double."""
+    out = {}
+    groups = hits.groupby("_row").indices
+    rows = np.fromiter(groups, dtype=np.int64, count=len(groups))
+    for col in (c for c in hits.columns if c != "_row"):
+        values = hits[col].to_numpy(np.float64)
+        fn = aggregate[col]
+        result = np.empty(len(rows))
+        for k, idx in enumerate(groups.values()):
+            v = values[idx]
+            if len(v) == 1:
+                result[k] = v[0]
+            elif fn == "mean":
+                result[k] = _r_mean(v)
+            elif np.isnan(v).any():
+                result[k] = np.nan
+            else:
+                result[k] = {"max": np.max, "min": np.min, "sum": np.sum}[fn](v)
+        out[col] = result
+    return pd.DataFrame(out, index=rows)
+
+
+def run_genomewide(cluster, activity_table, arc_table, *, legacy: bool = True) -> pd.DataFrame:
+    """Features with the ARC columns merged in, renamed, interactions added and NAs filled."""
+    ft = feature_table(cluster)
+    columns = dict(zip(EXTERNAL, EXTERNAL, strict=True))
+    if not legacy:
+        merged = features.add_external(activity_table, arc_table, columns, EXTERNAL_AGGREGATE)
+        return features.final_features(merged, ft)
+    with (
+        mock.patch.object(features, "_overlap_by_gene", legacy_overlap_by_gene),
+        mock.patch.object(features, "aggregate_hits", legacy_aggregate_hits),
+    ):
+        merged = features.add_external(
+            fwrite.table(activity_table), fwrite.table(arc_table), columns, EXTERNAL_AGGREGATE
+        )
+    return fwrite.table(features.final_features(fwrite.table(merged), ft), reader="pandas")

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
 import scipy.sparse as sp
 from abcmodel import _intervals
 
@@ -15,14 +17,25 @@ def pairs(peaks: pd.DataFrame, pred: pd.DataFrame) -> pd.DataFrame:
 
     Peaks are named ``chr-start-end`` and pairs ``<peak>_<gene>``; rows are sorted by pair name.
     """
-    peaks = peaks[["chr", "start", "end"]].reset_index(drop=True)
-    ip, ie = _intervals.overlap_pairs(peaks, pred[["chr", "start", "end"]].reset_index(drop=True))
-    out = peaks.iloc[ip].reset_index(drop=True)
-    out["TargetGene"] = pred["TargetGene"].to_numpy()[ie]
-    out["PeakName"] = out["chr"] + "-" + out["start"].astype(str) + "-" + out["end"].astype(str)
-    out["PairName"] = out["PeakName"] + "_" + out["TargetGene"]
-    out = out.sort_values("PairName", kind="stable").drop_duplicates("PairName")
-    return out.reset_index(drop=True)
+    peaks = peaks[["chr", "start", "end"]].drop_duplicates(ignore_index=True)
+    elements = pred[["chr", "start", "end"]].reset_index(drop=True)
+    ip, ie = _intervals.overlap_pairs(peaks, elements)
+    gene, genes = pd.factorize(pred["TargetGene"].to_numpy()[ie])
+    _, first = np.unique(ip.astype(np.int64) * len(genes) + gene, return_index=True)
+    names = pa.array(
+        (
+            peaks["chr"] + "-" + peaks["start"].astype(str) + "-" + peaks["end"].astype(str)
+        ).to_numpy(),
+        pa.string(),
+    )
+    peak_name = names.take(pa.array(ip[first]))
+    target = pa.array(genes, pa.string()).take(pa.array(gene[first]))
+    pair_name = pc.binary_join_element_wise(peak_name, target, "_")
+    order = pc.sort_indices(pair_name).to_numpy()
+    out = peaks.iloc[ip[first][order]].reset_index(drop=True)
+    for col, values in (("TargetGene", target), ("PeakName", peak_name), ("PairName", pair_name)):
+        out[col] = values.take(order).to_numpy(zero_copy_only=False)
+    return out
 
 
 def correlations(

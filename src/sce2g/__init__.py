@@ -10,7 +10,20 @@ try:
 except PackageNotFoundError:  # pragma: no cover
     __version__ = "0.0.0"
 
-_SUBMODULES = ("io", "matrix", "rna", "kendall", "arc", "features", "model", "qc", "pipeline")
+_SUBMODULES = (
+    "io",
+    "reference",
+    "elements",
+    "matrix",
+    "rna",
+    "kendall",
+    "arc",
+    "features",
+    "model",
+    "predict",
+    "qc",
+    "pipeline",
+)
 
 
 def __getattr__(name: str):

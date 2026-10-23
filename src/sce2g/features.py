@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 from abcmodel import _intervals
 
+from sce2g import _intervals as _gene_intervals
+
 CORE = [
     "chr", "start", "end", "name", "class", "TargetGene", "TargetGeneTSS", "TargetGeneEnsembl_ID",
     "isSelfPromoter", "isSelfGenic", "CellType", "distance",
@@ -51,22 +53,22 @@ def num_candidate_enh_gene(pred: pd.DataFrame) -> np.ndarray:
 
     Elements whose midpoint is at the TSS get 0.
     """
-    df = pd.DataFrame(
-        {
-            "TargetGene": pred["TargetGene"].to_numpy(),
-            "midpoint": ((pred["start"] + pred["end"]) / 2).astype("int").to_numpy(),
-            "tss": pred["TargetGeneTSS"].to_numpy(),
-            "_row": np.arange(len(pred)),
-        }
-    )
-    df = df.sort_values(by=["TargetGene", "midpoint"], ascending=[True, True])
-    rank = pd.Series(0, index=df.index, dtype=np.int64)
-    up = df["midpoint"] < df["tss"]
-    down = df["midpoint"] > df["tss"]
-    rank[up] = df[up].sort_values("midpoint", ascending=False).groupby("TargetGene").cumcount() + 1
-    rank[down] = df[down].groupby("TargetGene").cumcount() + 1
-    out = np.zeros(len(df), np.int64)
-    out[df["_row"].to_numpy()] = rank.loc[df.index].to_numpy()
+    gene, _ = pd.factorize(pred["TargetGene"])
+    mid = ((pred["start"] + pred["end"]) / 2).astype("int").to_numpy()
+    tss = pred["TargetGeneTSS"].to_numpy()
+    order = np.lexsort((mid, gene))
+    g, m, t = gene[order], mid[order], tss[order]
+    first = np.r_[True, g[1:] != g[:-1]]
+    group = np.cumsum(first) - 1
+    starts = np.flatnonzero(first)
+    down = (m > t).astype(np.int64)
+    up = (m < t).astype(np.int64)
+    down_rank = np.cumsum(down)
+    down_rank -= np.r_[0, down_rank][starts][group]
+    up_rank = np.cumsum(up[::-1])[::-1]
+    up_rank -= np.r_[up_rank, 0][np.r_[starts[1:], len(g)]][group]
+    out = np.zeros(len(g), np.int64)
+    out[order] = np.where(down == 1, down_rank, np.where(up == 1, up_rank, 0))
     return out
 
 
@@ -154,8 +156,12 @@ def activity_only(
     elements: pd.DataFrame | None = None,
     chrom_sizes: Mapping[str, int] | None = None,
     gene_classes: pd.DataFrame | None = None,
+    tss_anchor: str = "far",
 ) -> pd.DataFrame:
-    """ABC pairs with the core columns and the ABC-derived inputs of ``feature_table``."""
+    """ABC pairs with the core columns and the ABC-derived inputs of ``feature_table``.
+
+    ``tss_anchor`` is passed to :func:`num_tss_enh_gene`.
+    """
     inputs = input_columns(feature_table)
     pred = pred.assign(
         **{
@@ -168,14 +174,20 @@ def activity_only(
     if "numCandidateEnhGene" in inputs:
         out["numCandidateEnhGene"] = num_candidate_enh_gene(pred)
     if "numTSSEnhGene" in inputs:
-        out["numTSSEnhGene"] = num_tss_enh_gene(pred, tss_regions)
+        out["numTSSEnhGene"] = num_tss_enh_gene(pred, tss_regions, anchor=tss_anchor)
     nearby = [c for c in ("numNearbyEnhancers", "sumNearbyEnhancers") if c in inputs]
     if nearby:
         counts = nearby_elements(elements, pred, chrom_sizes)
-        out = out.merge(counts[["name", *nearby]], on="name", how="left")
+        out = _left_join(out, counts, "name", nearby)
+        if "numNearbyEnhancers" in nearby:
+            values = out["numNearbyEnhancers"].to_numpy(np.float64)
+            missing = np.isnan(values)
+            out["numNearbyEnhancers"] = pd.arrays.IntegerArray(
+                np.where(missing, 0, values).astype(np.int64), missing
+            )
     if gene_classes is not None:
         cols = [c for c in gene_classes.columns if c in inputs and c != "TargetGene"]
-        out = out.merge(gene_classes[["TargetGene", *cols]], on="TargetGene", how="left")
+        out = _left_join(out, gene_classes, "TargetGene", cols)
     return out
 
 
@@ -191,13 +203,14 @@ def add_external(
     output column (``mean``, ``max``, ``min`` or ``sum``) over the source pairs of the same gene
     whose element overlaps. Pairs without one get NaN.
     """
-    src = source.rename(columns=dict(columns)).reset_index(drop=True)
-    ia, ib = _overlap_by_gene(pred.reset_index(drop=True), src)
+    keys = ["chr", "start", "end", "TargetGene"]
+    src = source[keys + list(columns)].rename(columns=dict(columns)).reset_index(drop=True)
+    ia, ib = _overlap_by_gene(pred[keys].reset_index(drop=True), src)
     hits = pd.DataFrame({"_row": ia})
     for col in columns.values():
         hits[col] = src[col].to_numpy()[ib]
-    agg = hits.groupby("_row").agg({c: aggregate[c] for c in columns.values()})
-    out = pred.copy()
+    agg = aggregate_hits(hits, aggregate)
+    out = pred.copy(deep=False)
     rows = agg.index.to_numpy()
     for col in columns.values():
         values = np.full(len(out), np.nan)
@@ -206,12 +219,17 @@ def add_external(
     return out
 
 
+def aggregate_hits(hits: pd.DataFrame, aggregate: Mapping[str, str]) -> pd.DataFrame:
+    """Columns of ``hits`` aggregated per ``_row`` by their functions in ``aggregate``."""
+    return hits.groupby("_row").agg({c: aggregate[c] for c in hits.columns if c != "_row"})
+
+
 def final_features(df: pd.DataFrame, feature_table: pd.DataFrame) -> pd.DataFrame:
     """Interaction terms, final feature names and fill values for missing values."""
     missing = [c for c in input_columns(feature_table) if c not in df]
     if missing:
         raise ValueError(f"required feature inputs are missing: {missing}")
-    out = df.copy()
+    out = df.copy(deep=False)
     second = feature_table["second_input"]
     products = feature_table[second.notna() & (second != "")]
     for row in products.itertuples():
@@ -228,6 +246,17 @@ def final_features(df: pd.DataFrame, feature_table: pd.DataFrame) -> pd.DataFram
         else:
             fills[row.feature] = float(row.fill_value)
     return out.fillna(fills)
+
+
+def _left_join(df: pd.DataFrame, table: pd.DataFrame, key: str, cols) -> pd.DataFrame:
+    """``df.merge(table[[key, *cols]], on=key, how="left")``."""
+    if not table[key].is_unique:
+        return df.merge(table[[key, *cols]], on=key, how="left")
+    rows = pd.Index(table[key]).get_indexer(df[key])
+    out = df.reset_index(drop=True)
+    for col in cols:
+        out[col] = table[col].reset_index(drop=True).reindex(rows).to_numpy()
+    return out
 
 
 def _count(spans: pd.DataFrame, regions: pd.DataFrame) -> np.ndarray:
@@ -247,13 +276,4 @@ def _count(spans: pd.DataFrame, regions: pd.DataFrame) -> np.ndarray:
 
 
 def _overlap_by_gene(a: pd.DataFrame, b: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """Row pairs of ``a`` and ``b`` on the same chromosome and gene whose intervals overlap."""
-    key_a = a["chr"].astype(str) + ":" + a["TargetGene"].astype(str)
-    key_b = b["chr"].astype(str) + ":" + b["TargetGene"].astype(str)
-    left = pd.DataFrame(
-        {"chr": key_a.to_numpy(), "start": a["start"].to_numpy(), "end": a["end"].to_numpy()}
-    )
-    right = pd.DataFrame(
-        {"chr": key_b.to_numpy(), "start": b["start"].to_numpy(), "end": b["end"].to_numpy()}
-    )
-    return _intervals.overlap_pairs(left, right)
+    return _gene_intervals.overlap_by_gene(a, b)

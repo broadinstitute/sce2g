@@ -16,11 +16,12 @@ GTF_SHA256 = "b353c450c16a0e29c0f33af088331530a6dfb804badc033c14ebdf498881277f"
 
 @dataclass(frozen=True)
 class Reference:
-    """Gene bodies, TSS ± 250 bp regions and gene classes (ubiquitously expressed genes)."""
+    """Gene bodies, TSS ± 250 bp regions, gene classes and GENCODE v43 gene names."""
 
     genes: Path
     tss: Path
     gene_classes: Path
+    gene_names: Path
 
     def gtf(self, cache: str | Path | None = None) -> Path:
         """GENCODE v43 GTF (gene names of RNA matrices), downloaded once."""
@@ -37,4 +38,5 @@ def load() -> Reference:
         genes=data / "genes.intGENCODEv43.bed.gz",
         tss=data / "tss500bp.intGENCODEv43.bed.gz",
         gene_classes=data / "gene_classes.tsv.gz",
+        gene_names=data / "gene_names.gencode43.tsv.gz",
     )

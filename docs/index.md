@@ -6,6 +6,17 @@ experiment. It is a Python rewrite of [scE2G](https://github.com/EngreitzLab/scE
 
 ```{toctree}
 :maxdepth: 2
+:caption: Guide
+
+quickstart
+pipeline
+methods
+legacy-differences
+performance
+```
+
+```{toctree}
+:maxdepth: 2
 :caption: Reference
 
 api

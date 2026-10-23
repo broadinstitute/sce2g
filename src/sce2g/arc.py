@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from abcmodel import _intervals
+
+from sce2g import _intervals
 
 EXPRESSION = ["mean_log_normalized_rna", "RnaDetectedPercent", "RnaPseudobulkTPM"]
 
@@ -12,19 +13,7 @@ EXPRESSION = ["mean_log_normalized_rna", "RnaDetectedPercent", "RnaPseudobulkTPM
 def max_kendall(pred: pd.DataFrame, kendall: pd.DataFrame) -> np.ndarray:
     """Largest Kendall correlation of the peaks overlapping each element, for the same gene."""
     kendall = kendall[kendall["Kendall"].notna()].reset_index(drop=True)
-    key_a = pred["chr"].astype(str) + "_" + pred["TargetGene"].astype(str)
-    key_b = kendall["chr"].astype(str) + "_" + kendall["TargetGene"].astype(str)
-    a = pd.DataFrame(
-        {"chr": key_a.to_numpy(), "start": pred["start"].to_numpy(), "end": pred["end"].to_numpy()}
-    )
-    b = pd.DataFrame(
-        {
-            "chr": key_b.to_numpy(),
-            "start": kendall["start"].to_numpy(),
-            "end": kendall["end"].to_numpy(),
-        }
-    )
-    ia, ib = _intervals.overlap_pairs(a, b)
+    ia, ib = _intervals.overlap_by_gene(pred.reset_index(drop=True), kendall)
     out = np.full(len(pred), np.nan)
     np.fmax.at(out, ia, kendall["Kendall"].to_numpy()[ib])
     return out
@@ -50,15 +39,19 @@ def integrate(abc: np.ndarray, kendall: np.ndarray) -> np.ndarray:
 
 def arc_predictions(pred: pd.DataFrame, kendall: pd.DataFrame, abc_column: str) -> pd.DataFrame:
     """ABC predictions with ``Kendall``, ``ARC.E2G.Score`` and the gene expression metrics."""
-    out = pred.copy()
+    out = pred.copy(deep=False)
     out["Kendall"] = max_kendall(out, kendall)
     out["ARC.E2G.Score"] = integrate(out[abc_column].to_numpy(), out["Kendall"].to_numpy())
-    genes = (
-        kendall[kendall["Kendall"].notna()].drop_duplicates("TargetGene").set_index("TargetGene")
-    )
+    genes = kendall[kendall["Kendall"].notna()].drop_duplicates("TargetGene")
+    values = gene_values(genes.set_index("TargetGene")[EXPRESSION], out["TargetGene"].to_numpy())
     for col in EXPRESSION:
-        out[col] = genes[col].reindex(out["TargetGene"]).to_numpy()
+        out[col] = values[col].to_numpy()
     return out
+
+
+def gene_values(table: pd.DataFrame, genes) -> pd.DataFrame:
+    """Rows of ``table`` (indexed by gene) for ``genes``; NaN for genes not in it."""
+    return table.reindex(genes)
 
 
 def _standardize(x: np.ndarray) -> np.ndarray:

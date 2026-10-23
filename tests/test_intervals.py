@@ -1,0 +1,74 @@
+import gzip
+
+import numpy as np
+import pandas as pd
+from abcmodel import _intervals as abc_intervals
+
+from sce2g import _intervals, features, kendall, rna
+
+
+def random_pairs(n, seed):
+    rng = np.random.default_rng(seed)
+    df = pd.DataFrame(
+        {
+            "chr": rng.choice(["chr1", "chr2"], n),
+            "TargetGene": rng.choice([f"g{i}" for i in range(50)], n),
+            "start": rng.integers(0, 100_000, n),
+        }
+    )
+    df["end"] = df["start"] + rng.integers(0, 3000, n)
+    return df
+
+
+def test_overlap_by_gene_matches_string_keys():
+    a, b = random_pairs(5000, 0), random_pairs(2000, 1)
+    b.loc[0, "end"] = b.loc[0, "start"] + 10_000_000
+    ia, ib = _intervals.overlap_by_gene(a, b)
+    ja, jb = abc_intervals.overlap_pairs(
+        a.assign(chr=a["chr"] + ":" + a["TargetGene"]),
+        b.assign(chr=b["chr"] + ":" + b["TargetGene"]),
+    )
+    assert set(zip(ia, ib, strict=True)) == set(zip(ja, jb, strict=True))
+
+
+def test_num_candidate_enh_gene_counts_outward_from_tss():
+    pred = pd.DataFrame(
+        {
+            "TargetGene": ["A", "A", "A", "A", "B", "B"],
+            "start": [100, 300, 900, 1500, 100, 5000],
+            "end": [200, 400, 1100, 1600, 200, 5100],
+            "TargetGeneTSS": [1000, 1000, 1000, 1000, 3000, 3000],
+        }
+    )
+    assert features.num_candidate_enh_gene(pred).tolist() == [2, 1, 0, 1, 1, 1]
+
+
+def test_kendall_pairs_dedup_and_order():
+    peaks = pd.DataFrame({"chr": "chr1", "start": [100, 100, 1000], "end": [200, 200, 10000]})
+    pred = pd.DataFrame(
+        {
+            "chr": "chr1",
+            "start": [150, 160, 1500],
+            "end": [250, 260, 1600],
+            "TargetGene": ["B", "B", "A"],
+        }
+    )
+    out = kendall.pairs(peaks, pred)
+    assert out["PairName"].tolist() == ["chr1-100-200_B", "chr1-1000-10000_A"]
+
+
+def test_gtf_gene_names(tmp_path):
+    gtf = tmp_path / "genes.gtf.gz"
+    lines = [
+        "#header",
+        'chr1\tX\tgene\t1\t10\t.\t+\t.\tgene_id "ENSG01.5"; gene_type "x"; gene_name "A";',
+        'chr1\tX\ttranscript\t1\t10\t.\t+\t.\tgene_id "ENSG01.5"; gene_name "A";',
+        'chr1\tX\tgene\t20\t30\t.\t+\t.\tgene_id "ENSG02.1_PAR_Y"; gene_name "B";',
+    ]
+    with gzip.open(gtf, "wt") as f:
+        f.write("\n".join(lines) + "\n")
+    names = rna.gene_names(gtf)
+    assert names.to_dict("list") == {
+        "gene_ref_name": ["A", "B"],
+        "Ensembl_ID": ["ENSG01", "ENSG02.1_PAR_Y"],
+    }

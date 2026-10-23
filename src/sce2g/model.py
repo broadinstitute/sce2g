@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy import interpolate, special
+from scipy import special
 
 SCORE = "E2G.Score"
 
@@ -76,13 +76,14 @@ class Model:
     def qnorm(self, scores: np.ndarray) -> np.ndarray:
         """Scores mapped onto the reference distribution by quantile; zeros stay zero."""
         ref = self.qnorm_reference
-        interp = interpolate.interp1d(
-            ref["quantile"].to_numpy(),
-            ref["reference_score"].to_numpy(),
-            kind="linear",
-            fill_value="extrapolate",
-        )
-        return interp(quantiles(scores)).clip(0)
+        q = ref["quantile"].to_numpy(np.float64)
+        order = np.argsort(q, kind="mergesort")
+        x, y = q[order], ref["reference_score"].to_numpy(np.float64)[order]
+        xnew = quantiles(scores)
+        hi = np.clip(np.searchsorted(x, xnew), 1, len(x) - 1)
+        lo = hi - 1
+        slope = (y[hi] - y[lo]) / (x[hi] - x[lo])
+        return (slope * (xnew - x[lo]) + y[lo]).clip(0)
 
 
 def available() -> list[str]:
@@ -107,7 +108,7 @@ def predict(features: pd.DataFrame, model: Model | str, *, cv: bool = False) -> 
     unfiltered scores are kept as ``*.ignoreTPM``.
     """
     model = model if isinstance(model, Model) else Model.load(model)
-    out = features.replace([np.inf, -np.inf], np.nan).fillna(0)
+    out = fill(features)
     out[SCORE] = model.score(out)
     if cv:
         out[f"{SCORE}.cv"] = model.cv_score(out)
@@ -119,6 +120,23 @@ def predict(features: pd.DataFrame, model: Model | str, *, cv: bool = False) -> 
         for col in [f"{SCORE}.qnorm"] + ([f"{SCORE}.cv.qnorm"] if cv else []):
             out[f"{col}.ignoreTPM"] = out[col]
             out[col] = np.where(expressed, out[col].to_numpy(), 0.0)
+    return out
+
+
+def fill(features: pd.DataFrame) -> pd.DataFrame:
+    """A copy of ``features`` with missing and infinite values set to 0 (columns are replaced)."""
+    out = features.copy(deep=False)
+    for col in out.columns:
+        values = out[col]
+        if values.dtype.kind == "f":
+            array = values.to_numpy()
+            bad = ~np.isfinite(array)
+            if bad.any():
+                array = array.copy()
+                array[bad] = 0
+                out[col] = array
+        elif values.hasnans:
+            out[col] = values.fillna(0)
     return out
 
 

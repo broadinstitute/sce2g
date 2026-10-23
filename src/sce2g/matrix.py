@@ -15,10 +15,16 @@ from abcmodel import signal as _signal
 def accessibility(fragments, peaks: pd.DataFrame, cells: Sequence[str]) -> sp.csc_matrix:
     """Binary peaks by cells matrix: 1 where a fragment of the cell overlaps the peak.
 
-    ``fragments`` is a fragment file path; ``peaks`` has ``chr``, ``start`` and ``end``.
+    ``fragments`` is a fragment file path or :class:`sce2g.elements.Fragments`; ``peaks`` has
+    ``chr``, ``start`` and ``end``.
     """
-    groups = pd.Series(np.asarray(cells, dtype=object), index=np.asarray(cells, dtype=object))
-    chroms, starts, ends, codes, _ = _signal._read_fragment_table(fragments, groups)
+    cells = np.asarray(cells, dtype=object)
+    if hasattr(fragments, "barcodes"):
+        chroms, starts, ends = fragments.chroms, fragments.starts, fragments.ends
+        codes = pd.Index(cells).get_indexer(fragments.barcodes)
+    else:
+        groups = pd.Series(cells, index=cells)
+        chroms, starts, ends, codes, _ = _signal._read_fragment_table(fragments, groups)
     keep = codes >= 0
     frags = pd.DataFrame({"chr": chroms[keep], "start": starts[keep], "end": ends[keep]})
     ip, ifrag = _intervals.overlap_pairs(peaks.reset_index(drop=True), frags)

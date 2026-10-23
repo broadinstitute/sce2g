@@ -7,6 +7,8 @@
    :toctree: api/generated
    :recursive:
 
+   predict
+   elements
    io
    matrix
    rna

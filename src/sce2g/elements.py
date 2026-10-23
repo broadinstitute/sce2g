@@ -25,8 +25,29 @@ class ABC:
     reads: _signal.Source
 
 
-def read_fragments(path, chrom_sizes: Mapping[str, int]) -> tuple[np.ndarray, ...]:
-    """Chromosomes, starts, ends and barcodes of the fragments on ``chrom_sizes`` chromosomes."""
+@dataclass
+class Fragments:
+    """Fragments as arrays of chromosomes, starts, ends and cell barcodes."""
+
+    chroms: np.ndarray
+    starts: np.ndarray
+    ends: np.ndarray
+    barcodes: np.ndarray
+
+    def __iter__(self):
+        return iter((self.chroms, self.starts, self.ends, self.barcodes))
+
+    def __len__(self) -> int:
+        return len(self.chroms)
+
+    def cells(self, cells) -> Fragments:
+        """The fragments of ``cells``."""
+        keep = pd.Index(pd.unique(np.asarray(cells, dtype=object))).get_indexer(self.barcodes) >= 0
+        return Fragments(*(a[keep] for a in self))
+
+
+def read_fragments(path, chrom_sizes: Mapping[str, int]) -> Fragments:
+    """Fragments of a fragment file on the ``chrom_sizes`` chromosomes."""
     import pyarrow.csv as pacsv
 
     table = pacsv.read_csv(
@@ -40,7 +61,7 @@ def read_fragments(path, chrom_sizes: Mapping[str, int]) -> tuple[np.ndarray, ..
     )
     chroms = table.column("f0").to_numpy(zero_copy_only=False).astype(object)
     keep = pd.Index(list(chrom_sizes)).get_indexer(chroms) >= 0
-    return (
+    return Fragments(
         chroms[keep],
         table.column("f1").to_numpy()[keep],
         table.column("f2").to_numpy()[keep],

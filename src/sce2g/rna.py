@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -95,10 +93,13 @@ def metrics(counts: sp.csc_matrix, normalized: sp.csc_matrix, genes) -> pd.DataF
     )
 
 
-def gene_key(gtf: PathLike, genes: pd.DataFrame) -> dict[str, str]:
-    """Map GTF gene names to the names of ``genes`` through Ensembl IDs shared one to one."""
-    reference = _gtf_genes(gtf)
-    abc = genes[["name", "Ensembl_ID"]].merge(reference, on="Ensembl_ID", how="left")
+def gene_key(names: pd.DataFrame, genes: pd.DataFrame) -> dict[str, str]:
+    """Map RNA gene names to the names of ``genes`` through Ensembl IDs shared one to one.
+
+    ``names`` has the ``gene_ref_name`` and ``Ensembl_ID`` of the RNA matrix's annotation (see
+    :func:`gene_names`).
+    """
+    abc = genes[["name", "Ensembl_ID"]].merge(names, on="Ensembl_ID", how="left")
     abc = abc[abc["gene_ref_name"].notna()]
     abc = abc[abc.groupby("Ensembl_ID")["Ensembl_ID"].transform("size") == 1]
     key = {}
@@ -107,26 +108,31 @@ def gene_key(gtf: PathLike, genes: pd.DataFrame) -> dict[str, str]:
     return key
 
 
+def gene_names(gtf: PathLike | None = None) -> pd.DataFrame:
+    """Gene names and Ensembl IDs (without version) of a GTF; default: GENCODE v43, packaged."""
+    if gtf is None:
+        from sce2g import reference
+
+        return pd.read_csv(reference.load().gene_names, sep="\t")
+    return _gtf_genes(gtf)
+
+
 def _gtf_genes(gtf: PathLike) -> pd.DataFrame:
-    rows = []
-    opener = gzip.open if str(gtf).endswith(".gz") else open
-    with opener(gtf, "rt") as f:
-        for line in f:
-            if line.startswith("#"):
-                continue
-            fields = line.split("\t", 9)
-            if len(fields) > 8 and fields[2] == "gene":
-                rows.append((_attribute(fields[8], "gene_name"), _attribute(fields[8], "gene_id")))
-    ref = pd.DataFrame(rows, columns=["gene_ref_name", "Ensembl_ID"])
+    table = pd.read_csv(
+        gtf, sep="\t", comment="#", header=None, usecols=[2, 8], names=["type", "attributes"],
+        dtype=str,
+    )  # fmt: skip
+    attributes = table.loc[table["type"] == "gene", "attributes"]
+    ref = pd.DataFrame(
+        {
+            "gene_ref_name": attributes.str.extract(
+                r'(?:^|\s)gene_name "?([^";\s]*)', expand=False
+            ),
+            "Ensembl_ID": attributes.str.extract(r'(?:^|\s)gene_id "?([^";\s]*)', expand=False),
+        }
+    )
     ref["Ensembl_ID"] = ref["Ensembl_ID"].str.replace(r"\.\d+$", "", regex=True)
-    return ref.drop_duplicates()
-
-
-def _attribute(attributes: str, key: str) -> str | None:
-    words = attributes.split(" ")
-    if key not in words:
-        return None
-    return re.sub('"|;', "", words[words.index(key) + 1])
+    return ref.drop_duplicates(ignore_index=True)
 
 
 def _read_10x_dir(path: Path) -> Counts:

@@ -1,0 +1,30 @@
+# Methods
+
+For each cell cluster:
+
+1. **ABC.** Fragments on the reference chromosomes are split at their midpoint into two reads
+   (as scE2G's tagAlign files). abc-model calls peaks with MACS3, builds candidate elements, and
+   computes element and gene activity and ABC scores with powerlaw or Hi-C contact
+   ({func}`sce2g.elements.abc`). Pairs whose gene promoter is inactive are set aside.
+2. **Kendall correlations** (models with RNA). Each peak is paired with the target genes of the
+   ABC elements it overlaps. Up to `max_cells` cells are drawn as R's `sample` with seed 123. A
+   binary peak-by-cell matrix is built from the fragments (a fragment overlapping a peak by at
+   least 1 bp counts). RNA counts are log-normalized as Seurat's `NormalizeData`
+   (`log1p(x / total * 10^4)`), gene names are mapped to the gene annotation through Ensembl IDs
+   (GENCODE v43 names by default), and Kendall's tau-b is computed per pair with
+   `fast_kendall_sc`.
+3. **ARC-E2G.** Each element takes the largest Kendall correlation of the peaks overlapping it,
+   for the same gene. With `b` the slope of standardized log ABC on standardized Kendall over pairs
+   with both, `ARC = exp(log ABC + Kendall · sd(log ABC) / sd(Kendall) · b)`.
+4. **Features.** Number of candidate elements between element and TSS, number of TSS regions
+   between them (`tss_anchor` sets the element position counted from), number and sum of the
+   activity of elements within 5 kb, ubiquitously expressed genes, and RNA metrics, Kendall and
+   ARC-E2G averaged (Kendall: maximum) over the ARC pairs of the same gene overlapping each element.
+   Interaction terms are added and missing values filled as in the model's feature table.
+5. **Scores.** `E2G.Score` is the logistic regression on `log(|x| + 0.01)` of the features.
+   Scores are mapped onto the model's reference distribution by quantile (`E2G.Score.qnorm`), and
+   set to 0 for genes below the model's pseudobulk TPM threshold. Pairs at or above the model
+   threshold are kept; promoters only as self-promoters.
+
+The models are the scE2G v3 models; their coefficients were exported from the pickled scikit-learn
+models (`validation/export_models.py`) and give the same scores as `predict_proba`.
