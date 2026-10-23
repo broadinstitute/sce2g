@@ -6,9 +6,10 @@ import functools
 import gzip
 import os
 import sys
+import threading
 from array import array
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 from multiprocessing import get_context
 from pathlib import Path
@@ -16,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from abcmodel import _intervals
+from abcmodel import _cpus, _intervals
 
 PathLike = str | os.PathLike
 
@@ -128,25 +129,58 @@ Source = Reads | BigWig | PairedInsertions
 def read_bam(path: PathLike, *, threads: int | None = None) -> Reads:
     """Load read intervals from an indexed BAM file.
 
-    Every alignment record is counted. Its interval is ``[pos, pos + aligned length)``,
-    at least 1 bp long, as in ``samtools view`` region queries. The library size is the
-    number of mapped records in the index. Chromosomes are read in parallel by ``threads``
-    processes (default: available CPUs, at most 8).
+    Every alignment record placed on a reference is counted. Its interval is
+    ``[pos, pos + aligned length)``, at least 1 bp long (htslib's ``bam_endpos``). The library
+    size is the number of mapped records in the index. ``threads`` defaults to the available
+    CPUs.
+    """
+    import pysam
+
+    from abcmodel import _bam
+
+    threads = threads or _cpus.available()
+    with pysam.AlignmentFile(str(path)) as bam:
+        total = bam.mapped
+    try:
+        names, tids, starts, ends = _bam.read_intervals(path, threads)
+    except _bam.Unsupported:
+        return _read_bam_pysam(path, total, threads)
+    if np.any(tids[1:] < tids[:-1]):
+        order = np.argsort(tids, kind="stable")
+        tids, starts, ends = tids[order], starts[order], ends[order]
+    bounds = np.searchsorted(tids, np.arange(len(names) + 1))
+    present = [i for i in range(len(names)) if bounds[i + 1] > bounds[i]]
+
+    def sort(i):
+        rows = slice(bounds[i], bounds[i + 1])
+        return np.sort(starts[rows]), np.sort(ends[rows])
+
+    with ThreadPoolExecutor(threads) as pool:
+        parts = list(pool.map(sort, present))
+    by_start = {names[i]: s for i, (s, _) in zip(present, parts, strict=True)}
+    by_end = {names[i]: e for i, (_, e) in zip(present, parts, strict=True)}
+    return Reads(Path(path).name, by_start, by_end, float(total))
+
+
+def _read_bam_pysam(path: PathLike, total: int, threads: int) -> Reads:
+    """:func:`read_bam` with pysam, one process per chromosome (at most 8).
+
+    Chromosomes are read in this process when other Python threads are running.
     """
     import pysam
 
     with pysam.AlignmentFile(str(path)) as bam:
-        total = bam.mapped
         stats = sorted(bam.get_index_statistics(), key=lambda s: -(s.mapped + s.unmapped))
         chroms = [s.contig for s in stats if s.mapped + s.unmapped > 0]
-    workers = min(threads or _available_cpus(), 8, len(chroms))
+        order = {name: i for i, name in enumerate(bam.references)}
+    workers = min(threads, 8, len(chroms)) if threading.active_count() == 1 else 1
     if workers > 1:
         with ProcessPoolExecutor(workers, mp_context=_process_context()) as pool:
             parts = list(pool.map(_bam_chrom, [str(path)] * len(chroms), chroms))
     else:
         parts = [_bam_chrom(str(path), c) for c in chroms]
     by_start, by_end = {}, {}
-    for chrom, (s, e) in zip(chroms, parts, strict=True):
+    for chrom, (s, e) in sorted(zip(chroms, parts, strict=True), key=lambda x: order[x[0]]):
         if len(s):
             by_start[chrom], by_end[chrom] = np.sort(s), np.sort(e)
     return Reads(Path(path).name, by_start, by_end, float(total))
@@ -168,13 +202,6 @@ def _bam_chrom(path: str, chrom: str) -> tuple[np.ndarray, np.ndarray]:
 def _process_context():
     """Fork on Linux, so scripts without a ``__main__`` guard work; spawn elsewhere."""
     return get_context("fork" if sys.platform.startswith("linux") else "spawn")
-
-
-def _available_cpus() -> int:
-    try:
-        return len(os.sched_getaffinity(0))
-    except AttributeError:
-        return os.cpu_count() or 1
 
 
 def read_tagalign(path: PathLike) -> Reads:

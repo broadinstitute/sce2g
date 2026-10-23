@@ -90,3 +90,10 @@ def test_bedpe_names():
         bedpe["name"].iloc[0]
         == f"{pred['TargetGene'].iloc[0]}|chr1:{pred['start'].iloc[0]}-{pred['end'].iloc[0]}"
     )
+
+
+def test_compute_leaves_input_unchanged():
+    pred = score.compute(pred_table(), ["activity", "contact"])
+    before = pred.copy()
+    score.compute(pred, ["activity", "contact"], adjust_self_promoters=True)
+    pd.testing.assert_frame_equal(pred, before)

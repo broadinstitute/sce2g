@@ -7,7 +7,9 @@ import os
 import runpy
 import shutil
 import subprocess
+import sys
 import tempfile
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -80,7 +82,9 @@ def call(
     threads
         CPU budget for MACS3 (``--threads``).
     executable
-        ``"macs3"`` runs MACS3 in-process; any other value (e.g. ``"macs2"``) runs that program.
+        ``"macs3"`` runs MACS3 in-process, or in a child Python process when other Python threads
+        are running (as in Jupyter and marimo), so that MACS3 can use worker processes. Any other
+        value (e.g. ``"macs2"``) runs that program.
     """
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -130,9 +134,13 @@ def _run_macs3(args: list[str]) -> None:
     script = shutil.which("macs3")
     if script is None:
         raise RuntimeError("macs3 is not installed")
+    log.info("running macs3 %s", " ".join(args))
+    if threading.active_count() > 1:
+        # MACS3 runs peak calling in forked workers only from a process with one Python thread.
+        subprocess.run([sys.executable, script, *args], check=True)
+        return
     cli = runpy.run_path(script, run_name="macs3_cli")
     options = cli["prepare_argparser"]().parse_args(args)
     from MACS3.Commands.callpeak_cmd import run
 
-    log.info("running macs3 %s", " ".join(args))
     run(options)

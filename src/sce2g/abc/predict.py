@@ -61,6 +61,11 @@ def pairs(elements: pd.DataFrame, genes: pd.DataFrame, window: int = 5_000_000) 
 
     Rows are ordered by element, then by TSS.
     """
+    return _pair_table(elements, genes, *_pair_index(elements, genes, window))
+
+
+def _pair_index(elements, genes, window):
+    """Element and gene rows of each pair, and the element midpoint of each element."""
     mid = (elements["start"].to_numpy() + elements["end"].to_numpy()) / 2
     order = np.argsort(genes["TargetGeneTSS"].to_numpy(), kind="stable")
     tss = genes["TargetGeneTSS"].to_numpy()[order]
@@ -69,6 +74,10 @@ def pairs(elements: pd.DataFrame, genes: pd.DataFrame, window: int = 5_000_000) 
     n = np.maximum(hi - lo, 0)
     ie = np.repeat(np.arange(len(elements)), n)
     ig = order[lo[ie] + np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)]
+    return ie, ig, mid
+
+
+def _pair_table(elements, genes, ie, ig, mid) -> pd.DataFrame:
     left = elements.iloc[ie].reset_index(drop=True)
     right = genes.drop(columns="chr").iloc[ig].reset_index(drop=True)
     out = pd.concat([left, right], axis=1)
@@ -142,15 +151,18 @@ def run(
         activity_quantile_cutoff=activity_quantile_cutoff,
     )
     if chromosomes is None:
-        chromosomes = set(targets["chr"]) & set(elements["chr"])
+        chromosomes = set(targets["chr"].unique()) & set(elements["chr"].unique())
         if not include_chry:
             chromosomes.discard("chrY")
     tables = []
     for chrom in sorted(chromosomes):
-        pred = pairs(elements[elements["chr"] == chrom], targets[targets["chr"] == chrom], window)
-        pred = _annotate(pred, tss_slop)
+        chrom_elements = elements[elements["chr"] == chrom]
+        chrom_genes = targets[targets["chr"] == chrom]
+        ie, ig, mid = _pair_index(chrom_elements, chrom_genes, window)
+        pred = _annotate(_pair_table(chrom_elements, chrom_genes, ie, ig, mid), tss_slop)
         pred = _add_contact(
             pred,
+            _score.gene_groups(chrom_genes)[ig],
             chrom,
             hic,
             gamma=gamma,
@@ -179,6 +191,7 @@ def _annotate(pred: pd.DataFrame, tss_slop: int) -> pd.DataFrame:
 
 def _add_contact(
     pred: pd.DataFrame,
+    groups: np.ndarray,
     chrom: str,
     hic: _contact.HiC | None,
     *,
@@ -213,8 +226,8 @@ def _add_contact(
         terms = ["activity_base_enh", "hic_contact_pl_scaled_adj"]
     else:
         terms = ["activity_base_enh", "powerlaw_contact"]
-    pred = _score.compute(pred, terms, "ABC")
-    return _score.compute(pred, ["activity_base_enh", "powerlaw_contact"], "powerlaw")
+    pred = _score._compute(pred, terms, "ABC", groups)
+    return _score._compute(pred, ["activity_base_enh", "powerlaw_contact"], "powerlaw", groups)
 
 
 def _powerlaw_fallback(

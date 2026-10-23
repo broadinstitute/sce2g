@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from abcmodel import _cpus
+
 PathLike = str | os.PathLike
 
 BED3 = ["chr", "start", "end"]
@@ -98,34 +100,53 @@ def read_gene_list(path: PathLike) -> list[str]:
         return [line.strip() for line in f if line.strip()]
 
 
-def write_table(df: pd.DataFrame, path: PathLike, *, na_rep: str = "") -> None:
+def write_table(
+    df: pd.DataFrame, path: PathLike, *, na_rep: str = "", threads: int | None = None
+) -> None:
     """Write a tab-separated table with a header and floats at 6 decimals.
 
-    The text is the same as pandas ``to_csv`` with ``float_format="%.6f"``; ``.gz`` paths are
-    gzip-compressed.
+    The text is the same as pandas ``to_csv`` with ``float_format="%.6f"``. ``.gz`` paths are
+    gzip-compressed on ``threads`` threads (default: available CPUs).
     """
-    data = format_table(df, na_rep=na_rep).encode()
+    table = _polars_table(df)
     if str(path).endswith(".gz"):
-        from isal import igzip
+        from isal import igzip_threaded
 
-        data = igzip.compress(data, 2)
-    Path(path).write_bytes(data)
+        threads = threads or _cpus.available()
+        with igzip_threaded.open(path, "wb", compresslevel=2, threads=threads) as f:
+            table.write_csv(f, **_csv_options(na_rep))
+    else:
+        table.write_csv(path, **_csv_options(na_rep))
 
 
 def format_table(df: pd.DataFrame, *, na_rep: str = "") -> str:
     """Tab-separated text of a table, as written by :func:`write_table`."""
+    return _polars_table(df).write_csv(**_csv_options(na_rep))
+
+
+def _polars_table(df: pd.DataFrame):
+    """``df`` in polars, with booleans as ``True``/``False`` and NaN as missing."""
     import polars as pl
 
-    out = df.copy()
-    for col in out.columns:
-        if out[col].dtype == bool:
-            out[col] = np.where(out[col].to_numpy(), "True", "False")
-    table = pl.from_pandas(out)
-    floats = [c for c, t in table.schema.items() if t in (pl.Float32, pl.Float64)]
-    table = table.with_columns([pl.col(c).fill_nan(None) for c in floats])
-    return table.write_csv(
-        separator="\t", float_precision=6, float_scientific=False, null_value=na_rep
-    )
+    table = pl.from_pandas(df)
+    columns = []
+    for name, dtype in table.schema.items():
+        col = pl.col(name)
+        if dtype == pl.Boolean:
+            text = pl.when(col).then(pl.lit("True")).when(col.not_()).then(pl.lit("False"))
+            columns.append(text.alias(name))
+        elif dtype in (pl.Float32, pl.Float64):
+            columns.append(col.fill_nan(None))
+    return table.with_columns(columns)
+
+
+def _csv_options(na_rep: str) -> dict:
+    return {
+        "separator": "\t",
+        "float_precision": 6,
+        "float_scientific": False,
+        "null_value": na_rep,
+    }
 
 
 def write_bed(df: pd.DataFrame, path: PathLike) -> None:

@@ -95,7 +95,8 @@ def test_read_bam_in_script_without_main_guard(tmp_path, mini):
 
     script = tmp_path / "script.py"
     script.write_text(
-        "from abcmodel import signal\n"
+        "from abcmodel import _bam, signal\n"
+        "_bam._libdeflate = lambda: None\n"
         f"reads = signal.read_bam({str(mini / 'dhs.bam')!r}, threads=2)\n"
         "print(sum(len(v) for v in reads.starts.values()))\n"
     )

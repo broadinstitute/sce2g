@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import itertools
+import operator
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -308,14 +310,12 @@ def _row_mean(df: pd.DataFrame, cols: Sequence[str]) -> np.ndarray:
 
 
 def _overlapping_symbols(elements: pd.DataFrame, features: pd.DataFrame, genes: pd.DataFrame):
+    """Sorted, comma-separated symbols of the features overlapping each element."""
     ie, ig = _intervals.overlap_pairs(elements, features)
-    symbols = (
-        pd.Series(genes["symbol"].to_numpy()[ig])
-        .groupby(ie)
-        .agg(lambda s: ",".join(sorted(set(s))))
-    )
+    pairs = sorted(set(zip(ie.tolist(), genes["symbol"].to_numpy()[ig].tolist(), strict=True)))
     out = np.full(len(elements), "", dtype=object)
-    out[symbols.index.to_numpy()] = symbols.to_numpy()
+    for element, group in itertools.groupby(pairs, key=operator.itemgetter(0)):
+        out[element] = ",".join(symbol for _, symbol in group)
     return out
 
 

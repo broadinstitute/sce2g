@@ -447,6 +447,7 @@ class Run:
             sep="\t",
             header=False,
             index=False,
+            compression={"method": "gzip", "compresslevel": 2},
         )
         stats = score.gene_stats(pred, self.threshold, cfg.score_column)
         stats.to_csv(

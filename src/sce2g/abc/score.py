@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Mapping, Sequence
 
 import numpy as np
@@ -24,14 +25,56 @@ def compute(
     The score is the numerator divided by its sum over all elements of the same gene TSS.
     Self-promoters are then set to 1.
     """
-    out = pred.copy()
-    numerator = np.column_stack([out[t].to_numpy(float) for t in terms]).prod(axis=1)
+    return _compute(pred, terms, prefix, gene_groups(pred), adjust_self_promoters)
+
+
+def gene_groups(table: pd.DataFrame) -> np.ndarray:
+    """Group number of each row's ``(TargetGene, TargetGeneTSS)``; -1 where one is missing."""
+    gene = pd.factorize(table["TargetGene"])[0]
+    tss = pd.factorize(table["TargetGeneTSS"])[0]
+    groups = np.full(len(table), -1, np.int64)
+    found = (gene >= 0) & (tss >= 0)
+    if found.any():
+        groups[found] = pd.factorize(gene[found] * (tss.max() + 1) + tss[found])[0]
+    return groups
+
+
+def _compute(pred, terms, prefix, groups, adjust_self_promoters=True) -> pd.DataFrame:
+    out = pred.copy(deep=False)
+    numerator = out[terms[0]].to_numpy(float).copy()
+    for term in terms[1:]:
+        numerator *= out[term].to_numpy(float)
+    n_groups = groups.max() + 1 if len(groups) else 0
+    sums = np.append(_group_sums()(numerator, groups, n_groups), np.nan)  # group -1 gives NaN
     out[f"{prefix}.Score.Numerator"] = numerator
-    total = out.groupby(GENE_KEYS, sort=False)[f"{prefix}.Score.Numerator"].transform("sum")
-    out[f"{prefix}.Score"] = out[f"{prefix}.Score.Numerator"] / total
+    out[f"{prefix}.Score"] = numerator / sums[groups]
     if adjust_self_promoters:
         out.loc[out["isSelfPromoter"].to_numpy(bool), f"{prefix}.Score"] = 1.0
     return out
+
+
+def _kahan_group_sums(values, groups, n_groups):
+    """Sum per group as pandas ``groupby().sum()``: Kahan-compensated, in row order, skipping NaN."""
+    sums = np.zeros(n_groups)
+    compensation = np.zeros(n_groups)
+    for i in range(len(values)):
+        g = groups[i]
+        if g < 0 or values[i] != values[i]:
+            continue
+        y = values[i] - compensation[g]
+        t = sums[g] + y
+        compensation[g] = t - sums[g] - y
+        if compensation[g] != compensation[g]:
+            compensation[g] = 0.0
+        sums[g] = t
+    return sums
+
+
+@functools.cache
+def _group_sums():
+    from numba import njit
+
+    return njit(cache=True)(_kahan_group_sums)
 
 
 def thresholds(path: io.PathLike | None = None) -> pd.DataFrame:
@@ -74,7 +117,7 @@ def filter_predictions(
 ) -> pd.DataFrame:
     """Pairs scoring above ``threshold``; promoters are dropped unless they are self-promoters."""
     keep = pred[score_column].to_numpy(float) > threshold
-    is_promoter = pred["class"].to_numpy() == "promoter"
+    is_promoter = (pred["class"] == "promoter").to_numpy(bool)
     if include_self_promoter:
         keep &= ~is_promoter | pred["isSelfPromoter"].to_numpy(bool)
     else:
@@ -91,7 +134,8 @@ def gene_stats(
     keys = ["chr", *GENE_KEYS]
     score = pred[score_column].astype(float)
     distal = (pred["class"] != "promoter") & (score > threshold)
-    grouped = pred.assign(_failed=score.isna(), _distal=distal).groupby(keys, sort=False)
+    columns = pred[[*keys, "TargetGeneIsExpressed", "name"]]
+    grouped = columns.assign(_failed=score.isna(), _distal=distal).groupby(keys, sort=False)
     stats = grouped.agg(
         geneIsExpressed=("TargetGeneIsExpressed", "first"),
         geneFailed=("_failed", "all"),

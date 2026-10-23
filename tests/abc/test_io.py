@@ -52,6 +52,7 @@ def test_write_table_matches_pandas(tmp_path):
             "x": [0.1234565, np.nan, -0.0000001],
             "big": [1e17, 2.5, 1 / 3],
             "flag": [True, False, True],
+            "maybe": pd.array([True, None, False], dtype="boolean"),
             "label": ["a", None, "c"],
             "empty": [None, None, None],
         }

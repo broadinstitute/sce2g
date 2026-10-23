@@ -1,3 +1,6 @@
+import threading
+
+import pandas as pd
 import pytest
 
 from abcmodel import peaks
@@ -16,3 +19,16 @@ def test_call_mini(tmp_path, mini):
     table = peaks.call([mini / "dhs.bam"], tmp_path)
     assert len(table) > 100
     assert (table["summit"] < table["end"] - table["start"]).all()
+
+
+@pytest.mark.slow
+def test_call_with_other_threads_alive(tmp_path, mini):
+    stop = threading.Event()
+    thread = threading.Thread(target=stop.wait)
+    thread.start()
+    try:
+        table = peaks.call([mini / "dhs.bam"], tmp_path / "threads")
+    finally:
+        stop.set()
+        thread.join()
+    pd.testing.assert_frame_equal(table, peaks.call([mini / "dhs.bam"], tmp_path / "main"))

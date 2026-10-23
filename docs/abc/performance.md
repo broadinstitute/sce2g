@@ -6,15 +6,34 @@ on 8 CPUs. Legacy: Snakemake pipeline at commit `92ac503` in its pinned environm
 
 | Step | Legacy | abc-model |
 |---|---|---|
-| Peak calling (MACS2 2.2.9.1 / MACS3 3.1.0) | 320 s | 20 s |
-| Candidate regions | 209 s | 28 s |
-| Element and gene activity | 196 s | 5 s |
-| Predictions (13.6 million pairs, written as `.tsv.gz`) | 743 s | 30 s |
-| Thresholding | 59 s | 5 s |
+| Peak calling (MACS2 2.2.9.1 / MACS3 3.1.0) | 320 s | 21 s |
+| Candidate regions | 209 s | 5 s |
+| Element and gene activity | 196 s | 2 s |
+| Predictions (13.6 million pairs, written as `.tsv.gz`) | 743 s | 16 s |
+| Thresholding | 59 s | 3 s |
 | QC | 4 s | 2 s |
-| **Total** | **1,534 s** | **91 s** |
+| **Total** (`abc-model run`) | **1,534 s** | **49 s** |
 
 The candidate-region time of `abc-model` includes reading both BAM files once; later steps reuse
-the reads in memory. BAM chromosomes are read in parallel processes.
+the reads in memory.
 
-On the chr22 example, two biosamples (DNase + H3K27ac, ATAC) run in 42 s including peak calling.
+## Where the time goes
+
+- **BAM files** are decoded without one Python object per read. BGZF blocks are inflated by
+  libdeflate (bundled in the `deflate` package) and the records are decoded by numba kernels,
+  both on threads; the read intervals are the same as with pysam. The 41.6 million records of the
+  DNase-seq BAM file (1.6 GB) are read in 2 s instead of 23 s with pysam in 8 processes. Files
+  that are not plain BGZF-compressed BAM are read with pysam.
+- **Peak calling** is MACS3's own: threads to read the input and worker processes to call peaks,
+  up to `threads` (`params_macs`, `--threads`).
+- **Tables** are formatted by polars and gzip-compressed by ISA-L on threads. Writing the floats
+  at 6 decimals, as legacy did, takes most of the time of the prediction step.
+
+## Notebooks
+
+Jupyter and marimo kernels run several Python threads, and MACS3 starts its worker processes only
+from a process with a single Python thread. When other threads are running,
+{func}`abcmodel.peaks.call` therefore runs MACS3 in a child Python process. Genome-wide on
+4 CPUs, peak calling takes 36 s from the command line, 37 s in a notebook, and 96 s if MACS3 ran
+in the notebook's own process. BAM reading and table writing use threads and run at the same speed
+in a notebook as on the command line.
