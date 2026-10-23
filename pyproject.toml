@@ -98,6 +98,7 @@ known-first-party = ["sce2g", "tests"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D"]
+"tests/legacy_reference.py" = ["D", "B905"]
 "validation/**" = ["D"]
 "docs/**" = ["D"]
 
