@@ -106,6 +106,6 @@ and others); see the abc-model documentation.
 
 - **Peaks** are called with MACS3 3.1 instead of MACS2 (see abc-model). On the chr22 example,
   this changes most candidate elements; the validation above uses the legacy peaks.
-- **Gene names** of RNA matrices are mapped to the annotation with the packaged GENCODE v43 name
+- **Gene names** of RNA matrices are mapped to the annotation with the GENCODE v43 name
   table; a GTF can be given instead (`gtf=`). The legacy GTF is the same release.
 - **Output files**: see {doc}`pipeline`.

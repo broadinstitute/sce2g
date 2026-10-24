@@ -117,11 +117,12 @@ class ClusterSpec:
 def read_clusters(path: PathLike, root: PathLike | None = None) -> list[ClusterSpec]:
     """Read a legacy cluster table; relative paths are taken from ``root`` (default: its folder).
 
-    Model directories whose last path component is a packaged model name load that model.
+    Model directories whose last path component names a model of the reference directory load
+    that model.
     """
     from sce2g import model
 
-    packaged = set(model.available())
+    known = set(model.available())
     root = Path(root) if root is not None else Path(path).parent
     table = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
     if table["cluster"].duplicated().any():
@@ -143,9 +144,7 @@ def read_clusters(path: PathLike, root: PathLike | None = None) -> list[ClusterS
                 hic_resolution=int(row["HiC_resolution"]) if row.get("HiC_resolution") else None,
                 tss=file(row.get("alt_TSS")),
                 genes=file(row.get("alt_genes")),
-                models=[
-                    Path(m).name if Path(m).name in packaged else str(root / m) for m in models
-                ],
+                models=[Path(m).name if Path(m).name in known else str(root / m) for m in models],
             )
         )
     return out

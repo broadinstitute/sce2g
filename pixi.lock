@@ -320,8 +320,8 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-2.8.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/virtualenv-21.14.12-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zarr-3.4.1-pyhc364b38_0.conda
+      - pypi: ../abc-model
       - pypi: ./
-      - pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.0#be094a86bf296277ed7b16ce82aa7fe444558834
       - pypi: https://files.pythonhosted.org/packages/07/86/73fa07ff24a29e14f3f44bc5729ef9897cb594dee983923a2bc7ebc4187f/kaleido-1.5.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/12/24/96b041b800d1de465758106353bedc1e682c5671b3a18142e71e67613996/choreographer-1.4.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/19/cf/8f3b86c9eb3374039cf3b04e99a3e16113bb62b68d14bfd183af1402a0ee/pybigwig-0.3.26-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
@@ -699,8 +699,8 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-2.8.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zarr-3.4.1-pyhc364b38_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
+      - pypi: ../abc-model
       - pypi: ./
-      - pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.0#be094a86bf296277ed7b16ce82aa7fe444558834
       - pypi: https://files.pythonhosted.org/packages/07/86/73fa07ff24a29e14f3f44bc5729ef9897cb594dee983923a2bc7ebc4187f/kaleido-1.5.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/12/24/96b041b800d1de465758106353bedc1e682c5671b3a18142e71e67613996/choreographer-1.4.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/19/cf/8f3b86c9eb3374039cf3b04e99a3e16113bb62b68d14bfd183af1402a0ee/pybigwig-0.3.26-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
@@ -1080,8 +1080,8 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-2.8.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/virtualenv-21.14.12-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zarr-3.4.1-pyhc364b38_0.conda
+      - pypi: ../abc-model
       - pypi: ./
-      - pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.0#be094a86bf296277ed7b16ce82aa7fe444558834
       - pypi: https://files.pythonhosted.org/packages/07/86/73fa07ff24a29e14f3f44bc5729ef9897cb594dee983923a2bc7ebc4187f/kaleido-1.5.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/12/24/96b041b800d1de465758106353bedc1e682c5671b3a18142e71e67613996/choreographer-1.4.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/19/cf/8f3b86c9eb3374039cf3b04e99a3e16113bb62b68d14bfd183af1402a0ee/pybigwig-0.3.26-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
@@ -7152,36 +7152,8 @@ packages:
   run_exports: {}
   size: 24791
   timestamp: 1792622774790
-- pypi: ./
-  name: sce2g
-  requires_dist:
-  - abc-model>=0.1,<0.2
-  - anndata>=0.10
-  - click>=8.1
-  - fast-kendall-sc>=1.0
-  - h5py>=3.10
-  - numba>=0.60
-  - numpy>=2.0
-  - pandas>=2.2
-  - pooch>=1.8
-  - pyarrow>=19
-  - pyyaml>=6
-  - scipy>=1.11
-  - myst-nb>=1.1 ; extra == 'docs'
-  - sphinx-book-theme>=1.1 ; extra == 'docs'
-  - sphinx-copybutton>=0.5 ; extra == 'docs'
-  - sphinx>=8 ; extra == 'docs'
-  - abc-model[hic]>=0.1,<0.2 ; extra == 'hic'
-  - matplotlib>=3.8 ; extra == 'plot'
-  - scanpy>=1.10 ; extra == 'sc'
-  - hypothesis>=6 ; extra == 'test'
-  - pytest-xdist>=3 ; extra == 'test'
-  - pytest>=8 ; extra == 'test'
-  - scikit-learn>=1.2 ; extra == 'train'
-  requires_python: '>=3.12'
-- pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.0#be094a86bf296277ed7b16ce82aa7fe444558834
+- pypi: ../abc-model
   name: abc-model
-  version: 0.1.0
   requires_dist:
   - click>=8.1
   - deflate>=0.9
@@ -7208,6 +7180,33 @@ packages:
   - hypothesis>=6 ; extra == 'test'
   - pytest-xdist>=3 ; extra == 'test'
   - pytest>=8 ; extra == 'test'
+  requires_python: '>=3.12'
+- pypi: ./
+  name: sce2g
+  requires_dist:
+  - abc-model>=0.2.0.dev0
+  - anndata>=0.10
+  - click>=8.1
+  - fast-kendall-sc>=1.0
+  - h5py>=3.10
+  - numba>=0.60
+  - numpy>=2.0
+  - pandas>=2.2
+  - pooch>=1.8
+  - pyarrow>=19
+  - pyyaml>=6
+  - scipy>=1.11
+  - myst-nb>=1.1 ; extra == 'docs'
+  - sphinx-book-theme>=1.1 ; extra == 'docs'
+  - sphinx-copybutton>=0.5 ; extra == 'docs'
+  - sphinx>=8 ; extra == 'docs'
+  - abc-model[hic]>=0.2.0.dev0 ; extra == 'hic'
+  - matplotlib>=3.8 ; extra == 'plot'
+  - scanpy>=1.10 ; extra == 'sc'
+  - hypothesis>=6 ; extra == 'test'
+  - pytest-xdist>=3 ; extra == 'test'
+  - pytest>=8 ; extra == 'test'
+  - scikit-learn>=1.2 ; extra == 'train'
   requires_python: '>=3.12'
 - pypi: https://files.pythonhosted.org/packages/07/86/73fa07ff24a29e14f3f44bc5729ef9897cb594dee983923a2bc7ebc4187f/kaleido-1.5.0-py3-none-any.whl
   name: kaleido

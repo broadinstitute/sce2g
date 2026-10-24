@@ -72,7 +72,7 @@ def predict(fragments, rna, name, outdir, models, max_cells, threads) -> None:
 
 @main.command("models")
 def models_() -> None:
-    """List the packaged models."""
+    """List the models of the reference directory."""
     from sce2g import model
 
     for name in model.available():

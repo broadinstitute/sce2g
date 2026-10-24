@@ -14,6 +14,9 @@ Breaking changes; results differ from 0.1 and legacy scE2G.
   (`EnhancerPredictionsAllPutative.parquet`, `Pairs.Kendall.parquet`, ARC, `genomewide_features`,
   `scE2G_predictions.parquet`); `sce2g train` reads Parquet or text.
 - `PairName` of Kendall pairs is `<peak>_<Ensembl ID>`.
+- Reference files and models are no longer part of the package; they are read from a
+  reference directory (`$SCE2G_DATA`, see {doc}`install`). Gene bodies and TSS regions come
+  from abc-model's reference directory. Requires abc-model 0.2 (genes by Ensembl ID).
 - The pixi environment has snapatac2, with its MACS3 requirement overridden to MACS3 3.1.
 
 ## 0.1.0 (2026-10-23)

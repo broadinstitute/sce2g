@@ -2,8 +2,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from sce2g import model
+from sce2g import model, reference
 from tests import legacy_reference as legacy
+
+MODELS = reference.data_dir() / "models"
+pytestmark = pytest.mark.skipif(
+    not MODELS.is_dir(), reason=f"models not found in {MODELS} (see sce2g.reference.data_dir)"
+)
+NAMES = sorted(p.name for p in MODELS.iterdir()) if MODELS.is_dir() else []
 
 
 def feature_table(m, n=5000, seed=0):
@@ -19,15 +25,15 @@ def feature_table(m, n=5000, seed=0):
     return df
 
 
-@pytest.mark.parametrize("name", model.available())
-def test_packaged_models_load(name):
+@pytest.mark.parametrize("name", NAMES)
+def test_models_load(name):
     m = model.Model.load(name)
     assert len(m.features) == len(m.coef) == 6
     assert len(m.cv) == 23
     assert 0 < m.score_threshold < 1
 
 
-@pytest.mark.parametrize("name", model.available())
+@pytest.mark.parametrize("name", NAMES)
 def test_predict_matches_legacy_qnorm_and_tpm(name):
     m = model.Model.load(name)
     df = feature_table(m)

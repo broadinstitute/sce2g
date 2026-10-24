@@ -72,7 +72,7 @@ def cluster(
     peaks
         Peaks with summits; called with MACS3 when not given.
     genes, tss, gene_classes
-        Gene bodies, TSS regions and gene classes; default to the packaged scE2G reference.
+        Gene bodies, TSS regions and gene classes; default to the reference directory (:mod:`sce2g.reference`).
     gtf
         GTF of the RNA matrix gene names, to find their Ensembl IDs when the matrix has none
         (default: GENCODE v43).

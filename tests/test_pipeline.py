@@ -4,7 +4,10 @@ import pandas as pd
 from sce2g import io, qc
 
 
-def test_read_clusters_resolves_paths_and_models(tmp_path):
+def test_read_clusters_resolves_paths_and_models(tmp_path, monkeypatch):
+    from sce2g import model
+
+    monkeypatch.setattr(model, "available", lambda: ["multiome_powerlaw_v3", "scATAC_powerlaw_v3"])
     (tmp_path / "my_model").mkdir()
     table = tmp_path / "clusters.tsv"
     table.write_text(

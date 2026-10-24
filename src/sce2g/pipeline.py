@@ -18,7 +18,7 @@ SIGNIFICANT = 3
 
 @dataclass
 class Config:
-    """Run settings; ``None`` reference paths use the packaged files."""
+    """Run settings; ``None`` reference paths use the reference directory."""
 
     clusters: list[io.ClusterSpec]
     results_dir: Path = Path("results")
@@ -37,7 +37,7 @@ def load_config(path: io.PathLike, root: io.PathLike | None = None) -> Config:
     """Read a legacy scE2G ``config.yaml``; relative paths are taken from ``root``.
 
     ``root`` defaults to the config file's folder. Reference files that do not exist fall back to
-    the packaged ones.
+    the reference directory.
     """
     import yaml
 
@@ -51,7 +51,7 @@ def load_config(path: io.PathLike, root: io.PathLike | None = None) -> Config:
             return None
         resolved = root / value
         if not resolved.exists():
-            log.warning("%s %s not found; using the packaged file", key, resolved)
+            log.warning("%s %s not found; using the reference directory", key, resolved)
             return None
         return resolved
 

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from importlib.resources import files
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy import special
+
+from sce2g import reference
 
 SCORE = "E2G.Score"
 
@@ -35,12 +36,12 @@ class Model:
 
     @classmethod
     def load(cls, model: str | Path) -> Model:
-        """Load a packaged model by name (see :func:`available`) or a model directory."""
+        """Load a model by name (see :func:`available`) or from a model directory."""
         path = Path(model)
         if not (path / "model.json").exists():
-            path = Path(str(files("sce2g") / "models" / str(model)))
+            path = reference.load().models / str(model)
             if not (path / "model.json").exists():
-                raise ValueError(f"unknown model {model!r}; packaged: {', '.join(available())}")
+                raise ValueError(f"unknown model {model!r}; available: {', '.join(available())}")
         spec = json.loads((path / "model.json").read_text())
         return cls(
             name=spec["name"],
@@ -87,8 +88,9 @@ class Model:
 
 
 def available() -> list[str]:
-    """Names of the packaged models."""
-    return sorted(p.name for p in Path(str(files("sce2g") / "models")).iterdir() if p.is_dir())
+    """Names of the models in the reference directory (:func:`sce2g.reference.data_dir`)."""
+    models = reference.load().root / "models"
+    return sorted(p.name for p in models.iterdir() if p.is_dir()) if models.is_dir() else []
 
 
 def quantiles(scores: np.ndarray) -> np.ndarray:

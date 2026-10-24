@@ -21,9 +21,10 @@ sce2g run --config config.yaml
 ```
 
 Relative paths are read from the config file's folder (`--root` to change it). A `model_dir`
-whose last component is a packaged model name (`sce2g models`) uses that model; other folders are
+whose last component is a model of the reference directory (`sce2g models`) uses that model; other folders are
 read as model directories. Reference files of the legacy config (`genes`, `gene_TSS500`,
-`gene_annotations`) are optional: the packaged GENCODE v43 files are used by default.
+`gene_annotations`) are optional: the files of the reference directory are used by default
+(see {doc}`install`).
 
 One cluster without a table:
 

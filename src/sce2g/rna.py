@@ -125,7 +125,7 @@ def gene_ids(counts: Counts, genes: pd.DataFrame, names: pd.DataFrame | None = N
 
 
 def gene_names(gtf: PathLike | None = None) -> pd.DataFrame:
-    """Gene names and Ensembl IDs (without version) of a GTF; default: GENCODE v43, packaged."""
+    """Gene names and Ensembl IDs (without version) of a GTF; default: GENCODE v43 (reference directory)."""
     if gtf is None:
         from sce2g import reference
 
