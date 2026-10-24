@@ -8,6 +8,11 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
   table; names need not be. Scores, Hi-C fallbacks, gene statistics and `sc.link_matrix` group
   by `TargetGeneEnsembl_ID`. Expression tables and the ubiquitous-gene list match Ensembl IDs,
   else gene names.
+- Reference files are no longer part of the package; they are read from a reference
+  directory (`$ABCMODEL_DATA`, see {doc}`install`). The default gene list is scE2G's GENCODE v43
+  list (20,532 genes, unique Ensembl IDs) instead of the legacy RefSeq list, in which some
+  genes share an Ensembl ID.
+- hg19 is no longer supported.
 
 ## 0.1.0 (2026-10-23)
 

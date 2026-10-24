@@ -19,6 +19,23 @@ Optional extras:
 
 hic-straw is also available from bioconda (`hic-straw`); both read the same normalized contacts.
 
+## Reference files
+
+Reference files are not part of the package. They are read from `$ABCMODEL_DATA`, else from
+`/scratch/$USER/reference/abcmodel` when it exists, else from `~/.cache/abcmodel`:
+
+| File | Content |
+|---|---|
+| `hg38/chrom_sizes.tsv` | chromosome sizes |
+| `hg38/genes.bed.gz` | gene bodies (BED with Ensembl IDs and gene types) |
+| `hg38/tss500bp.bed.gz` | TSS ± 250 bp |
+| `hg38/exclusion_list.bed.gz` | regions excluded from candidate elements |
+| `qnorm_K562.tsv` | quantile-normalization reference of element signal |
+| `ubiquitous_genes.txt` | ubiquitously expressed genes |
+| `abc_thresholds.tsv` | recommended score thresholds |
+
+Each file can also be given in the config (`ref:`) or as an argument.
+
 ## Development
 
 The repository uses [pixi](https://pixi.sh):

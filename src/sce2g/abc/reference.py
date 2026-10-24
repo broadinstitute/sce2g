@@ -1,48 +1,88 @@
-"""Reference annotations shipped with the package."""
+"""Reference files (gene annotation, chromosome sizes, exclusion list, ...) in a local directory.
+
+The files are not part of the package. They are read from ``$ABCMODEL_DATA``, else from
+``/scratch/$USER/reference/abcmodel`` when it exists, else from ``~/.cache/abcmodel``.
+"""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
-from importlib.resources import files
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-GENOMES = ("hg38", "hg19")
+GENOMES = ("hg38",)
+SCRATCH = Path("/scratch") / os.environ.get("USER", "") / "reference" / "abcmodel"
+
+
+def data_dir() -> Path:
+    """Directory of the reference files."""
+    if os.environ.get("ABCMODEL_DATA"):
+        return Path(os.environ["ABCMODEL_DATA"])
+    if SCRATCH.is_dir():
+        return SCRATCH
+    return Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "abcmodel"
 
 
 @dataclass(frozen=True)
 class Reference:
-    """Paths to the reference files of one genome build."""
+    """Reference files of one genome build; each path is checked when it is used."""
 
     genome: str
-    chrom_sizes: Path
-    genes: Path
-    tss: Path
-    exclusion_list: Path
-    qnorm: Path
-    ubiquitous_genes: Path
-    thresholds: Path
+    root: Path
+
+    def _file(self, relative: str) -> Path:
+        path = self.root / relative
+        if not path.exists():
+            raise FileNotFoundError(
+                f"reference file {path} not found; set ABCMODEL_DATA to the reference directory"
+            )
+        return path
+
+    @property
+    def chrom_sizes(self) -> Path:
+        """Chromosome sizes."""
+        return self._file(f"{self.genome}/chrom_sizes.tsv")
+
+    @property
+    def genes(self) -> Path:
+        """Gene bodies (gene BED with Ensembl IDs)."""
+        return self._file(f"{self.genome}/genes.bed.gz")
+
+    @property
+    def tss(self) -> Path:
+        """TSS ± 250 bp regions."""
+        return self._file(f"{self.genome}/tss500bp.bed.gz")
+
+    @property
+    def exclusion_list(self) -> Path:
+        """Regions excluded from candidate elements."""
+        return self._file(f"{self.genome}/exclusion_list.bed.gz")
+
+    @property
+    def qnorm(self) -> Path:
+        """Reference for quantile normalization of element signal (K562)."""
+        return self._file("qnorm_K562.tsv")
+
+    @property
+    def ubiquitous_genes(self) -> Path:
+        """Ubiquitously expressed genes."""
+        return self._file("ubiquitous_genes.txt")
+
+    @property
+    def thresholds(self) -> Path:
+        """Recommended ABC score thresholds."""
+        return self._file("abc_thresholds.tsv")
 
 
 def load(genome: str = "hg38") -> Reference:
-    """Return the packaged reference files for ``genome``."""
+    """The reference files of ``genome`` in :func:`data_dir`."""
     if genome not in GENOMES:
         raise ValueError(f"unknown genome {genome!r}; available: {', '.join(GENOMES)}")
-    data = Path(str(files("abcmodel") / "data"))
-    build = data / genome
-    return Reference(
-        genome=genome,
-        chrom_sizes=build / "chrom_sizes.tsv",
-        genes=build / "genes.bed.gz",
-        tss=build / "tss500bp.bed.gz",
-        exclusion_list=build / "exclusion_list.bed.gz",
-        qnorm=data / "qnorm_K562.tsv",
-        ubiquitous_genes=data / "ubiquitous_genes.txt",
-        thresholds=data / "abc_thresholds.tsv",
-    )
+    return Reference(genome, data_dir())
 
 
 GENE_TYPES = ("protein_coding", "lncRNA")
@@ -51,23 +91,16 @@ GENCODE = "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human"
 
 def gencode_url(release: int | str, genome: str = "hg38") -> str:
     """URL of the GENCODE basic annotation GTF of ``release`` for ``genome``."""
-    if genome == "hg38":
-        return f"{GENCODE}/release_{release}/gencode.v{release}.basic.annotation.gtf.gz"
-    if genome == "hg19":
-        return (
-            f"{GENCODE}/release_{release}/GRCh37_mapping/"
-            f"gencode.v{release}lift37.basic.annotation.gtf.gz"
-        )
-    raise ValueError(f"no GENCODE release for genome {genome!r}")
+    if genome != "hg38":
+        raise ValueError(f"no GENCODE release for genome {genome!r}")
+    return f"{GENCODE}/release_{release}/gencode.v{release}.basic.annotation.gtf.gz"
 
 
 def fetch(url: str, cache: str | Path | None = None) -> Path:
-    """Download ``url`` once into ``cache``, ``$ABCMODEL_DATA`` or the user cache directory."""
-    import os
-
+    """Download ``url`` once into ``cache`` (default: ``downloads`` in :func:`data_dir`)."""
     import pooch
 
-    path = cache or os.environ.get("ABCMODEL_DATA") or pooch.os_cache("abcmodel")
+    path = cache or data_dir() / "downloads"
     return Path(pooch.retrieve(url, known_hash=None, path=path, progressbar=False))
 
 

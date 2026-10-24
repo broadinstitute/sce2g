@@ -31,10 +31,10 @@ All keys are optional except `biosamplesTable`.
 ```yaml
 biosamplesTable: biosamples.tsv
 results_dir: results
-genome: hg38                     # packaged references: hg38 or hg19
+genome: hg38                     # the only supported build
 parquet: false                   # also write all pairs to EnhancerPredictionsAllPutative.parquet
 
-ref:                             # replace packaged references
+ref:                             # replace files of the reference directory
   chrom_sizes: ...
   regions_exclusion_list: ...     # legacy key regions_blocklist also accepted
   genes: ...                     # gene BED; or instead:
@@ -74,14 +74,15 @@ params_filter_predictions:
 
 ## Gene annotation
 
-By default genes come from the packaged legacy list: one canonical RefSeq promoter per GENCODE v29
-gene (20,666 genes on hg38). The recommended thresholds were calibrated with it.
+By default genes come from the reference directory (see {doc}`install`): scE2G's GENCODE v43
+gene list (`CollapsedGeneBounds.hg38.intGENCODEv43`, 20,532 genes, one Ensembl ID each), the
+legacy gene set with GENCODE v43 identifiers.
 
 `gencode` builds the gene and TSS files from a GENCODE basic annotation instead, written once to
 `<results_dir>/Reference/`. Each gene of `gene_types` spans its Ensembl canonical transcript (the
 MANE Select transcript for protein-coding genes), or its gene record when it has none, and its TSS
 is that transcript's first base. Of genes with the same name, a protein-coding gene and a gene off
-chrY are kept. GENCODE v44 gives 38,854 genes; of the 20,540 genes shared with the packaged list,
+chrY are kept. GENCODE v44 gives 38,854 genes; of the 20,540 genes shared with the legacy RefSeq list,
 11% have the same TSS and 91% a TSS within 1 kb.
 
 The source, its sha256, the gene types and the number of genes are recorded under `annotation` in

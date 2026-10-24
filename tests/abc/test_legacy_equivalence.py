@@ -6,7 +6,7 @@ PRECISION = {"activity_base_squared_enh", "ABC.Score.Numerator", "powerlaw.Score
 
 
 @pytest.mark.parametrize("name", list(legacy.mini_samples()))
-def test_mini_matches_legacy(name):
+def test_mini_matches_legacy(name, mini):
     sample = legacy.mini_samples()[name]
     reports = check.reports(sample, legacy.run(sample))
     failed = [str(r) for r in reports if not r.ok]
@@ -14,7 +14,7 @@ def test_mini_matches_legacy(name):
 
 
 @pytest.mark.parametrize("name", list(legacy.mini_samples()))
-def test_fixes_change_only_documented_outputs(name):
+def test_fixes_change_only_documented_outputs(name, mini):
     sample = legacy.mini_samples()[name]
     fixed = {r.name: r for r in check.reports(sample, legacy.run(sample, shims=False))}
     for key in ("candidateRegions", "EnhancerList", "slim"):

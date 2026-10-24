@@ -68,11 +68,11 @@ def test_gene_stats_counts_all_pairs():
     ("acc", "k27", "kind", "value"),
     [("DHS", True, "hic", 0.027), ("ATAC", False, "powerlaw", 0.013), ("DHS", True, "avg", 0.016)],
 )
-def test_default_thresholds(acc, k27, kind, value):
+def test_default_thresholds(acc, k27, kind, value, ref):
     assert score.default_threshold(acc, k27, kind) == value
 
 
-def test_unknown_threshold():
+def test_unknown_threshold(ref):
     with pytest.raises(ValueError, match="no threshold"):
         score.default_threshold("DHS", True, "bedpe")
 

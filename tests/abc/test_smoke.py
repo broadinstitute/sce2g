@@ -17,9 +17,7 @@ def test_lazy_submodules():
         _ = abc.not_a_module
 
 
-@pytest.mark.parametrize("genome", ["hg38", "hg19"])
-def test_reference_files(genome):
-    ref = abc.reference.load(genome)
+def test_reference_files(ref):
     for path in (ref.chrom_sizes, ref.qnorm, ref.ubiquitous_genes, ref.thresholds):
         assert path.read_text().strip()
     for path in (ref.genes, ref.tss, ref.exclusion_list):
@@ -27,9 +25,16 @@ def test_reference_files(genome):
             assert f.readline().strip()
 
 
-def test_unknown_genome():
+@pytest.mark.parametrize("genome", ["mm10", "hg19"])
+def test_unknown_genome(genome):
     with pytest.raises(ValueError, match="unknown genome"):
-        abc.reference.load("mm10")
+        abc.reference.load(genome)
+
+
+def test_missing_reference_file_is_explained(tmp_path, monkeypatch):
+    monkeypatch.setenv("ABCMODEL_DATA", str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="ABCMODEL_DATA"):
+        _ = abc.reference.load().genes
 
 
 def test_cli_help():

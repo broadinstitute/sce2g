@@ -4,7 +4,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from abcmodel import activity, reference, signal
+from abcmodel import activity, signal
 from tests import legacy_reference as legacy
 
 SIZES = {"chr1": 100_000}
@@ -34,7 +34,7 @@ def test_interp_matches_legacy_scipy(x, xnew):
     np.testing.assert_array_equal(activity._interp_extrapolate(x, y, xnew), f(xnew))
 
 
-def test_normalize_matches_legacy():
+def test_normalize_matches_legacy(ref):
     rng = np.random.default_rng(0)
     df = pd.DataFrame(
         {
@@ -43,9 +43,9 @@ def test_normalize_matches_legacy():
             "class": rng.choice(["promoter", "genic", "intergenic"], 500),
         }
     )
-    ref = pd.read_csv(reference.load().qnorm, sep="\t")
-    got = activity.normalize(df, ref)
-    want = legacy.run_qnorm(df.copy(), ref.copy())
+    table = pd.read_csv(ref.qnorm, sep="\t")
+    got = activity.normalize(df, table)
+    want = legacy.run_qnorm(df.copy(), table.copy())
     for col in want.columns:
         np.testing.assert_array_equal(got[col].to_numpy(), want[col].to_numpy(), err_msg=col)
 

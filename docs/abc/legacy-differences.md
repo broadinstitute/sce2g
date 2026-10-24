@@ -42,7 +42,7 @@ default settings.
 | chrX/chrY doubling through `awk` rounded non-integer counts to 6 significant digits | `neighborhoods.py:424` | exact doubling | bigWig and averaged counts on chrX/chrY |
 | Strongest peaks were ranked with `sort -nr`, which reads `3.7e-05` as 3.7 and breaks ties by locale-dependent line order | `peaks.py:34` | numeric ranking, ties by genomic position | peaks kept at the cut-off; with 2,000 peaks on chr22, 1 of 2,142 regions differs |
 | Summit windows within 250 bp of a chromosome end were clipped to `[1, size - 1]` (bedtools pads zero-length summits by 1 bp before `slop`) | `peaks.py:41` | clipped to `[0, size]` | regions at chromosome ends (2 chrM regions in the genome-wide K562 run) |
-| Genes whose TSS window crossed a chromosome end were silently removed from `GeneList.txt` | `neighborhoods.py:180` | windows are clipped | none with the packaged gene files |
+| Genes whose TSS window crossed a chromosome end were silently removed from `GeneList.txt` | `neighborhoods.py:180` | windows are clipped | none with the legacy gene files |
 | `promoterSymbol` and `genicSymbol` were joined in random order | `neighborhoods.py:352` | sorted | text of these columns |
 | Column order of `EnhancerList.txt` changed between runs | `neighborhoods.py:809` | fixed order | column order |
 | `GenePredictionStats` was computed on thresholded pairs: `nEnhancersConsidered` counted predictions, `geneFailed` was always `False`, genes with only promoter predictions were missing | `filter_predictions.py:62` | computed on all pairs | this file |

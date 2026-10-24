@@ -76,7 +76,7 @@ def test_genes_from_gtf(tmp_path):
     assert tss["end"].tolist() == [450, 3250, 7250]
 
 
-def test_pipeline_gencode(tmp_path):
+def test_pipeline_gencode(tmp_path, ref):
     gtf = write_gtf(tmp_path / "test.gtf.gz")
     (tmp_path / "samples.tsv").write_text("biosample\tDHS\nx\ta.bam\n")
     (tmp_path / "config.yaml").write_text(

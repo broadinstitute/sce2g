@@ -29,7 +29,7 @@ def test_biosample_validation(tmp_path, row, message):
         pipeline.read_biosamples(table(tmp_path, row))
 
 
-def test_threshold_selection(tmp_path):
+def test_threshold_selection(tmp_path, ref):
     samples = pipeline.read_biosamples(
         table(
             tmp_path,
@@ -45,7 +45,7 @@ def test_threshold_selection(tmp_path):
     assert config.prediction_label(0.017) == "threshold0.017_self_promoter"
 
 
-def test_load_legacy_config(tmp_path):
+def test_load_legacy_config(tmp_path, ref):
     samples = table(tmp_path, ("s", "a.bam", "", "", "DHS", "", "", "", "", ""))
     path = tmp_path / "config.yaml"
     path.write_text(
@@ -114,7 +114,7 @@ def test_run_from_fragments(tmp_path, mini):
     assert len(full) > 0
 
 
-def test_legacy_blocklist_key(tmp_path):
+def test_legacy_blocklist_key(tmp_path, ref):
     from abcmodel import pipeline
 
     excluded = tmp_path / "excluded.bed"

@@ -4,7 +4,7 @@ from tests.golden import legacy
 from tests.golden.compare import compare, read_text
 
 
-def test_harness_detects_changes():
+def test_harness_detects_changes(mini):
     sample = legacy.mini_samples()["mini_dhs"]
     old = read_text(sample.golden_file("expressed")).to_pandas()
     keys = ["chr", "start", "end", "TargetGene", "TargetGeneTSS"]
