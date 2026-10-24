@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from sce2g import io, qc
 
@@ -77,3 +78,35 @@ def test_parquet_rounds_floats(tmp_path):
     back = pd.read_parquet(tmp_path / "t.parquet")
     np.testing.assert_allclose(back["x"], [1.23, 2e-9])
     assert back["name"].tolist() == ["a", "b"]
+
+
+def test_groups_use_all_fragments_for_abc_and_rna_cells_for_kendall(monkeypatch):
+    import anndata as ad
+    import scipy.sparse as sp
+
+    from sce2g import elements, predict
+
+    frags = elements.Fragments(
+        np.array(["chr1"] * 4, dtype=object), np.array([0, 10, 20, 30]), np.array([5, 15, 25, 35]),
+        np.array(["a", "b", "c", "d"], dtype=object),
+    )  # fmt: skip
+    adata = ad.AnnData(
+        sp.csr_matrix(np.ones((2, 3))), obs=pd.DataFrame({"g": ["T", "T"]}, index=["a", "b"])
+    )
+    seen = {}
+
+    def fake_cluster(fragments, *, rna_counts=None, name, **kwargs):
+        cells = [] if rna_counts is None else sorted(rna_counts.cells)
+        seen[name] = (sorted(set(fragments.barcodes)), cells)
+        return name
+
+    monkeypatch.setattr(predict, "cluster", fake_cluster)
+    atac = pd.Series({"a": "T", "b": "T", "c": "T", "d": "B"})
+    out = dict(
+        predict.groups(frags, "g", rna=adata, fragment_groups=atac, chrom_sizes={"chr1": 100})
+    )
+    assert set(out) == {"T", "B"}
+    assert seen["T"] == (["a", "b", "c"], ["a", "b"])
+    assert seen["B"] == (["d"], [])
+    with pytest.warns(UserWarning, match="2 barcodes"):
+        list(predict.groups(frags, "g", rna=adata, chrom_sizes={"chr1": 100}))

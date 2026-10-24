@@ -52,5 +52,8 @@ for name, result in sce2g.predict.groups("fragments.tsv.gz", "cell_type", rna=ad
     result.thresholded["multiome_powerlaw_v3"].to_csv(f"{name}.tsv.gz", sep="\t", index=False)
 ```
 
-`rna` must hold raw counts (`layer=` selects a layer). Without RNA, pass the groups as a Series
-indexed by barcode; only the scATAC models run.
+`rna` must hold raw counts (`layer=` selects a layer). ABC uses the fragments of every cell of a
+group; groups known only from the RNA AnnData leave out cells without RNA, so give the groups of
+all ATAC barcodes (for example from a snapatac2 clustering) as `fragment_groups=`. Kendall
+correlations use the cells with RNA. Without RNA, pass the groups as a Series indexed by barcode;
+only the scATAC models run.

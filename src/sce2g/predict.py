@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -158,6 +159,7 @@ def groups(
     cell_groups,
     *,
     rna=None,
+    fragment_groups=None,
     layer: str | None = None,
     names: Sequence[str] | None = None,
     chrom_sizes: Mapping[str, int] | None = None,
@@ -166,30 +168,45 @@ def groups(
     """Predict each cell group from one fragment file, yielding ``(group, result)``.
 
     ``cell_groups`` maps cell barcodes to groups: a Series, or the name of an ``rna.obs`` column
-    when ``rna`` is an AnnData object with the RNA counts of all groups. ``names`` selects groups
-    (default: all, in order of appearance). Other arguments are passed to :func:`cluster`.
-
-    Each group uses only the fragments of its cells in ``cell_groups``: cells without RNA
-    counts are left out of ABC too, unlike a per-cluster fragment file.
+    when ``rna`` is an AnnData object with the RNA counts of all groups. ABC uses the fragments
+    of all cells of a group in ``fragment_groups`` (default: ``cell_groups``), which can include
+    cells without RNA; Kendall correlations use the group's cells with RNA (groups without any
+    run the models that need no RNA). ``names`` selects
+    groups (default: all, in order of appearance). Other arguments are passed to
+    :func:`cluster`.
     """
     if isinstance(cell_groups, str):
         cell_groups = rna.obs[cell_groups]
     cell_groups = pd.Series(cell_groups).astype(str)
+    fragment_groups = (
+        cell_groups if fragment_groups is None else pd.Series(fragment_groups).astype(str)
+    )
     sizes = chrom_sizes or io.read_chrom_sizes(abc_reference.load("hg38").chrom_sizes)
     if not isinstance(fragments, elements.Fragments):
         fragments = elements.read_fragments(fragments, sizes)
-    for name in names or list(pd.unique(cell_groups)):
-        cells = cell_groups.index[cell_groups.to_numpy() == name]
+    unlabeled = ~pd.Index(pd.unique(fragments.barcodes)).isin(fragment_groups.index)
+    if unlabeled.any():
+        warnings.warn(
+            f"{int(unlabeled.sum())} barcodes of the fragment file have no group and are left "
+            "out of ABC; give their groups in fragment_groups",
+            stacklevel=2,
+        )
+    for name in names or list(pd.unique(fragment_groups)):
+        atac_cells = fragment_groups.index[fragment_groups.to_numpy() == name]
         counts = None
         if rna is not None:
-            counts = rna[rna.obs_names.isin(cells)] if hasattr(rna, "obs_names") else rna
+            rna_cells = cell_groups.index[cell_groups.to_numpy() == name]
+            counts = rna[rna.obs_names.isin(rna_cells)] if hasattr(rna, "obs_names") else rna
             counts = rna_counts_of(counts, layer)
+            if len(counts.cells) == 0:
+                counts = None
         yield (
             name,
             cluster(
-                fragments.cells(cells), rna_counts=counts, name=name, chrom_sizes=sizes, **kwargs
+                fragments.cells(atac_cells), rna_counts=counts, name=name, chrom_sizes=sizes,
+                **kwargs,
             ),
-        )
+        )  # fmt: skip
 
 
 def rna_counts_of(source, layer: str | None = None) -> rna.Counts:
