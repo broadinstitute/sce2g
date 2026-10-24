@@ -29,7 +29,7 @@ cython = ">=3"
 
 [pypi-dependencies]
 sce2g = { path = ".", editable = true }
-abc-model = { git = "ssh://git@github.com/broadinstitute/abc-model.git", tag = "v0.1.0" }
+abc-model = { git = "ssh://git@github.com/broadinstitute/abc-model.git", tag = "v0.1.1" }
 macs3 = ">=3.1"
 deflate = ">=0.9"
 fast_kendall_sc = ">=1.0"

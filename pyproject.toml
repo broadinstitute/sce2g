@@ -23,7 +23,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 dependencies = [
-    "abc-model>=0.1,<0.2",
+    "abc-model>=0.1.1,<0.2",
     "anndata>=0.10",
     "click>=8.1",
     "fast_kendall_sc>=1.0",
@@ -38,7 +38,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-hic = ["abc-model[hic]>=0.1,<0.2"]
+hic = ["abc-model[hic]>=0.1.1,<0.2"]
 plot = ["matplotlib>=3.8"]
 sc = ["scanpy>=1.10"]
 train = ["scikit-learn>=1.2"]

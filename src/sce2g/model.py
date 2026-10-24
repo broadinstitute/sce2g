@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from importlib.resources import files
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy import special
+
+from sce2g import reference
 
 SCORE = "E2G.Score"
 
@@ -38,7 +39,7 @@ class Model:
         """Load a packaged model by name (see :func:`available`) or a model directory."""
         path = Path(model)
         if not (path / "model.json").exists():
-            path = Path(str(files("sce2g") / "models" / str(model)))
+            path = reference.data_dir() / "models" / str(model)
             if not (path / "model.json").exists():
                 raise ValueError(f"unknown model {model!r}; packaged: {', '.join(available())}")
         spec = json.loads((path / "model.json").read_text())
@@ -88,7 +89,8 @@ class Model:
 
 def available() -> list[str]:
     """Names of the packaged models."""
-    return sorted(p.name for p in Path(str(files("sce2g") / "models")).iterdir() if p.is_dir())
+    models = reference.data_dir() / "models"
+    return sorted(p.name for p in models.iterdir() if p.is_dir()) if models.is_dir() else []
 
 
 def quantiles(scores: np.ndarray) -> np.ndarray:

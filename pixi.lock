@@ -321,7 +321,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/virtualenv-21.14.12-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zarr-3.4.1-pyhc364b38_0.conda
       - pypi: ./
-      - pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.0#be094a86bf296277ed7b16ce82aa7fe444558834
+      - pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.1#264dd033fa2784d000a7b328be3bfd5837701272
       - pypi: https://files.pythonhosted.org/packages/19/cf/8f3b86c9eb3374039cf3b04e99a3e16113bb62b68d14bfd183af1402a0ee/pybigwig-0.3.26-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/35/ba/02b95fafb87b1ff6a4f6a79b06d70bbaf4657f86e95b993ac10104a8f804/pysam-0.24.1-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/88/96/0f4ff2c791b17de623213cc5b602e481a1fcd0fe163343c53c9f829d1337/fast_kendall_sc-1.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -685,7 +685,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/zarr-3.4.1-pyhc364b38_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - pypi: ./
-      - pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.0#be094a86bf296277ed7b16ce82aa7fe444558834
+      - pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.1#264dd033fa2784d000a7b328be3bfd5837701272
       - pypi: https://files.pythonhosted.org/packages/19/cf/8f3b86c9eb3374039cf3b04e99a3e16113bb62b68d14bfd183af1402a0ee/pybigwig-0.3.26-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/35/ba/02b95fafb87b1ff6a4f6a79b06d70bbaf4657f86e95b993ac10104a8f804/pysam-0.24.1-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/88/96/0f4ff2c791b17de623213cc5b602e481a1fcd0fe163343c53c9f829d1337/fast_kendall_sc-1.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -1006,7 +1006,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/virtualenv-21.14.12-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zarr-3.4.1-pyhc364b38_0.conda
       - pypi: ./
-      - pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.0#be094a86bf296277ed7b16ce82aa7fe444558834
+      - pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.1#264dd033fa2784d000a7b328be3bfd5837701272
       - pypi: https://files.pythonhosted.org/packages/19/cf/8f3b86c9eb3374039cf3b04e99a3e16113bb62b68d14bfd183af1402a0ee/pybigwig-0.3.26-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/35/ba/02b95fafb87b1ff6a4f6a79b06d70bbaf4657f86e95b993ac10104a8f804/pysam-0.24.1-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/88/96/0f4ff2c791b17de623213cc5b602e481a1fcd0fe163343c53c9f829d1337/fast_kendall_sc-1.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -6934,7 +6934,7 @@ packages:
 - pypi: ./
   name: sce2g
   requires_dist:
-  - abc-model>=0.1,<0.2
+  - abc-model>=0.1.1,<0.2
   - anndata>=0.10
   - click>=8.1
   - fast-kendall-sc>=1.0
@@ -6950,7 +6950,7 @@ packages:
   - sphinx-book-theme>=1.1 ; extra == 'docs'
   - sphinx-copybutton>=0.5 ; extra == 'docs'
   - sphinx>=8 ; extra == 'docs'
-  - abc-model[hic]>=0.1,<0.2 ; extra == 'hic'
+  - abc-model[hic]>=0.1.1,<0.2 ; extra == 'hic'
   - matplotlib>=3.8 ; extra == 'plot'
   - scanpy>=1.10 ; extra == 'sc'
   - hypothesis>=6 ; extra == 'test'
@@ -6958,9 +6958,9 @@ packages:
   - pytest>=8 ; extra == 'test'
   - scikit-learn>=1.2 ; extra == 'train'
   requires_python: '>=3.12'
-- pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.0#be094a86bf296277ed7b16ce82aa7fe444558834
+- pypi: git+ssh://git@github.com/broadinstitute/abc-model.git?tag=v0.1.1#264dd033fa2784d000a7b328be3bfd5837701272
   name: abc-model
-  version: 0.1.0
+  version: 0.1.1
   requires_dist:
   - click>=8.1
   - deflate>=0.9

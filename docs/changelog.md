@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 (2026-10-23)
+
+- Reference files and models are no longer part of the package. They are read from
+  `$SCE2G_DATA`, else from `/scratch/$USER/reference/sce2g-0.1`, else from `~/.cache/sce2g-0.1`
+  (`genes.intGENCODEv43.bed.gz`, `tss500bp.intGENCODEv43.bed.gz`, `gene_classes.tsv.gz`,
+  `gene_names.gencode43.tsv.gz`, `models/`). Results are unchanged.
+- Requires abc-model 0.1.1 (reference files outside abc-model too).
+
 ## 0.1.0 (2026-10-23)
 
 Legacy-compatible release of the Python rewrite of scE2G (commit `b76d206`, with ENCODE_rE2G
