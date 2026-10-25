@@ -8,14 +8,15 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
-from abcmodel import _intervals
-from abcmodel import signal as _signal
+
+from sce2g.abc import _intervals
+from sce2g.abc import signal as _signal
 
 
 def accessibility(fragments, peaks: pd.DataFrame, cells: Sequence[str]) -> sp.csc_matrix:
     """Binary peaks by cells matrix: 1 where a fragment of the cell overlaps the peak.
 
-    ``fragments`` is a fragment file path or :class:`abcmodel.signal.Fragments`; ``peaks`` has
+    ``fragments`` is a fragment file path or :class:`sce2g.abc.signal.Fragments`; ``peaks`` has
     ``chr``, ``start`` and ``end``.
     """
     if not isinstance(fragments, _signal.Fragments):

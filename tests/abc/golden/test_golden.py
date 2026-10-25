@@ -1,6 +1,8 @@
+import importlib.util
+
 import pytest
 
-from tests.golden import check, legacy
+from tests.abc.golden import check, legacy
 
 SAMPLES = legacy.chr22_samples() | legacy.scatac_samples()
 GENOME = legacy.genome_samples()
@@ -11,9 +13,16 @@ pytestmark = [
 ]
 
 
+def _hic_marks(hic):
+    if not str(hic).startswith(("http://", "https://")):
+        return []
+    missing = importlib.util.find_spec("hicstraw") is None
+    return [pytest.mark.network, pytest.mark.skipif(missing, reason="hic-straw not installed")]
+
+
 @pytest.mark.parametrize(
     "name",
-    [pytest.param(n, marks=pytest.mark.network) if SAMPLES[n].hic else n for n in SAMPLES],
+    [pytest.param(n, marks=_hic_marks(SAMPLES[n].hic)) if SAMPLES[n].hic else n for n in SAMPLES],
 )
 def test_chr22_matches_legacy(name):
     sample = SAMPLES[name]

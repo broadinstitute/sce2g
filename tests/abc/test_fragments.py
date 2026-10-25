@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from abcmodel import signal
+from sce2g.abc import signal
 
 
 @pytest.fixture

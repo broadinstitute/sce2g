@@ -1,4 +1,4 @@
-# abc-model
+# ABC model
 
 The Activity-by-Contact (ABC) model predicts which enhancers regulate which genes in a given cell type.
 For an element $E$ and a gene $G$ within 5 Mb:
@@ -10,16 +10,16 @@ $$
 where $A$ is the activity of an element (chromatin accessibility and H3K27ac) and $C$ is its contact
 frequency with the gene promoter (Hi-C or a powerlaw of distance).
 
-`abc-model` is a Python rewrite of the [ABC pipeline](https://github.com/broadinstitute/ABC-Enhancer-Gene-Prediction).
-It runs from the command line or from a notebook, alongside scanpy and SnapATAC2. Version 0.1 (the
-`legacy` branch) reproduces the legacy outputs (see {doc}`legacy-differences`); later versions have
-breaking changes and their results differ (see {doc}`changelog`).
+{mod}`sce2g.abc` is a Python rewrite of the [ABC pipeline](https://github.com/broadinstitute/ABC-Enhancer-Gene-Prediction)
+(it was the separate package abc-model until its merge into sce2g). It runs from the command line
+(`sce2g abc ...`) or from a notebook, alongside scanpy and SnapATAC2. abc-model 0.1 (the `legacy`
+branch of the abc-model repository) reproduces the legacy outputs (see {doc}`legacy-differences`);
+sce2g has breaking changes and its results differ (see {doc}`changelog`).
 
 ```{toctree}
 :maxdepth: 2
 :caption: Usage
 
-install
 quickstart
 pipeline
 single-cell
@@ -32,7 +32,6 @@ conventions
 :maxdepth: 2
 :caption: Reference
 
-api
 legacy-differences
 performance
 development

@@ -7,8 +7,8 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from abcmodel import _intervals, io
-from abcmodel import signal as _signal
+from sce2g.abc import _intervals, io
+from sce2g.abc import signal as _signal
 
 
 def prepare_peaks(peaks: pd.DataFrame, chrom_sizes: Mapping[str, int]) -> pd.DataFrame:
@@ -48,7 +48,7 @@ def candidates(
     Parameters
     ----------
     peaks
-        Peaks, e.g. from :func:`abcmodel.peaks.call`. The ``summit`` column is the offset of the
+        Peaks, e.g. from :func:`sce2g.abc.peaks.call`. The ``summit`` column is the offset of the
         summit from ``start``; without it, the summit is the peak center.
     signal
         Accessibility files or loaded sources used to rank peaks; counts are averaged.

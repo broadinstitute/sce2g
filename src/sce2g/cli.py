@@ -113,10 +113,10 @@ def train(
 
     import numpy as np
     import pandas as pd
-    from abcmodel import io as abc_io
 
     from sce2g import io, reference
     from sce2g import train as _train
+    from sce2g.abc import io as abc_io
     from sce2g.features import GENE
 
     table = pd.read_csv(feature_table, sep="\t")
@@ -138,3 +138,12 @@ def train(
     _train.save(m, out / name)
     io.write_table(fit.predictions, out / name / "training_predictions.tsv.gz")
     io.write_table(fit.metrics, out / name / "performance_metrics.tsv")
+
+
+def _add_abc() -> None:
+    from sce2g.abc.cli import main as abc
+
+    main.add_command(abc, "abc")
+
+
+_add_abc()

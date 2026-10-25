@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from abcmodel import _cpus, _intervals
+from sce2g.abc import _cpus, _intervals
 
 PathLike = str | os.PathLike
 
@@ -133,7 +133,7 @@ def read_bam(path: PathLike, *, threads: int | None = None) -> Reads:
     """
     import pysam
 
-    from abcmodel import _bam
+    from sce2g.abc import _bam
 
     threads = threads or _cpus.available()
     with pysam.AlignmentFile(str(path)) as bam:

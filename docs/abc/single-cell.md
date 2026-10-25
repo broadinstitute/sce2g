@@ -10,7 +10,7 @@ Groups are any mapping from barcode to label, such as an `obs` column of an AnnD
 scanpy or SnapATAC2:
 
 ```python
-import abcmodel as abc
+from sce2g import abc
 import snapatac2 as snap
 
 adata = snap.read("pbmc.h5ad", backed=None)
@@ -67,7 +67,7 @@ counts = abc.signal.count_fragments("fragments.tsv.gz", regions, groups=groups, 
 counts.attrs["total"]  # library size of each group
 ```
 
-To read a fragment file once and reuse it, load it as {class}`abcmodel.signal.Fragments`
+To read a fragment file once and reuse it, load it as {class}`sce2g.abc.signal.Fragments`
 (chromosomes and barcodes as integer codes) and pass it instead of the path:
 
 ```python

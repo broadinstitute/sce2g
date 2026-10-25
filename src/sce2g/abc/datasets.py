@@ -1,11 +1,11 @@
-"""Example data in the reference directory (``examples/`` in :func:`abcmodel.reference.data_dir`)."""
+"""Example data in the reference directory (``examples/`` in :func:`sce2g.reference.data_dir`)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
 
-from abcmodel import reference
+from sce2g import reference
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,7 @@ def k562_chr22() -> K562Chr22:
     for path in paths.values():
         if not path.exists():
             raise FileNotFoundError(
-                f"example file {path} not found; set ABCMODEL_DATA to the reference directory "
+                f"example file {path} not found; set SCE2G_DATA to the reference directory "
                 "(see the installation docs)"
             )
     return K562Chr22(**paths)

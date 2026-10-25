@@ -3,7 +3,7 @@ import pandas as pd
 import pysam
 import pytest
 
-from abcmodel import _bam, signal
+from sce2g.abc import _bam, signal
 
 REFS = [("chr1", 10_000), ("chr2", 5_000)]
 # name, reference id, position, CIGAR, flag, sequence length
@@ -107,7 +107,7 @@ def test_other_formats_are_unsupported(tmp_path):
 def test_no_threads_left_behind(tmp_path, mini):
     import threading
 
-    from abcmodel import io
+    from sce2g.abc import io
 
     before = threading.active_count()
     reads = signal.read_bam(mini / "dhs.bam", threads=4)

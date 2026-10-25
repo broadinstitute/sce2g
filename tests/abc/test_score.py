@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from abcmodel import score
-from tests import legacy_reference as legacy
+from sce2g.abc import score
+from tests.abc import legacy_reference as legacy
 
 
 def pred_table(n=200, seed=0):

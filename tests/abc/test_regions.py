@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from abcmodel import regions, signal
+from sce2g.abc import regions, signal
 
 SIZES = {"chr1": 100_000, "chr2": 50_000}
 
@@ -64,7 +64,7 @@ def test_candidates_from_summits():
 def test_read_peaks_formats(tmp_path, name):
     import gzip
 
-    from abcmodel import io
+    from sce2g.abc import io
 
     rows = ["chr1\t100\t201\tp1\t0\t.\t5\t3\t2\t30", "chr1\t500\t600\tp2\t0\t.\t5\t3\t2\t10"]
     if "bed" in name:

@@ -4,8 +4,8 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from abcmodel import activity, signal
-from tests import legacy_reference as legacy
+from sce2g.abc import activity, signal
+from tests.abc import legacy_reference as legacy
 
 SIZES = {"chr1": 100_000}
 

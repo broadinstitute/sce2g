@@ -17,8 +17,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from abcmodel import io
-from abcmodel.signal import _split
+from sce2g.abc import io
+from sce2g.abc.signal import _split
 
 log = logging.getLogger(__name__)
 
@@ -199,7 +199,7 @@ def _run_macs3(batch: list[list[str]], reads: list[tuple] | None = None) -> None
                 np.savez(
                     Path(tmp, f"{i}.npz"), codes=codes, labels=labels, starts=starts, ends=ends
                 )
-            subprocess.run([sys.executable, "-m", "abcmodel.peaks", tmp], check=True)
+            subprocess.run([sys.executable, "-m", "sce2g.abc.peaks", tmp], check=True)
         return
     cli = runpy.run_path(_macs3_script(), run_name="macs3_cli")
     from MACS3.Commands.callpeak_cmd import run

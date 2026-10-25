@@ -2,25 +2,16 @@
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 
 import click
-
-from abcmodel import __version__
 
 STEP_NAMES = ("peaks", "candidates", "neighborhoods", "predictions", "filter", "qc")
 
 
 @click.group(context_settings={"help_option_names": ["-h", "--help"]})
-@click.version_option(__version__, prog_name="abc-model")
-@click.option("-v", "--verbose", is_flag=True, help="Debug logging.")
-def main(verbose: bool) -> None:
-    """Activity-by-Contact enhancer-gene predictions."""
-    logging.basicConfig(
-        level=logging.DEBUG if verbose else logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+def main() -> None:
+    """Activity-by-Contact (ABC) enhancer-gene predictions."""
 
 
 @main.command()
@@ -31,7 +22,7 @@ def main(verbose: bool) -> None:
 @click.option("--threads", type=int, help="CPU budget for peak calling.")
 def run(config_file, biosample, steps, force, threads) -> None:
     """Run the full pipeline from a config file and biosample table."""
-    from abcmodel import pipeline
+    from sce2g.abc import pipeline
 
     config = pipeline.load_config(config_file)
     if threads:
@@ -59,7 +50,7 @@ def run(config_file, biosample, steps, force, threads) -> None:
 )
 def call_peaks(files, outdir, pvalue, genome_size, threads, executable) -> None:
     """Call accessibility peaks with MACS3 using the ABC settings."""
-    from abcmodel import peaks
+    from sce2g.abc import peaks
 
     peaks.call(
         files,
@@ -103,7 +94,8 @@ def candidates(
     peak_file, signal, genome, chrom_sizes, exclusion_list, include, n_strongest, extend, out
 ) -> None:
     """Make candidate elements from peak summits."""
-    from abcmodel import io, reference, regions
+    from sce2g import reference
+    from sce2g.abc import io, regions
 
     ref = reference.load(genome)
     table = regions.candidates(
@@ -146,7 +138,8 @@ def quantify(
     outdir,
 ) -> None:
     """Measure activity of elements and promoters (EnhancerList.txt, GeneList.txt)."""
-    from abcmodel import activity, io, reference
+    from sce2g import reference
+    from sce2g.abc import activity, io
 
     if bool(dhs) == bool(atac):
         raise click.UsageError("give either --dhs or --atac")
@@ -202,8 +195,8 @@ def predict(
     """Score all element-gene pairs within 5 Mb."""
     import pandas as pd
 
-    from abcmodel import contact, io
-    from abcmodel import predict as _predict
+    from sce2g.abc import contact, io
+    from sce2g.abc import predict as _predict
 
     pred = _predict.run(
         pd.read_csv(enhancers, sep="\t"),
@@ -234,7 +227,7 @@ def filter_(predictions, threshold, score_column, no_self_promoters, out) -> Non
     """Keep pairs scoring above a threshold."""
     import pandas as pd
 
-    from abcmodel import io, score
+    from sce2g.abc import io, score
 
     tables = [
         pd.read_parquet(p) if p.endswith(".parquet") else pd.read_csv(p, sep="\t")
@@ -260,7 +253,7 @@ def filter_(predictions, threshold, score_column, no_self_promoters, out) -> Non
 @click.option("--max-distance", default=1_000_000, show_default=True)
 def fit_powerlaw(hic, resolution, chromosomes, min_distance, max_distance) -> None:
     """Fit the contact-distance powerlaw of a Hi-C dataset."""
-    from abcmodel import contact
+    from sce2g.abc import contact
 
     chroms = (
         [f"chr{i}" for i in range(1, 23)] + ["chrX"]

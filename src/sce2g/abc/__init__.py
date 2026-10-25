@@ -1,12 +1,8 @@
 """Activity-by-Contact (ABC) model of enhancer-gene regulation."""
 
 from importlib import import_module
-from importlib.metadata import PackageNotFoundError, version
 
-try:
-    __version__ = version("abc-model")
-except PackageNotFoundError:
-    __version__ = "0.0.0"
+from sce2g import __version__
 
 _SUBMODULES = (
     "activity",

@@ -2,9 +2,9 @@ import gzip
 
 import numpy as np
 import pandas as pd
-from abcmodel import _intervals as abc_intervals
 
 from sce2g import _intervals, features, kendall, rna
+from sce2g.abc import _intervals as abc_intervals
 
 
 def random_pairs(n, seed):
@@ -65,7 +65,8 @@ def test_kendall_threads_default_to_available_cpus(monkeypatch):
     import os
 
     import scipy.sparse as sp
-    from abcmodel import _cpus
+
+    from sce2g.abc import _cpus
 
     table = pd.DataFrame({"TargetGeneEnsembl_ID": ["E1"], "PeakName": ["p"]})
     x = sp.csc_matrix(np.array([[0.0, 0, 1, 1]]))

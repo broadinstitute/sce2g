@@ -10,8 +10,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from abcmodel import _intervals, io
-from abcmodel import signal as _signal
+from sce2g.abc import _intervals, io
+from sce2g.abc import signal as _signal
 
 ACCESSIBILITY = ("DHS", "ATAC")
 NORMALIZED = {"DHS": "normalized_dhs", "ATAC": "normalized_atac", "H3K27ac": "normalized_h3K27ac"}
@@ -23,7 +23,7 @@ def load_signals(
 ) -> dict[str, list[_signal.Source]]:
     """Load signal files per assay, ordered H3K27ac, ATAC, DHS, then other assays.
 
-    ``cache`` holds sources already loaded, see :func:`abcmodel.signal.load_all`.
+    ``cache`` holds sources already loaded, see :func:`sce2g.abc.signal.load_all`.
     """
     order = ["H3K27ac", "ATAC", "DHS"]
     ordered = {a: paths[a] for a in order if paths.get(a)}
@@ -170,7 +170,7 @@ def enhancers(
     Parameters
     ----------
     regions
-        Candidate regions from :func:`abcmodel.regions.candidates`.
+        Candidate regions from :func:`sce2g.abc.regions.candidates`.
     signals
         Loaded signal sources per assay, see :func:`load_signals`.
     genes

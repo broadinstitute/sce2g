@@ -3,8 +3,8 @@ import gzip
 import pytest
 from click.testing import CliRunner
 
-import abcmodel as abc
-from abcmodel.cli import main
+from sce2g import abc, reference
+from sce2g.abc.cli import main
 
 
 def test_version():
@@ -12,7 +12,7 @@ def test_version():
 
 
 def test_lazy_submodules():
-    assert abc.reference.load is not None
+    assert reference.load is not None
     with pytest.raises(AttributeError):
         _ = abc.not_a_module
 
@@ -28,13 +28,13 @@ def test_reference_files(ref):
 @pytest.mark.parametrize("genome", ["mm10", "hg19"])
 def test_unknown_genome(genome):
     with pytest.raises(ValueError, match="unknown genome"):
-        abc.reference.load(genome)
+        reference.load(genome)
 
 
 def test_missing_reference_file_is_explained(tmp_path, monkeypatch):
-    monkeypatch.setenv("ABCMODEL_DATA", str(tmp_path))
-    with pytest.raises(FileNotFoundError, match="ABCMODEL_DATA"):
-        _ = abc.reference.load().genes
+    monkeypatch.setenv("SCE2G_DATA", str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="SCE2G_DATA"):
+        _ = reference.load().genes
 
 
 def test_cli_help():

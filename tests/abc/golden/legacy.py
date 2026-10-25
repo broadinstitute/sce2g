@@ -1,6 +1,6 @@
-"""Run abcmodel on the inputs of legacy ABC runs.
+"""Run sce2g.abc on the inputs of legacy ABC runs.
 
-With ``shims=True`` the legacy behaviours that abcmodel fixes are re-created, so any remaining
+With ``shims=True`` the legacy behaviours that sce2g.abc fixes are re-created, so any remaining
 difference from the legacy outputs is a regression.
 """
 
@@ -17,8 +17,9 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from abcmodel import _intervals, activity, contact, io, predict, reference, regions, score
-from abcmodel import signal as sig
+from sce2g import reference
+from sce2g.abc import _intervals, activity, contact, io, predict, regions, score
+from sce2g.abc import signal as sig
 
 WORK = Path(os.environ.get("ABCMODEL_WORK", f"/scratch/{os.environ.get('USER', '')}/abc-model"))
 GOLDEN = Path(os.environ.get("ABCMODEL_GOLDEN", WORK / "golden" / "92ac503"))

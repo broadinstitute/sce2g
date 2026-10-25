@@ -1,9 +1,11 @@
+import importlib.util
+
 import numpy as np
 import pandas as pd
 import pytest
 
-from abcmodel import contact
-from tests.golden import legacy
+from sce2g.abc import contact
+from tests.abc.golden import legacy
 
 PRED = legacy.LEGACY / "tests" / "test_data" / "test_pred_df.tsv"
 pytestmark = [
@@ -11,8 +13,17 @@ pytestmark = [
     pytest.mark.slow,
     pytest.mark.skipif(not PRED.exists(), reason="legacy test data not available"),
 ]
+HICSTRAW = importlib.util.find_spec("hicstraw") is not None
 SOURCES = [
-    pytest.param(legacy.HIC_URL, "hicstraw", marks=pytest.mark.network, id="hicstraw-url"),
+    pytest.param(
+        legacy.HIC_URL,
+        "hicstraw",
+        marks=[
+            pytest.mark.network,
+            pytest.mark.skipif(not HICSTRAW, reason="hic-straw not installed"),
+        ],
+        id="hicstraw-url",
+    ),
     pytest.param(
         str(legacy.HIC_LOCAL),
         "hictkpy",

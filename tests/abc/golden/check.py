@@ -1,13 +1,13 @@
-"""Compare abcmodel outputs with legacy outputs: ``python -m tests.golden.check [SAMPLE ...]``."""
+"""Compare sce2g.abc outputs with legacy ABC outputs: ``python -m tests.abc.golden.check [SAMPLE ...]``."""
 
 from __future__ import annotations
 
 import argparse
 import sys
 
-from abcmodel import score
-from tests.golden import legacy
-from tests.golden.compare import Report, as_text, compare, read_text
+from sce2g.abc import score
+from tests.abc.golden import legacy
+from tests.abc.golden.compare import Report, as_text, compare, read_text
 
 PAIR_KEYS = ["chr", "start", "end", "TargetGene", "TargetGeneTSS"]
 LEAKED = ["enh_midpoint", "enh_idx", "gene_idx"]

@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from abcmodel import predict
+from sce2g.abc import predict
 
 
 def _tables(chroms):

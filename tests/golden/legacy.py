@@ -15,11 +15,11 @@ from unittest import mock
 
 import numpy as np
 import pandas as pd
-from abcmodel import _intervals, io, reference, regions
-from abcmodel import predict as abc_predict
-from abcmodel import signal as sig
 
-from sce2g import arc, elements, features, kendall, matrix, rna
+from sce2g import arc, elements, features, kendall, matrix, reference, rna
+from sce2g.abc import _intervals, io, regions
+from sce2g.abc import predict as abc_predict
+from sce2g.abc import signal as sig
 from sce2g.model import Model
 from tests.golden import fwrite
 
@@ -221,7 +221,7 @@ def run_abc(cluster: Cluster, *, legacy: bool = True) -> elements.ABC:
 def _hic(cluster: Cluster):
     if cluster.hic is None:
         return None
-    from abcmodel import contact
+    from sce2g.abc import contact
 
     return contact.HiC(str(cluster.hic), resolution=5000)
 

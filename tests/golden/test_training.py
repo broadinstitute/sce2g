@@ -6,9 +6,9 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 import pytest
-from abcmodel import io
 
 from sce2g import features, train
+from sce2g.abc import io
 from tests.golden import exact, legacy
 
 pytestmark = pytest.mark.golden

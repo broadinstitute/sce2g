@@ -1,6 +1,7 @@
 import gzip
 
-from abcmodel import activity, io, pipeline, reference
+from sce2g import reference
+from sce2g.abc import activity, io, pipeline
 
 GTF = [
     (

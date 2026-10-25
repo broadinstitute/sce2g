@@ -1,7 +1,7 @@
 import pandas as pd
 
-from tests.golden import legacy
-from tests.golden.compare import compare, read_text
+from tests.abc.golden import legacy
+from tests.abc.golden.compare import compare, read_text
 
 
 def test_harness_detects_changes(mini):

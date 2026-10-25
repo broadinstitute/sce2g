@@ -6,9 +6,9 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
-from abcmodel import _intervals
 
 from sce2g import _intervals as _gene_intervals
+from sce2g.abc import _intervals
 
 GENE = "TargetGeneEnsembl_ID"
 CORE = [

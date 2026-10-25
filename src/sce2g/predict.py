@@ -8,12 +8,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
-from abcmodel import io
-from abcmodel import reference as abc_reference
-from abcmodel import signal as _signal
 
 from sce2g import arc, elements, features, kendall, matrix, model, rna
 from sce2g import reference as _reference
+from sce2g.abc import io
+from sce2g.abc import signal as _signal
 
 DEFAULT_MODELS = ("multiome_powerlaw_v3", "scATAC_powerlaw_v3")
 EXTERNAL_AGGREGATE = {
@@ -64,7 +63,7 @@ def cluster(
     Parameters
     ----------
     fragments
-        Fragment file of the cluster's cells, or :class:`abcmodel.signal.Fragments`.
+        Fragment file of the cluster's cells, or :class:`sce2g.abc.signal.Fragments`.
     rna_counts
         RNA counts of the cluster (AnnData, :class:`sce2g.rna.Counts` or a file), for models that
         use Kendall correlations and ARC-E2G. Without them, those models are skipped.
@@ -87,7 +86,7 @@ def cluster(
     rna_cells_only
         Use all cells of the RNA matrix; otherwise only those also in the fragment file.
     hic
-        Hi-C contacts (:class:`abcmodel.contact.HiC`); without them contact is the powerlaw.
+        Hi-C contacts (:class:`sce2g.abc.contact.HiC`); without them contact is the powerlaw.
     cv
         Also compute held-out-chromosome scores (``E2G.Score.cv``).
     tss_anchor
@@ -99,7 +98,7 @@ def cluster(
         Directory for MACS3 files and number of threads.
     """
     ref = _reference.load()
-    sizes = chrom_sizes or io.read_chrom_sizes(abc_reference.load("hg38").chrom_sizes)
+    sizes = chrom_sizes or io.read_chrom_sizes(_reference.load().chrom_sizes)
     genes = genes if genes is not None else io.read_genes(ref.genes)
     tss = tss if tss is not None else io.read_bed(ref.tss)
     gene_classes = (
@@ -183,7 +182,7 @@ def groups(
     fragment_groups = (
         cell_groups if fragment_groups is None else pd.Series(fragment_groups).astype(str)
     )
-    sizes = chrom_sizes or io.read_chrom_sizes(abc_reference.load("hg38").chrom_sizes)
+    sizes = chrom_sizes or io.read_chrom_sizes(_reference.load().chrom_sizes)
     if not isinstance(fragments, elements.Fragments):
         fragments = elements.read_fragments(fragments, sizes)
     codes, labels = fragments.group_codes(fragment_groups)

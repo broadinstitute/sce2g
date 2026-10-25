@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 from click.testing import CliRunner
 
-from abcmodel.cli import main
+from sce2g.abc.cli import main
 
 
 @pytest.mark.parametrize(
@@ -141,7 +141,7 @@ def test_quantify_without_reference_directory(tmp_path, mini, ref, monkeypatch):
         *("--chrom-sizes", ref.chrom_sizes, "--qnorm", ref.qnorm),
         *("--ubiquitous-genes", ubiquitous, "-o", tmp_path / "out"),
     ]
-    monkeypatch.setenv("ABCMODEL_DATA", str(tmp_path / "empty"))
+    monkeypatch.setenv("SCE2G_DATA", str(tmp_path / "empty"))
     result = CliRunner().invoke(main, ["quantify", *map(str, options)])
     assert result.exit_code == 0, result.output
     assert (tmp_path / "out" / "GeneList.txt").exists()

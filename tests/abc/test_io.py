@@ -1,6 +1,6 @@
 import pytest
 
-from abcmodel import io
+from sce2g.abc import io
 
 
 def test_read_bed_skips_track_and_comments(tmp_path):

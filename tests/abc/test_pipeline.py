@@ -3,8 +3,8 @@ import gzip
 import pandas as pd
 import pytest
 
-from abcmodel import io, pipeline
-from tests.golden.compare import read_text
+from sce2g.abc import io, pipeline
+from tests.abc.golden.compare import read_text
 
 HEADER = "biosample\tDHS\tATAC\tH3K27ac\tdefault_accessibility_feature\tHiC_file\tHiC_type\tHiC_resolution\talt_TSS\talt_genes\n"
 
@@ -134,7 +134,7 @@ def test_filter_reads_parquet(tmp_path, mini):
 
 @pytest.mark.slow
 def test_run_from_fragments(tmp_path, mini, monkeypatch):
-    from abcmodel import signal
+    from sce2g.abc import signal
 
     reads = []
     read = signal.Fragments.read
@@ -161,7 +161,7 @@ def test_run_from_fragments(tmp_path, mini, monkeypatch):
 
 
 def test_legacy_blocklist_key(tmp_path, ref):
-    from abcmodel import pipeline
+    from sce2g.abc import pipeline
 
     excluded = tmp_path / "excluded.bed"
     excluded.write_text("chr1\t0\t10\n")
@@ -174,7 +174,7 @@ def test_legacy_blocklist_key(tmp_path, ref):
 
 
 def test_unused_reference_files_are_not_required(tmp_path, monkeypatch):
-    monkeypatch.setenv("ABCMODEL_DATA", str(tmp_path))
+    monkeypatch.setenv("SCE2G_DATA", str(tmp_path))
     given = {k: k for k in ("chrom_sizes", "exclusion_list", "genes", "tss", "ubiquitous_genes")}
     config = pipeline.Config(biosamples=[], use_qnorm=False, threshold=0.02, **given)
     assert config.qnorm is None

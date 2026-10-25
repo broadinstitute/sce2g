@@ -13,6 +13,7 @@ matplotlib = ">=3.8"
 numba = ">=0.60"
 numpy = ">=2.0"
 pandas = ">=2.2"
+pooch = ">=1.8"
 pyarrow = ">=19"
 pybigwig = ">=0.3.22"
 pysam = ">=0.22"
@@ -21,21 +22,21 @@ pyyaml = ">=6"
 scipy = ">=1.11"
 scanpy = ">=1.10"
 scikit-learn = ">=1.2"
-# build tools for PyPI sdists (macs3)
+# build tools for PyPI sdists (macs3, figwig)
 c-compiler = "*"
 cxx-compiler = "*"
 cython = ">=3"
 
 [pypi-dependencies]
 sce2g = { path = ".", editable = true }
-abc-model = { path = "../abc-model", editable = true }
+figwig = ">=0.1"
 macs3 = ">=3.1"
 deflate = ">=0.9"
 fast_kendall_sc = ">=1.0"
 snapatac2 = ">=2.9"
 
 [pypi-options.dependency-overrides]
-# snapatac2 pins macs3<3.1; sce2g calls peaks with MACS3 3.1 through abc-model
+# snapatac2 pins macs3<3.1; sce2g calls peaks with MACS3 3.1
 macs3 = ">=3.1"
 
 [feature.py313.dependencies]
@@ -68,6 +69,6 @@ lint = { features = ["lint"], no-default-feature = true }
 
 [tasks]
 test = "pytest -n 4 -m 'not golden'"
-test-golden = "pytest -n 4 --dist loadgroup -m 'golden and not genome' tests/golden"
+test-golden = "pytest -n 4 --dist loadgroup -m 'golden and not genome' tests/golden tests/abc/golden"
 [feature.docs.tasks]
 docs = { cmd = "sphinx-build -W --keep-going -b html docs docs/_build/html", env = { SCE2G_DOCS_EXECUTE = "cache" } }

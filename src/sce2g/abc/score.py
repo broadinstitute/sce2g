@@ -8,7 +8,8 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from abcmodel import io, reference
+from sce2g import reference
+from sce2g.abc import io
 
 GENE = "TargetGeneEnsembl_ID"
 GENE_KEYS = [GENE, "TargetGeneTSS"]

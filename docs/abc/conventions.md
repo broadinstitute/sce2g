@@ -20,7 +20,7 @@ H3K27ac, powerlaw contact, threshold 0.017, 106,484 predictions with the default
   normalization is genome-wide.
 - **chrY.** Scoring chrY in this female cell line adds 259 predictions on chrY, from reads mapped to
   chrY, and changes nothing elsewhere. For male samples set `include_chrY: true` in the config,
-  `--include-chry` in `abc-model predict` or `include_chry=True` in {func}`abcmodel.predict.run`.
+  `--include-chry` in `sce2g abc predict` or `include_chry=True` in {func}`sce2g.abc.predict.run`.
 - **Self-promoters.** Leaving them out of the denominator raises every other score of their gene and
   adds 28% more predictions; the thresholds would need recalibrating.
 - **Hi-C pseudocount.** The pseudocount is `min(powerlaw(d), powerlaw(D))` with `D` = 5 kb, which

@@ -12,7 +12,7 @@ on 8 CPUs. Legacy: Snakemake pipeline at commit `92ac503` in its pinned environm
 | Predictions (13.6 million pairs, written as `.tsv.gz`) | 743 s | 10 s |
 | Thresholding | 59 s | 3 s |
 | QC | 4 s | 2 s |
-| **Total** (`abc-model run`) | **1,534 s** | **42 s** |
+| **Total** (`sce2g abc run`) | **1,534 s** | **42 s** |
 
 The candidate-region time of `abc-model` includes reading both BAM files once; later steps reuse
 the reads in memory.
@@ -36,7 +36,7 @@ the reads in memory.
 
 Jupyter and marimo kernels run several Python threads, and MACS3 starts its worker processes only
 from a process with a single Python thread. When other threads are running,
-{func}`abcmodel.peaks.call` therefore runs MACS3 in a child Python process. Genome-wide on
+{func}`sce2g.abc.peaks.call` therefore runs MACS3 in a child Python process. Genome-wide on
 4 CPUs, peak calling takes 36 s from the command line, 37 s in a notebook, and 96 s if MACS3 ran
 in the notebook's own process. BAM reading and table writing use threads and run at the same speed
 in a notebook as on the command line.

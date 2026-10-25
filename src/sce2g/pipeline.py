@@ -8,9 +8,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from abcmodel import io as abc_io
-
 from sce2g import io, model, predict, qc
+from sce2g.abc import io as abc_io
 
 log = logging.getLogger(__name__)
 SIGNIFICANT = 3
@@ -92,7 +91,7 @@ def run_cluster(config: Config, spec: io.ClusterSpec, *, force: bool = False) ->
         return root
     hic = None
     if spec.hic is not None:
-        from abcmodel import contact
+        from sce2g.abc import contact
 
         hic = contact.HiC(str(spec.hic), resolution=spec.hic_resolution or 5000)
     log.info("%s: predicting", spec.name)

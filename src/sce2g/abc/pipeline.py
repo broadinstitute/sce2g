@@ -15,9 +15,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import abcmodel
-from abcmodel import activity, contact, io, peaks, predict, qc, reference, regions, score
-from abcmodel import signal as _signal
+import sce2g
+from sce2g import reference
+from sce2g.abc import activity, contact, io, peaks, predict, qc, regions, score
+from sce2g.abc import signal as _signal
 
 log = logging.getLogger(__name__)
 
@@ -500,7 +501,7 @@ class Run:
             suffix = ".txt" if name == "EnhancerGenePairsPerChrom" else ".tsv"
             table.to_csv(self.metrics(f"{name}{suffix}"), sep="\t")
         try:
-            from abcmodel import pl
+            from sce2g.abc import pl
 
             pl.qc_report(
                 filtered,
@@ -531,7 +532,7 @@ class Run:
     def write_parameters(self) -> None:
         """Record versions and settings of the run."""
         params = {
-            "abcmodel": abcmodel.__version__,
+            "sce2g": sce2g.__version__,
             "biosample": asdict(self.sample),
             "config": {k: v for k, v in asdict(self.config).items() if k != "biosamples"},
             "threshold": self.threshold,

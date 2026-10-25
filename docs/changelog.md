@@ -4,6 +4,10 @@
 
 Breaking changes; results differ from 0.1 and legacy scE2G.
 
+- abc-model is merged into sce2g as {mod}`sce2g.abc` (history kept); its commands are
+  `sce2g abc ...`. One reference directory (`$SCE2G_DATA`, see {doc}`install`) holds all
+  reference files and models; `ABCMODEL_DATA` is gone.
+
 - Genes are matched by Ensembl ID everywhere (peak-gene pairs, RNA matrices, ARC-E2G,
   features, gene classes, the CRISPR overlap, gene lists and statistics); gene names are only
   shown. RNA matrices with Ensembl IDs (10x `.h5` and directories, AnnData `var["gene_ids"]`)

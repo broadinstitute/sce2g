@@ -4,8 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from abcmodel import contact
-from tests import legacy_reference as legacy
+from sce2g.abc import contact
+from tests.abc import legacy_reference as legacy
 
 
 def test_powerlaw_matches_legacy():

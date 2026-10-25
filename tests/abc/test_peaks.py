@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from abcmodel import peaks, signal
+from sce2g.abc import peaks, signal
 
 
 def test_callpeak_args_formats():

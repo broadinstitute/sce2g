@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from abcmodel import _cpus
+from sce2g.abc import _cpus
 
 PathLike = str | os.PathLike
 
@@ -135,7 +135,7 @@ def write_tables(
 
     ``outputs`` maps each path to a boolean mask of its rows, or None for all rows.
     """
-    from abcmodel import _tsv
+    from sce2g.abc import _tsv
 
     threads = threads or _cpus.available()
     table = None if _tsv.special(na_rep) else _tsv.columns(df)
@@ -152,7 +152,7 @@ def write_tables(
 
 def format_table(df: pd.DataFrame, *, na_rep: str = "") -> str:
     """Tab-separated text of a table, as written by :func:`write_table`."""
-    from abcmodel import _tsv
+    from sce2g.abc import _tsv
 
     table = None if _tsv.special(na_rep) else _tsv.columns(df)
     if table is None:

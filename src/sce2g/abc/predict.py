@@ -7,9 +7,9 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 
-from abcmodel import contact as _contact
-from abcmodel import score as _score
-from abcmodel.activity import ACCESSIBILITY, expressed
+from sce2g.abc import contact as _contact
+from sce2g.abc import score as _score
+from sce2g.abc.activity import ACCESSIBILITY, expressed
 
 GENE_COLUMNS = {
     "chr": "chr",
@@ -109,9 +109,9 @@ def run(
     Parameters
     ----------
     enhancers
-        Element table from :func:`abcmodel.activity.enhancers`.
+        Element table from :func:`sce2g.abc.activity.enhancers`.
     genes
-        Gene table from :func:`abcmodel.activity.genes`.
+        Gene table from :func:`sce2g.abc.activity.genes`.
     accessibility
         ``"DHS"`` or ``"ATAC"``.
     hic
@@ -135,7 +135,7 @@ def run(
     include_chry
         Score chrY when ``chromosomes`` is not given.
     expression_cutoff, activity_quantile_cutoff
-        Thresholds defining expressed genes, see :func:`abcmodel.activity.expressed`.
+        Thresholds defining expressed genes, see :func:`sce2g.abc.activity.expressed`.
 
     Returns
     -------

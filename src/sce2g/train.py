@@ -38,7 +38,7 @@ def crispr_overlap(
 
     Genes are matched by Ensembl ID: the CRISPR table's ``measuredGeneEnsemblId`` if it has one,
     else the ID of its ``measuredGeneSymbol`` in ``tss`` (a gene table with ``name`` and
-    ``Ensembl_ID``, see :func:`abcmodel.io.read_genes`); pairs of other genes are dropped.
+    ``Ensembl_ID``, see :func:`sce2g.abc.io.read_genes`); pairs of other genes are dropped.
     Features of several overlapping pairs are aggregated with the feature table's
     ``aggregate_function``; with ``fill``, missing values get its ``fill_value``. Returns the
     CRISPR pairs with an overlap and those without.

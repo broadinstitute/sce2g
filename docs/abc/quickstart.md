@@ -18,7 +18,7 @@ results_dir: results
 Then run every step:
 
 ```bash
-abc-model run --config config.yaml
+sce2g abc run --config config.yaml
 ```
 
 Predictions are written to `results/<biosample>/Predictions/`. See {doc}`pipeline` for all settings.
@@ -28,10 +28,10 @@ Predictions are written to `results/<biosample>/Predictions/`. See {doc}`pipelin
 The same steps from Python, on the chr22 example data:
 
 ```python
-import abcmodel as abc
+from sce2g import abc, reference
 
 data = abc.datasets.k562_chr22()
-ref = abc.reference.load("hg38")
+ref = reference.load("hg38")
 sizes = {"chr22": abc.io.read_chrom_sizes(ref.chrom_sizes)["chr22"]}  # chr22 only
 
 signals = abc.activity.load_signals({"DHS": [data.dhs], "H3K27ac": [data.h3k27ac]})
@@ -50,5 +50,5 @@ pred = abc.predict.run(elements, gene_table, accessibility="DHS")
 hits = abc.score.filter_predictions(pred, abc.score.default_threshold("DHS", True, "powerlaw"))
 ```
 
-Add Hi-C contacts with `hic=abc.contact.HiC("K562.hic")` in {func}`abcmodel.predict.run`.
+Add Hi-C contacts with `hic=abc.contact.HiC("K562.hic")` in {func}`sce2g.abc.predict.run`.
 For single-cell data see {doc}`single-cell`.

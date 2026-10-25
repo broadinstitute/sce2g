@@ -11,8 +11,9 @@ import numpy as np
 import pandas as pd
 import pysam
 
-from abcmodel import activity, io, predict, reference, score
-from abcmodel import signal as sig
+from sce2g import reference
+from sce2g.abc import activity, io, predict, score
+from sce2g.abc import signal as sig
 
 ROOT = (
     Path(os.environ.get("ABC_WORK", f"/scratch/{os.environ['USER']}/abc-model"))
@@ -116,7 +117,7 @@ def exclude_self(pred, terms, prefix="ABC", *, adjust_self_promoters=True):
 
 with (
     mock.patch.object(score, "compute", exclude_self),
-    mock.patch("abcmodel.predict._score.compute", exclude_self),
+    mock.patch("sce2g.abc.predict._score.compute", exclude_self),
 ):
     pred, gt = run(signals)
 results.append(summarize("self-promoters excluded from denominator", pred, base, base_genes, gt))

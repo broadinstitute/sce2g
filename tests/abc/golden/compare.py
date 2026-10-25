@@ -14,7 +14,7 @@ import pyarrow.csv as pacsv
 from isal import igzip
 from numba import njit
 
-from abcmodel import io
+from sce2g.abc import io
 
 
 @dataclass

@@ -7,7 +7,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.extra import numpy as hnp
 
-from abcmodel import _tsv, io
+from sce2g.abc import _tsv, io
 
 
 def pandas_text(df, na_rep=""):

@@ -1,6 +1,6 @@
 import pytest
 
-from tests.golden import check, legacy
+from tests.abc.golden import check, legacy
 
 PRECISION = {"activity_base_squared_enh", "ABC.Score.Numerator", "powerlaw.Score.Numerator"}
 

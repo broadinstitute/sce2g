@@ -1,4 +1,6 @@
-# Changelog
+# abc-model changelog
+
+Changes of abc-model before its merge into sce2g; later changes are in the {doc}`sce2g changelog </changelog>`.
 
 ## Unreleased
 
@@ -9,7 +11,7 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
   by `TargetGeneEnsembl_ID`. Expression tables and the ubiquitous-gene list match Ensembl IDs,
   else gene names.
 - Reference files are no longer part of the package; they are read from a reference
-  directory (`$ABCMODEL_DATA`, see {doc}`install`). The default gene list is scE2G's GENCODE v43
+  directory (`$SCE2G_DATA`, see {doc}`/install`). The default gene list is scE2G's GENCODE v43
   list (20,531 genes, unique Ensembl IDs) instead of the legacy RefSeq list, in which some
   genes share an Ensembl ID.
 - hg19 is no longer supported.
@@ -33,7 +35,7 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
 - QC distance metrics are NaN instead of raising when no pair passes the threshold.
 - `sc.predict_groups` returns an empty table, with a warning, when `min_reads` skips every group.
 - With `parquet: true`, the filter step reads `EnhancerPredictionsAllPutative.parquet`
-  instead of the two gzipped tables; `abc-model filter` also reads `.parquet` files.
+  instead of the two gzipped tables; `sce2g abc filter` also reads `.parquet` files.
 - `contact.HiC` has a `cache` option that keeps each chromosome in memory once read;
   `sc.predict_groups` uses it, so Hi-C is read and normalized once per run instead of once per
   group (about 3.3 GB for a genome-wide 5 kb ENCODE map).
@@ -45,14 +47,14 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
   when no chromosome has both genes and elements.
 - `sc.link_matrix` returns a sparse table (`Sparse[float64, 0.0]` columns) instead of a dense
   element-by-gene table.
-- `abcmodel.datasets.k562_chr22()` reads the example data from `examples/chr22` in the reference
+- `sce2g.abc.datasets.k562_chr22()` reads the example data from `examples/chr22` in the reference
   directory instead of downloading it, and no longer returns the legacy RefSeq `genes` and `tss`
   files; the quickstart and tutorial use the reference genes and promoters restricted to chr22.
 - `activity.prepare_genes` no longer takes `name_fields` and `primary`; `name` is the gene symbol
   and the gene table has no `symbol` column.
 - `qnorm_K562.tsv` and `abc_thresholds.tsv` are only needed when used (`use_qnorm: true`, no
   explicit threshold).
-- `abc-model quantify --ubiquitous-genes`; `sc.predict_groups` takes `chrom_sizes`,
+- `sce2g abc quantify --ubiquitous-genes`; `sc.predict_groups` takes `chrom_sizes`,
   `exclusion_list`, `qnorm` and `ubiquitous_genes`, and `sc.write_tracks` takes `chrom_sizes`.
 - Gene files built with `ref: gencode` are named after the GTF and the gene types, so changing
   `gene_types` builds new files.
@@ -62,7 +64,7 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
 
 First release of the Python rewrite of the ABC pipeline, compatible with legacy commit `92ac503`: with the shims in `tests/golden/legacy.py`, it reproduces the legacy outputs exactly. Fixes for this version go to the `legacy` branch.
 
-- Python API (`abcmodel.io`, `regions`, `activity`, `contact`, `predict`, `score`, `sc`) and the
+- Python API (`sce2g.abc.io`, `regions`, `activity`, `contact`, `predict`, `score`, `sc`) and the
   `abc-model` command line, replacing the Snakemake workflow.
 - Peak calling with MACS3, in-process (in a child process from notebooks, see {doc}`performance`).
 - BAM files decoded with libdeflate and numba on threads; tables written by numba kernels on

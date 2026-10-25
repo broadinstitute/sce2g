@@ -7,9 +7,9 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.compute as pc
 import scipy.sparse as sp
-from abcmodel import _cpus, _intervals
 
 from sce2g import rna as _rna
+from sce2g.abc import _cpus, _intervals
 from sce2g.features import GENE
 
 

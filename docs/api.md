@@ -9,6 +9,7 @@
 
    predict
    elements
+   reference
    io
    matrix
    rna
@@ -19,4 +20,5 @@
    train
    qc
    pipeline
+   abc
 ```

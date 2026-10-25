@@ -6,11 +6,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 import pandas as pd
-from abcmodel import activity, io, peaks, predict, reference, regions
-from abcmodel import signal as _signal
-from abcmodel.signal import Fragments
 
-from sce2g import features
+from sce2g import features, reference
+from sce2g.abc import activity, io, peaks, predict, regions
+from sce2g.abc import signal as _signal
+from sce2g.abc.signal import Fragments
 
 
 @dataclass
@@ -46,7 +46,7 @@ def abc(
 ) -> ABC:
     """ABC for one cluster from its fragments (:func:`read_fragments`), each split into two reads.
 
-    ``genes`` is a gene BED table (:func:`abcmodel.io.read_genes`) and ``tss`` the TSS regions
+    ``genes`` is a gene BED table (:func:`sce2g.abc.io.read_genes`) and ``tss`` the TSS regions
     added to the candidates. Peaks are called with MACS3 unless ``cluster_peaks`` are given.
     """
     ref = reference.load(genome)

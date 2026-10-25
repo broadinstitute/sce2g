@@ -9,14 +9,14 @@ kernelspec:
 
 This tutorial runs ABC on K562 DNase-seq and H3K27ac ChIP-seq reads from chromosome 22, with the
 powerlaw as contact. The example reads and the reference files come from the reference directory
-(see {doc}`../install`); genes, promoters and peaks are restricted to chr22 through the chromosome
+(see {doc}`/install`); genes, promoters and peaks are restricted to chr22 through the chromosome
 sizes.
 
 ```{code-cell} python
-import abcmodel as abc
+from sce2g import abc, reference
 
 data = abc.datasets.k562_chr22()
-ref = abc.reference.load("hg38")
+ref = reference.load("hg38")
 sizes = {"chr22": abc.io.read_chrom_sizes(ref.chrom_sizes)["chr22"]}  # chr22 only
 ```
 

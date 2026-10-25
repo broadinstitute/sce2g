@@ -11,10 +11,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from abcmodel import io
-from abcmodel import reference as abc_reference
 
-from sce2g import elements, model, predict, train
+from sce2g import elements, model, predict, reference, train
+from sce2g.abc import io
 
 MODEL = "scATAC_powerlaw_v3"
 
@@ -54,7 +53,7 @@ def main(outdir, crispr_path, *fragment_files):
     out = Path(outdir)
     out.mkdir(parents=True, exist_ok=True)
     report = {}
-    sizes = io.read_chrom_sizes(abc_reference.load("hg38").chrom_sizes)
+    sizes = io.read_chrom_sizes(reference.load().chrom_sizes)
     t = time.perf_counter()
     parts = [elements.read_fragments(path, sizes) for path in fragment_files]
     chroms = pd.Index(pd.unique(np.concatenate([p.chroms for p in parts])))
@@ -85,7 +84,7 @@ def main(outdir, crispr_path, *fragment_files):
     log(f"predicted {report['pairs']} pairs in {report['predict_s']:.0f} s")
     result.features.to_parquet(out / "genomewide_features.parquet")
     crispr = train.read_crispr(crispr_path)
-    tss = io.read_genes(abc_reference.load("hg38").tss)
+    tss = io.read_genes(reference.load().tss)
     shipped = model.Model.load(MODEL)
     report["shipped"] = benchmark(result.predictions[MODEL], crispr, tss, "E2G.Score")
     merged, _ = train.crispr_overlap(result.features, crispr, shipped.feature_table, tss)

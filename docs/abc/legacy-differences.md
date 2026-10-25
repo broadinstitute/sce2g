@@ -55,7 +55,7 @@ default settings.
 | Shell pipelines never checked exit codes | `peaks.py`, `neighborhoods.py` | no shell commands | — |
 | QC peak metrics were computed on candidate regions; Hi-C QC sampling was not seeded | `rules/qc.smk`, `metrics.py:211` | peaks are used; seeded | `QCSummary` peak rows |
 | The error for a missing DNase/ATAC file said both were given | `neighborhoods.py:750` | correct message | — |
-| The powerlaw fit tool failed for Juicebox inputs | `compute_powerlaw_fit_from_hic.py:134` | {func}`abcmodel.contact.fit_powerlaw` reads `.hic` files | — |
+| The powerlaw fit tool failed for Juicebox inputs | `compute_powerlaw_fit_from_hic.py:134` | {func}`sce2g.abc.contact.fit_powerlaw` reads `.hic` files | — |
 
 ## Other changes
 
@@ -69,7 +69,7 @@ default settings.
 - **Order.** Rows are sorted by chromosome (in chromosome-sizes order) and position.
 - **Files.** The bedpe output is always gzipped; `parameters.predict.txt` and `params.txt` are
   replaced by `parameters.json`; gzip compression levels differ.
-- **Workflow.** Snakemake is replaced by `abc-model run`, which reads the legacy `config.yaml` and
+- **Workflow.** Snakemake is replaced by `sce2g abc run`, which reads the legacy `config.yaml` and
   biosample table and keeps the output layout and file names.
 - **Documentation.** The legacy methods page described interpolating Hi-C bins with low SCALE
   factors; neither pipeline does this, and the description was dropped.
@@ -91,7 +91,7 @@ and the legacy MACS2 2.2.9.1 differ on the chr22 data:
 | candidate regions with identical coordinates | 16,192 of 17,732 | 11,541 of 15,010 |
 | legacy predictions with an overlapping new prediction for the same gene | 98.6% | 98.2% |
 
-For legacy peaks, run MACS2 instead: `abc-model call-peaks --executable macs2` or
+For legacy peaks, run MACS2 instead: `sce2g abc call-peaks --executable macs2` or
 `params_macs: {executable: macs2}` in the config.
 
 ## Kept as in the legacy pipeline

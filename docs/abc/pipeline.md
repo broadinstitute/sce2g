@@ -1,12 +1,12 @@
 # Pipeline
 
-`abc-model run` runs every step for each biosample. It reads the config and biosample table of
+`sce2g abc run` runs every step for each biosample. It reads the config and biosample table of
 the legacy ABC pipeline and writes the same files.
 
 ```bash
-abc-model run --config config.yaml                 # all biosamples
-abc-model run --config config.yaml -b K562         # one biosample
-abc-model run --config config.yaml --steps predictions,filter --force
+sce2g abc run --config config.yaml                 # all biosamples
+sce2g abc run --config config.yaml -b K562         # one biosample
+sce2g abc run --config config.yaml --steps predictions,filter --force
 ```
 
 Steps skip outputs that already exist; `--force` recomputes them.
@@ -74,7 +74,7 @@ params_filter_predictions:
 
 ## Gene annotation
 
-By default genes come from the reference directory (see {doc}`install`): scE2G's GENCODE v43
+By default genes come from the reference directory (see {doc}`/install`): scE2G's GENCODE v43
 gene list (`CollapsedGeneBounds.hg38.intGENCODEv43`, 20,531 genes, one Ensembl ID each), the
 legacy gene set with GENCODE v43 identifiers.
 
@@ -86,8 +86,8 @@ chrY are kept. GENCODE v44 gives 38,854 genes; of the 20,540 genes shared with t
 11% have the same TSS and 91% a TSS within 1 kb.
 
 The source, its sha256, the gene types and the number of genes are recorded under `annotation` in
-`parameters.json`. From Python: `abcmodel.reference.genes_from_gtf` and
-`abcmodel.reference.tss_regions`.
+`parameters.json`. From Python: `sce2g.reference.genes_from_gtf` and
+`sce2g.reference.tss_regions`.
 
 ## Outputs
 
@@ -127,5 +127,5 @@ Run biosamples in parallel with a job array:
 #SBATCH --array=1-12%4
 #SBATCH -o logs/%x-%A_%a.out
 name=$(awk -v n=$((SLURM_ARRAY_TASK_ID + 1)) 'NR == n {print $1}' biosamples.tsv)
-abc-model run --config config.yaml -b "$name" --threads "$SLURM_CPUS_PER_TASK"
+sce2g abc run --config config.yaml -b "$name" --threads "$SLURM_CPUS_PER_TASK"
 ```

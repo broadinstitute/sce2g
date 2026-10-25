@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from abcmodel import qc
+from sce2g.abc import qc
 
 
 def test_prediction_metrics_without_pairs():

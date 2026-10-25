@@ -4,7 +4,8 @@ import os
 import sys
 from pathlib import Path
 
-from abcmodel import activity, contact, io, predict, reference, regions, score
+from sce2g import reference
+from sce2g.abc import activity, contact, io, predict, regions, score
 
 WORK = Path(os.environ.get("ABC_WORK", f"/scratch/{os.environ['USER']}/abc-model"))
 EX = WORK / "legacy-src" / "example_chr" / "chr22"

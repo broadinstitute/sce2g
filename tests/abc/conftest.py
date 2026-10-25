@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from abcmodel import io, reference
+from sce2g import reference
+from sce2g.abc import io
 
 DATA = reference.data_dir()
 MINI = Path(__file__).parent / "data" / "mini" / "inputs"
@@ -10,7 +11,7 @@ MINI = Path(__file__).parent / "data" / "mini" / "inputs"
 
 def needs(path):
     if not path.exists():
-        pytest.skip(f"reference file {path} not found (see abcmodel.reference.data_dir)")
+        pytest.skip(f"reference file {path} not found (see sce2g.reference.data_dir)")
     return path
 
 

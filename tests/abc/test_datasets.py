@@ -3,13 +3,14 @@ from pathlib import Path
 
 import pytest
 
-from abcmodel import datasets, reference
+from sce2g import reference
+from sce2g.abc import datasets
 
-QUICKSTART = Path(__file__).parents[1] / "docs" / "quickstart.md"
+QUICKSTART = Path(__file__).parents[2] / "docs" / "abc" / "quickstart.md"
 
 
 def test_k562_chr22_reads_the_reference_directory(tmp_path, monkeypatch):
-    monkeypatch.setenv("ABCMODEL_DATA", str(tmp_path))
+    monkeypatch.setenv("SCE2G_DATA", str(tmp_path))
     root = tmp_path / "examples" / "chr22"
     root.mkdir(parents=True)
     with pytest.raises(FileNotFoundError, match="ENCFF860XAE"):

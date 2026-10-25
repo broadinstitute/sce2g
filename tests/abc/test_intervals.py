@@ -3,7 +3,7 @@ import pandas as pd
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from abcmodel import _intervals
+from sce2g.abc import _intervals
 
 SIZES = {"chr1": 1000, "chr2": 500}
 

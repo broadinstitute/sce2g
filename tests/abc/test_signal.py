@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pysam
 
-from abcmodel import signal
+from sce2g.abc import signal
 
 
 def regions_on(chrom, starts, width):
@@ -95,7 +95,7 @@ def test_read_bam_in_script_without_main_guard(tmp_path, mini):
 
     script = tmp_path / "script.py"
     script.write_text(
-        "from abcmodel import _bam, signal\n"
+        "from sce2g.abc import _bam, signal\n"
         "_bam._libdeflate = lambda: None\n"
         f"reads = signal.read_bam({str(mini / 'dhs.bam')!r}, threads=2)\n"
         "print(sum(len(v) for v in reads.starts.values()))\n"

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from abcmodel import _intervals
+
+from sce2g.abc import _intervals
 
 _SPAN = np.int64(1) << np.int64(32)
 

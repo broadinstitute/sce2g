@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from abcmodel import sc
+from sce2g.abc import sc
 
 
 @pytest.fixture(scope="module")
@@ -83,7 +83,7 @@ def test_predict_groups_all_skipped(mini, groups):
 
 
 def test_predict_groups_reads_hic_once(monkeypatch, mini, groups):
-    from abcmodel import contact
+    from sce2g.abc import contact
 
     calls = []
 
@@ -140,7 +140,7 @@ def test_reference_files_as_arguments(tmp_path, mini, groups, ref, monkeypatch):
         "qnorm": ref.qnorm,
         "ubiquitous_genes": ref.ubiquitous_genes,
     }
-    monkeypatch.setenv("ABCMODEL_DATA", str(tmp_path / "empty"))
+    monkeypatch.setenv("SCE2G_DATA", str(tmp_path / "empty"))
     regions = pd.DataFrame({"chr": "chr22", "start": range(19_500_000, 20_500_000, 2_000)})
     pred = sc.predict_groups(
         mini / "fragments.tsv.gz",

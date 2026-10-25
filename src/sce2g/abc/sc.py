@@ -14,8 +14,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from abcmodel import activity, contact, io, peaks, predict, reference, regions, score
-from abcmodel import signal as _signal
+from sce2g import reference
+from sce2g.abc import activity, contact, io, peaks, predict, regions, score
+from sce2g.abc import signal as _signal
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ def pseudobulk(
     *,
     flavor: str = "abc",
 ) -> dict[str, _signal.Source]:
-    """Per-group signal from a fragment file; see :func:`abcmodel.signal.read_fragments`."""
+    """Per-group signal from a fragment file; see :func:`sce2g.abc.signal.read_fragments`."""
     return _signal.read_fragments(fragments, groups=groups, flavor=flavor)
 
 
@@ -60,7 +61,7 @@ def predict_groups(
     groups
         Group of each barcode, e.g. ``adata.obs["leiden"]``.
     flavor
-        Counting flavor, see :func:`abcmodel.signal.read_fragments`.
+        Counting flavor, see :func:`sce2g.abc.signal.read_fragments`.
     genome
         Genome of the reference files used for arguments left as ``None``.
     genes, tss

@@ -9,7 +9,8 @@ from pathlib import Path
 import numba
 import numpy as np
 import pandas as pd
-from abcmodel import _cpus
+
+from sce2g.abc import _cpus
 
 PathLike = str | os.PathLike
 

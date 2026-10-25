@@ -11,9 +11,10 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as pacsv
-from abcmodel import io
 from isal import igzip
 from numba import njit
+
+from sce2g.abc import io
 
 
 @dataclass
