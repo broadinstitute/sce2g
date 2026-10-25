@@ -1,0 +1,5 @@
+biosamplesTable: "${CONFIGS}/topn_biosamples.tsv"
+results_dir: "${OUT}/"
+params_candidate:
+  peakExtendFromSummit: 250
+  nStrongestPeaks: 2000

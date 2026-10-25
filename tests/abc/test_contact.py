@@ -1,0 +1,129 @@
+from collections import defaultdict
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from abcmodel import contact
+from tests import legacy_reference as legacy
+
+
+def test_powerlaw_matches_legacy():
+    d = np.random.default_rng(0).uniform(0, 5e6, 1000)
+    np.testing.assert_array_equal(
+        contact.powerlaw(d, 1.02, 5.96), legacy.get_powerlaw_at_distance(d, 1.02, 5.96)
+    )
+
+
+def test_powerlaw_requires_positive_parameters():
+    with pytest.raises(ValueError, match="positive"):
+        contact.powerlaw(np.array([1.0]), -1, 1)
+
+
+def _records(rng, res, n_bins, n):
+    x = rng.integers(0, n_bins, n)
+    y = np.minimum(x + rng.integers(0, 6, n), n_bins - 1)
+    keys = np.unique(x * n_bins + y)
+    x, y = keys // n_bins, keys % n_bins
+    return x * res, y * res, rng.random(len(x)).astype(np.float32).astype(np.float64)
+
+
+def test_row_sums_match_legacy():
+    rng = np.random.default_rng(1)
+    res, chunk = 5000, 10
+    x, y, v = _records(rng, res, 40, 200)
+    bin_sums = defaultdict(float)
+    rows = contact._RowSums(50)
+    for start in range(0, 40 * res, chunk * res):
+        end = start + chunk * res - res
+        sel = ((x >= start) & (x <= end)) | ((y >= start) & (y <= end))
+        recs = list(zip(x[sel], y[sel], v[sel], strict=True))
+        legacy.add_records_to_bin_sums(recs, bin_sums, start, end)
+        xs, ys, vs = x[sel], y[sel], v[sel]
+        rows.add(xs // res, ys // res, np.where((xs < start) | (ys > end), vs / 2, vs))
+    assert rows.mean() == np.mean(list(bin_sums.values()))
+
+
+@pytest.mark.parametrize("res", [5000, 1000])
+def test_fill_diagonal_matches_legacy(res):
+    rng = np.random.default_rng(2)
+    x, y, v = _records(rng, res, 60, 300)
+    df = legacy.create_df_from_records(list(zip(x, y, v, strict=True)), res)
+    keys = contact._bin_key(x // res, y // res)
+    order = np.argsort(keys)
+    filled = contact._fill_diagonal(keys[order], v[order], res, 100.0)
+    expected = df["counts"].to_numpy()[order]
+    np.testing.assert_array_equal(filled, expected)
+
+
+class FakeHiC:
+    resolution = 5000
+
+    def matrix(self, chrom, max_distance):
+        import pandas as pd
+
+        b1, b2 = np.meshgrid(np.arange(2000), np.arange(2000), indexing="ij")
+        keep = (b2 >= b1) & ((b2 - b1) * 5000 <= max_distance)
+        d = np.maximum((b2 - b1) * 5000, 1)
+        return pd.DataFrame(
+            {"bin1": b1[keep], "bin2": b2[keep], "contact": (np.exp(2.0) * d**-1.1)[keep]}
+        )
+
+
+def test_fit_powerlaw_recovers_exponent():
+    fit = contact.fit_powerlaw(FakeHiC(), ["chr1"], max_distance=500_000)
+    assert fit.gamma == pytest.approx(1.1, rel=0.05)
+
+
+def test_backend_selection():
+    assert contact.HiC("https://example.org/x.hic").backend == "hicstraw"
+    assert contact.HiC("/data/x.hic").backend == "hictkpy"
+    assert contact.HiC("/data/x.hic", backend="hicstraw").backend == "hicstraw"
+    with pytest.raises(ValueError, match="backend"):
+        contact.HiC("/data/x.hic", backend="cooler")
+
+
+def _stub_chunks(hic, blocks):
+    calls = []
+
+    def chunks(chrom, rows):
+        calls.append(chrom)
+        rows.resize(10)
+        for keys, values in blocks:
+            rows.add(keys >> 32, keys & 0xFFFFFFFF, values)
+            yield keys, values
+
+    hic._chunks = chunks
+    return calls
+
+
+def test_contacts_without_pixels():
+    hic = contact.HiC("/data/x.hic")
+    empty = np.array([], np.int64), np.array([])
+    _stub_chunks(hic, [empty])
+    assert np.isnan(hic.contacts("chr1", np.array([1, 2]), np.array([3, 4]))).all()
+
+
+@pytest.mark.parametrize("cache", [False, True])
+def test_contacts_cache(cache):
+    hic = contact.HiC("/data/x.hic", cache=cache)
+    keys = contact._bin_key(np.array([1, 1]), np.array([1, 3]))
+    calls = _stub_chunks(hic, [(keys, np.array([2.0, 4.0]))])
+    for _ in range(2):
+        out = hic.contacts("chr1", np.array([1, 1, 2]), np.array([3, 1, 2]))
+        np.testing.assert_array_equal(out, [4 / 5, 2 / 5, np.nan])
+    assert len(calls) == (1 if cache else 2)
+
+
+@pytest.mark.parametrize("backend", ["hictkpy", "hicstraw"])
+def test_contacts_missing_chromosome(tmp_path, backend):
+    hictkpy = pytest.importorskip("hictkpy")
+    pytest.importorskip(backend)
+    path = str(tmp_path / "x.hic")
+    writer = hictkpy.hic.FileWriter(path, {"chr1": 100_000}, 5000)
+    writer.add_pixels(
+        pd.DataFrame({"bin1_id": [0, 0, 1], "bin2_id": [0, 1, 1], "count": [3.0, 2.0, 4.0]})
+    )
+    writer.finalize()
+    hic = contact.HiC(path, backend=backend)
+    assert np.isnan(hic.contacts("chr2", np.array([0]), np.array([1]))).all()
