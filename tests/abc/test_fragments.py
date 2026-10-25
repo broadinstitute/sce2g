@@ -123,6 +123,15 @@ def test_positions_beyond_int32(tmp_path):
     assert frags.starts[0] == 3_000_000_000
 
 
+def test_abc_reads_near_int32_limit(tmp_path):
+    path = tmp_path / "fragments.tsv"
+    path.write_text("chr1\t2000000000\t2000000101\tAAA\t1\n")
+    reads = signal.read_fragments(path)["all"]
+    assert reads.starts["chr1"].dtype == np.int32
+    assert reads.starts["chr1"].tolist() == [2_000_000_000, 2_000_000_051]
+    assert reads.ends["chr1"].tolist() == [2_000_000_050, 2_000_000_101]
+
+
 @pytest.mark.parametrize("flavor", signal.FLAVORS)
 def test_unsorted_file_and_fragments_input(tmp_path, fragments, flavor):
     _, frags = fragments

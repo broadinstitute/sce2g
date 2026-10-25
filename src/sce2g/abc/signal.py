@@ -487,7 +487,7 @@ def _source(name: str, fragments: Fragments, flavor: str) -> Source:
             right = e[order] - 1
             return s[order], np.sort(right), right
         if flavor == "abc":
-            mid = (s + e) // 2
+            mid = s + (e - s) // 2
             s, e = np.concatenate([s, mid + 1]), np.concatenate([mid, e])
         elif flavor == "insertion":
             s = np.concatenate([s, e - 1])
