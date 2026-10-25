@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from abcmodel import io
+from abcmodel.signal import _split
 
 log = logging.getLogger(__name__)
 
@@ -154,7 +155,7 @@ def call_fragment_groups(
 def _tag_size(starts: np.ndarray, ends: np.ndarray) -> int:
     """MACS3's tag size of the tagAlign: mean length of the first 10 of its first 10,000 reads."""
     starts, ends = starts[:10_000], ends[:10_000]
-    mid = (starts + ends) // 2
+    mid = starts + (ends - starts) // 2
     lengths = np.concatenate([mid - starts, ends - mid - 1])[:10_000]
     lengths = lengths[lengths > 0][:10]
     return int(lengths.sum() / len(lengths)) if len(lengths) else -1
@@ -167,13 +168,10 @@ def _callpeak_reads(options, codes, labels, starts, ends) -> None:
 
     # as the BED parser: chromosomes in input order, no chromosome lengths
     track = FWTrack(buffer_size=options.buffer_size, execution_policy=options.execution_policy)
-    order = np.argsort(codes, kind="stable")
-    bounds = np.cumsum(np.bincount(codes, minlength=len(labels)))[:-1]
-    for chrom, rows in zip(labels, np.split(order, bounds), strict=True):
+    for chrom, rows in zip(labels, _split(codes, len(labels)), strict=True):
         plus = starts[rows].astype(np.int32)
         minus = ends[rows].astype(np.int32)
         track.add_loc_arrays(chrom.encode(), plus, minus)
-    del order
     track.finalize()
     options.PE_MODE = False
     options.tsize = _tag_size(starts, ends)
