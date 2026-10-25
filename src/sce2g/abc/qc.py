@@ -17,7 +17,9 @@ def prediction_metrics(
     per_element = pred.groupby(["chr", "start", "end"]).size()
     per_chrom = pred.groupby("chr").size()
     per_chrom = per_chrom.reindex([c for c in chrom_order if c in per_chrom.index])
-    distance = pred["distance"][pred["distance"] > 0]
+    distance = pred["distance"][pred["distance"] > 0].to_numpy()
+    if not len(distance):
+        distance = np.array([np.nan])
     metrics = {
         "MedianEnhPerGene": per_gene.median(),
         "StdEnhPerGene": per_gene.std(),

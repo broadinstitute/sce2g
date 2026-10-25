@@ -13,6 +13,7 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
   list (20,532 genes, unique Ensembl IDs) instead of the legacy RefSeq list, in which some
   genes share an Ensembl ID.
 - hg19 is no longer supported.
+- QC distance metrics are NaN instead of raising when no pair passes the threshold.
 
 ## 0.1.0 (2026-10-23)
 
