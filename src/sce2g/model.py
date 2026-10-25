@@ -64,13 +64,17 @@ class Model:
         return _probability(self.transform(features), self.coef, self.intercept)
 
     def cv_score(self, features: pd.DataFrame) -> np.ndarray:
-        """Scores from the model trained without each pair's chromosome."""
+        """Scores from the model trained without each pair's chromosome.
+
+        Chromosomes without such a model (e.g. chrY, or chromosomes absent from training) get the
+        full model's scores.
+        """
         x = self.transform(features)
-        chroms = features["chr"].to_numpy()
+        codes, chroms = pd.factorize(features["chr"])
         out = np.full(len(features), np.nan)
-        for chrom in np.unique(chroms):
-            rows = chroms == chrom
-            coef, intercept = self.cv[chrom]
+        for i, chrom in enumerate(chroms):
+            rows = codes == i
+            coef, intercept = self.cv.get(chrom, (self.coef, self.intercept))
             out[rows] = _probability(x[rows], coef, intercept)
         return out
 

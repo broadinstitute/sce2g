@@ -84,7 +84,7 @@ def test_groups_use_all_fragments_for_abc_and_rna_cells_for_kendall(monkeypatch)
     import anndata as ad
     import scipy.sparse as sp
 
-    from sce2g import elements, predict
+    from sce2g import elements, predict, rna
 
     frags = elements.Fragments(
         "f", np.zeros(5, np.int32), np.array(["chr1"], dtype=object), np.arange(0, 50, 10),
@@ -109,5 +109,19 @@ def test_groups_use_all_fragments_for_abc_and_rna_cells_for_kendall(monkeypatch)
     assert set(out) == {"T", "B"}
     assert seen["T"] == (["a", "b", "c", "a"], ["a", "b"])
     assert seen["B"] == (["d"], [])
+    counts = rna.Counts(
+        sp.csc_matrix(np.ones((2, 3))), np.array(["g1", "g2"]), np.array(["a", "b", "d"])
+    )
+    groups = pd.Series({"a": "T", "b": "T", "c": "T", "d": "B"})
+    dict(predict.groups(frags, groups, rna=counts, chrom_sizes={"chr1": 100}))
+    assert seen["T"] == (["a", "b", "c", "a"], ["a", "b"])
+    assert seen["B"] == (["d"], ["d"])
     with pytest.warns(UserWarning, match="2 barcodes"):
         list(predict.groups(frags, "g", rna=adata, chrom_sizes={"chr1": 100}))
+
+
+def test_read_table_columns(tmp_path):
+    df = pd.DataFrame({"a": [1, 2], "b": [0.5, 1.5], "c": ["x", "y"]})
+    for name in ("t.parquet", "t.tsv.gz"):
+        io.write_table(df, tmp_path / name)
+        pd.testing.assert_frame_equal(io.read_table(tmp_path / name, ["a", "b"]), df[["a", "b"]])

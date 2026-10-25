@@ -38,9 +38,9 @@ class Counts:
 def read_counts(source, *, layer: str | None = None) -> Counts:
     """RNA counts from an AnnData object (e.g. from scanpy) or a file.
 
-    Files can be ``.h5ad``, 10x ``.h5``, a 10x matrix directory or ``.csv.gz`` (genes as rows,
-    names in the first column, cells as columns). For AnnData, ``layer`` selects the raw counts
-    (default: ``X``).
+    Files can be ``.h5ad``, 10x ``.h5``, a 10x matrix directory (``Gene Expression`` features
+    only) or ``.csv.gz`` (genes as rows, names in the first column, cells as columns). For
+    AnnData, ``layer`` selects the raw counts (default: ``X``).
     """
     if hasattr(source, "obs_names"):
         return from_anndata(source, layer=layer)
@@ -162,6 +162,9 @@ def _read_10x_dir(path: Path) -> Counts:
         first("features.tsv.gz", "genes.tsv.gz", "features.tsv", "genes.tsv"), sep="\t", header=None
     )
     cells = pd.read_csv(first("barcodes.tsv.gz", "barcodes.tsv"), sep="\t", header=None)
+    if genes.shape[1] > 2:
+        keep = (genes[2] == "Gene Expression").to_numpy()
+        matrix, genes = matrix[keep], genes[keep]
     names = genes[1 if genes.shape[1] > 1 else 0].to_numpy(object)
     ids = genes[0].to_numpy(object) if genes.shape[1] > 1 else None
     return Counts(matrix.astype(np.float64), names, cells[0].to_numpy(object), ids)
@@ -178,6 +181,9 @@ def _read_10x_h5(path: Path) -> Counts:
         names = features["name"][:] if "name" in features else features["id"][:]
         ids = features["id"][:]
         cells = g["barcodes"][:]
+        if "feature_type" in features:
+            keep = features["feature_type"][:] == b"Gene Expression"
+            matrix, names, ids = matrix[keep], names[keep], ids[keep]
     decode = np.vectorize(lambda b: b.decode())
     return Counts(
         matrix.astype(np.float64), decode(names).astype(object), decode(cells).astype(object),

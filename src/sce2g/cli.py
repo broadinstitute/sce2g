@@ -113,13 +113,16 @@ def train(
 
     from sce2g import io, reference
     from sce2g import train as _train
+    from sce2g.features import GENE
 
     table = pd.read_csv(feature_table, sep="\t")
     tss = abc_io.read_genes(reference.load().tss)
-    tables = [io.read_table(p) for p in feature_files]
+    columns = list(dict.fromkeys(["chr", "start", "end", GENE, *table["feature"]]))
+    tables = [io.read_table(p, columns) for p in feature_files]
+    crispr_pairs = _train.read_crispr(crispr)
     pairs = []
     for feats in tables:
-        merged, _ = _train.crispr_overlap(feats, _train.read_crispr(crispr), table, tss)
+        merged, _ = _train.crispr_overlap(feats, crispr_pairs, table, tss)
         pairs.append(_train.for_training(merged, tss))
     fit = _train.fit(pd.concat(pairs, ignore_index=True), table)
     if qnorm_reference:

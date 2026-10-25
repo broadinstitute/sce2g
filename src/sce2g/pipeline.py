@@ -153,6 +153,7 @@ def write(
         )
         big(result.arc, root / "ARC" / "EnhancerPredictionsAllPutative_ARC.parquet")
     big(result.features, root / "genomewide_features.parquet")
+    element_list = None
     for m in models:
         if m.name not in result.predictions:
             continue
@@ -172,7 +173,9 @@ def write(
             abc.genes, pred, name, expression=expression, tpm_threshold=m.tpm_threshold
         )
         io.write_table(genes, out / "scE2G_gene_list.tsv.gz", threads=threads)
-        io.write_table(qc.element_list(abc.enhancers, pred), out / "scE2G_element_list.tsv.gz")
+        if element_list is None:
+            element_list = qc.element_list(abc.enhancers, pred)
+        io.write_table(element_list, out / "scE2G_element_list.tsv.gz")
         if config.igv_dir is not None:
             bedpe = model.to_bedpe(hits, config.score_column)
             path = config.igv_dir / name / model_name / f"{label}.bedpe"

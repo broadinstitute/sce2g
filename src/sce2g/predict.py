@@ -132,10 +132,11 @@ def cluster(
         pairs = kendall.pairs(abc.peaks, pred)
         unique = pairs.drop_duplicates("PeakName")[["chr", "start", "end"]]
         access = matrix.accessibility(fragments, unique, cells)
-        ids = rna.gene_ids(counts, genes, None if gtf is None else rna.gene_names(gtf))
+        names = rna.gene_names(gtf) if gtf is not None and counts.gene_ids is None else None
+        ids = rna.gene_ids(counts, genes, names)
         used = counts.cells_subset(cells)
         result.kendall, result.gene_expression = kendall.expression_pairs(
-            pairs, used, access, gene_ids=ids, threads=threads or 1
+            pairs, used, access, gene_ids=ids, threads=threads
         )
         result.umi_count = int(used.matrix.sum())
         abc_column = "ABC.Score" if hic is not None else "powerlaw.Score"
@@ -195,14 +196,13 @@ def groups(
         )
     rows = dict(zip(labels, _signal._split(codes, len(labels)), strict=True))
     del codes
+    if rna is not None:
+        rna = rna_counts_of(rna, layer)
+        rna_groups = cell_groups.reindex(rna.cells).to_numpy()
     for name in names or labels:
         counts = None
-        if rna is not None:
-            rna_cells = cell_groups.index[cell_groups.to_numpy() == name]
-            counts = rna[rna.obs_names.isin(rna_cells)] if hasattr(rna, "obs_names") else rna
-            counts = rna_counts_of(counts, layer)
-            if len(counts.cells) == 0:
-                counts = None
+        if rna is not None and (rna_groups == name).any():
+            counts = rna.cells_subset(rna.cells[rna_groups == name])
         yield (
             name,
             cluster(
