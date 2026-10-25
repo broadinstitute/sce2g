@@ -36,8 +36,10 @@ def pairs(pred: pd.DataFrame) -> pd.DataFrame:
 
 
 def write_peaks(peaks: pd.DataFrame, root: Path) -> None:
-    """``peaks.narrowPeak.gz``."""
-    abc_io.write_bed(peaks, root / "peaks.narrowPeak.gz")
+    """``peaks.narrowPeak.gz``; peaks given as BED get the narrowPeak placeholders (``.``, -1)."""
+    missing = {"name": ".", "score": 0, "strand": ".", "signal": -1, "pvalue": -1, "qvalue": -1}
+    peaks = peaks.assign(**{k: v for k, v in missing.items() if k not in peaks})
+    abc_io.write_bed(peaks[abc_io.NARROWPEAK], root / "peaks.narrowPeak.gz")
 
 
 def write_links(links: pd.DataFrame, bedpe: pd.DataFrame, path: Path, threads=None) -> None:

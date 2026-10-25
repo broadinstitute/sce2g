@@ -51,6 +51,10 @@ the files below into that directory. "Legacy" is the
 | `gene_names.gencode43.tsv.gz` | GENCODE v43 gene names and Ensembl IDs | built from the GENCODE v43 GTF (`gene_name`, `gene_id` without version) |
 | `models/<name>/` | E2G models: `model.json`, `feature_table.tsv`, `qnorm_reference.tsv.gz` | scE2G `models/` (coefficients exported from the pickled models) |
 
+`qnorm_K562.tsv`, `gene_classes.tsv.gz`, `gene_names.gencode43.tsv.gz` and the models use
+sce2g column names; the legacy files convert with {func}`sce2g.legacy.convert_table` (tables
+`qnorm`, `gene_classes`, `gene_names`) and {func}`sce2g.legacy.convert_model`.
+
 Each file except the examples and models can also be given in the config or as an argument. A
 file is only needed when it is used: `qnorm_K562.tsv` not with `use_qnorm: false`,
 `abc_thresholds.tsv` not with an explicit threshold.
