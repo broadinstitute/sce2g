@@ -217,7 +217,7 @@ def _add_contact(
         enh_bin = np.floor(mid / res).astype(np.int64)
         tss_bin = np.floor(pred["TargetGeneTSS"].to_numpy() / res).astype(np.int64)
         bin1, bin2 = np.minimum(enh_bin, tss_bin), np.maximum(enh_bin, tss_bin)
-        contact = np.empty(len(pred))
+        contact = np.full(len(pred), np.nan)
         for chrom, rows in bounds.items():
             contact[rows] = hic.contacts(chrom, bin1[rows], bin2[rows])
         contact = _powerlaw_fallback(pred, contact, gamma, scale, res)

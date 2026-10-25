@@ -110,12 +110,16 @@ def test_step_commands_chain(tmp_path, mini):
     ]:
         pred = pd.read_csv(tmp_path / "pred" / name, sep="\t")
         assert (pred["TargetGeneIsExpressed"] == expressed).all()
+    parquet = tmp_path / "pred.parquet"
+    pd.read_csv(tmp_path / "pred" / "EnhancerPredictionsAllPutative.tsv.gz", sep="\t").to_parquet(
+        parquet
+    )
     out = tmp_path / "hits.tsv"
     result = run(
         main,
         [
             "filter",
-            str(tmp_path / "pred" / "EnhancerPredictionsAllPutative.tsv.gz"),
+            str(parquet),
             "--threshold",
             "0.017",
             "-o",
