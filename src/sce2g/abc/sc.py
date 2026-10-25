@@ -146,17 +146,22 @@ def predict_groups(
 def link_matrix(
     pred: pd.DataFrame, *, score_column: str = "ABC.Score", group: str | None = None
 ) -> pd.DataFrame:
-    """Element-by-gene (Ensembl ID) table of scores (0 where there is no prediction)."""
+    """Sparse element-by-gene (Ensembl ID) table of scores (0 where there is no prediction)."""
+    from scipy import sparse
+
     if group is not None:
         pred = pred[pred["group"] == group]
     element = pred["chr"] + ":" + pred["start"].astype(str) + "-" + pred["end"].astype(str)
-    return (
-        pred.assign(element=element)
-        .pivot_table(
-            index="element", columns="TargetGeneEnsembl_ID", values=score_column, aggfunc="max"
-        )
-        .fillna(0.0)
+    rows, elements = pd.factorize(element, sort=True)
+    cols, genes = pd.factorize(pred["TargetGeneEnsembl_ID"], sort=True)
+    scores = pd.DataFrame({"row": rows, "col": cols, "score": pred[score_column].to_numpy()})
+    keep = (rows >= 0) & (cols >= 0) & scores["score"].notna().to_numpy()
+    best = scores[keep].groupby(["row", "col"])["score"].max().reset_index()
+    matrix = sparse.csc_matrix(
+        (best["score"], (best["row"], best["col"])), shape=(len(elements), len(genes))
     )
+    out = pd.DataFrame.sparse.from_spmatrix(matrix, index=elements, columns=genes).fillna(0.0)
+    return out.rename_axis(index="element", columns="TargetGeneEnsembl_ID")
 
 
 def write_tracks(

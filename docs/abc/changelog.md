@@ -26,6 +26,8 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
 - `predict.run` builds the pair table once for all chromosomes instead of concatenating
   per-chromosome tables (peak memory 1.1x instead of 1.6x the table), and returns an empty table
   when no chromosome has both genes and elements.
+- `sc.link_matrix` returns a sparse table (`Sparse[float64, 0.0]` columns) instead of a dense
+  element-by-gene table.
 
 ## 0.1.0 (2026-10-23)
 

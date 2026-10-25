@@ -110,3 +110,24 @@ def test_predict_groups_reads_hic_once(monkeypatch, mini, groups):
     )
     assert set(pred["group"]) == {"g1", "g2"}
     assert calls == ["chr22"]
+
+
+def test_link_matrix():
+    pred = pd.DataFrame(
+        {
+            "chr": ["chr1", "chr1", "chr1", "chr2"],
+            "start": [10, 10, 10, 5],
+            "end": [20, 20, 20, 9],
+            "TargetGeneEnsembl_ID": ["B", "B", "A", "A"],
+            "ABC.Score": [0.1, 0.3, 0.2, 0.4],
+        }
+    )
+    links = sc.link_matrix(pred)
+    expected = pd.DataFrame(
+        [[0.2, 0.3], [0.4, 0.0]], index=["chr1:10-20", "chr2:5-9"], columns=["A", "B"]
+    )
+    pd.testing.assert_frame_equal(
+        links.sparse.to_dense(), expected, check_names=False, check_index_type=False
+    )
+    assert (links.dtypes == pd.SparseDtype(float, 0.0)).all()
+    assert links.sparse.density == 0.75
