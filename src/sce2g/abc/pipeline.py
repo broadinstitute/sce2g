@@ -231,6 +231,7 @@ class Run:
         self.threshold = config.threshold_for(biosample)
         self.label = config.prediction_label(self.threshold)
         self._signals = None
+        self._loaded: dict[str, _signal.Source] = {}
         self._genes = None
         self.cache: dict[str, pd.DataFrame] = {}
 
@@ -267,7 +268,7 @@ class Run:
     def signals(self):
         """Loaded signal files per assay."""
         if self._signals is None:
-            self._signals = activity.load_signals(self.sample.signal)
+            self._signals = activity.load_signals(self.sample.signal, self._loaded)
         return self._signals
 
     @property
@@ -317,9 +318,11 @@ class Run:
             if any(_signal.is_fragments(f) for f in accessibility):
                 if len(accessibility) > 1:
                     raise ValueError(f"{self.sample.name}: give one fragment file")
-                chroms, starts, ends, _, _ = _signal._read_fragment_table(accessibility[0], None)
-                table = peaks.call_fragments(chroms, starts, ends, **options)
+                frags = _signal.Fragments.read(accessibility[0], barcodes=False)
+                chroms = pd.Categorical.from_codes(frags.chrom_codes, frags.chroms)
+                table = peaks.call_fragments(chroms, frags.starts, frags.ends, **options)
                 io.write_bed(table, self.peaks_file)
+                self._loaded[str(accessibility[0])] = _signal.read_fragments(frags)["all"]
             else:
                 table = peaks.call(accessibility, self.peaks_file.parent, **options)
         io.write_bed(regions.prepare_peaks(table, self.chrom_sizes), self.sorted_peaks_file)

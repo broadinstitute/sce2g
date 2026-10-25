@@ -40,16 +40,9 @@ class Reads:
         cls, name: str, chroms: np.ndarray, starts: np.ndarray, ends: np.ndarray, total: float
     ) -> Reads:
         """Build from unsorted read intervals; zero-length reads count as 1 bp each side."""
-        starts, ends = _intervals._padded(starts, ends)
-        codes, labels = pd.factorize(chroms)
-        order = np.argsort(codes, kind="stable")
-        bounds = np.searchsorted(codes[order], np.arange(len(labels) + 1))
-        by_start, by_end = {}, {}
-        for i, chrom in enumerate(labels):
-            rows = order[bounds[i] : bounds[i + 1]]
-            by_start[str(chrom)] = np.sort(starts[rows])
-            by_end[str(chrom)] = np.sort(ends[rows])
-        return cls(name, by_start, by_end, float(total))
+        reads = _fragment_source(name, chroms, starts, ends, "fragment")
+        reads.total = float(total)
+        return reads
 
     def count(self, regions: pd.DataFrame) -> np.ndarray:
         """Number of reads overlapping each region."""
@@ -101,11 +94,16 @@ class BigWig:
 
 @dataclass
 class PairedInsertions:
-    """Fragments counted once per region when either Tn5 insertion falls inside it."""
+    """Fragments counted once per region when either Tn5 insertion falls inside it.
+
+    ``left`` and ``right`` are the sorted insertions per chromosome; ``right_by_left`` holds the
+    right insertions in the order of ``left``.
+    """
 
     name: str
     left: dict[str, np.ndarray]
     right: dict[str, np.ndarray]
+    right_by_left: dict[str, np.ndarray]
     total: float
 
     def count(self, regions: pd.DataFrame) -> np.ndarray:
@@ -117,9 +115,8 @@ class PairedInsertions:
             a = regions["start"].to_numpy()[idx]
             b = regions["end"].to_numpy()[idx]
             left, right = self.left[chrom], self.right[chrom]
-            in_left = _in_range(np.sort(left), a, b)
-            in_right = _in_range(np.sort(right), a, b)
-            out[idx] = in_left + in_right - _count_inside(left, right, a, b)
+            inside = _count_inside(left, self.right_by_left[chrom], right, a, b)
+            out[idx] = _in_range(left, a, b) + _in_range(right, a, b) - inside
         return out
 
 
@@ -206,21 +203,8 @@ def _process_context():
 
 def read_tagalign(path: PathLike) -> Reads:
     """Load reads from a (gzipped) tagAlign or BED file; the library size is the number of reads."""
-    import pyarrow.csv as pacsv
-
-    table = pacsv.read_csv(
-        path,
-        read_options=pacsv.ReadOptions(autogenerate_column_names=True),
-        parse_options=pacsv.ParseOptions(delimiter="\t"),
-        convert_options=pacsv.ConvertOptions(
-            include_columns=["f0", "f1", "f2"],
-            column_types={"f0": "string", "f1": "int64", "f2": "int64"},
-        ),
-    )
-    chroms = table.column("f0").to_numpy(zero_copy_only=False).astype(object)
-    starts = table.column("f1").to_numpy()
-    ends = table.column("f2").to_numpy()
-    return Reads.from_intervals(Path(path).name, chroms, starts, ends, len(chroms))
+    reads = Fragments.read(path, barcodes=False)
+    return _source(reads.name, reads, "fragment")
 
 
 def load(path: PathLike) -> Source:
@@ -279,12 +263,20 @@ def sex_chromosomes(chroms: pd.Series) -> np.ndarray:
     return chroms.astype(str).str.endswith(("X", "Y")).to_numpy()
 
 
-def load_all(paths: Mapping[str, Sequence[PathLike]]) -> dict[str, list[Source]]:
-    """Load the signal files of each assay."""
-    cache: dict[str, Source] = {}
+def load_all(
+    paths: Mapping[str, Sequence[PathLike]], cache: dict[str, Source] | None = None
+) -> dict[str, list[Source]]:
+    """Load the signal files of each assay, each file once.
+
+    ``cache`` holds sources already loaded, by path; newly loaded ones are added to it.
+    """
+    cache = {} if cache is None else cache
     out = {}
     for assay, files in paths.items():
-        out[assay] = [cache.setdefault(str(p), load(p)) for p in files]
+        for p in files:
+            if str(p) not in cache:
+                cache[str(p)] = load(p)
+        out[assay] = [cache[str(p)] for p in files]
     return out
 
 
@@ -304,8 +296,114 @@ class _bigwig:
 FLAVORS = ("abc", "fragment", "insertion", "paired-insertion")
 
 
+@dataclass
+class Fragments:
+    """Fragments of a fragment file, with chromosomes and barcodes as integer codes.
+
+    Fragment ``i`` is ``[starts[i], ends[i])`` on chromosome ``chroms[chrom_codes[i]]``, from
+    cell ``barcodes[barcode_codes[i]]``. Rows are in file order. Codes are int32; positions are
+    int32 unless a position needs int64. ``chroms`` and ``barcodes`` are object arrays of the
+    distinct names in order of first appearance; ``barcode_codes`` and ``barcodes`` are ``None``
+    when barcodes were not read. ``name`` is the file name.
+
+    Examples
+    --------
+    Keep the fragments of some cells on some chromosomes, then count them:
+
+    >>> frags = Fragments.read("fragments.tsv.gz")
+    >>> on_chrom = np.isin(frags.chroms, ["chr1", "chr2"])[frags.chrom_codes]
+    >>> in_cells = pd.Index(cells).get_indexer(frags.barcodes)[frags.barcode_codes] >= 0
+    >>> sources = read_fragments(frags.take(on_chrom & in_cells))
+    """
+
+    name: str
+    chrom_codes: np.ndarray
+    chroms: np.ndarray
+    starts: np.ndarray
+    ends: np.ndarray
+    barcode_codes: np.ndarray | None = None
+    barcodes: np.ndarray | None = None
+
+    @classmethod
+    def read(cls, path: PathLike, *, barcodes: bool = True) -> Fragments:
+        """Read a fragment file (chrom, start, end, barcode, ...), plain or gzipped.
+
+        ``#`` header lines are skipped. Without ``barcodes``, the fourth column is not read, so
+        BED and tagAlign files can be read too.
+        """
+        import pyarrow as pa
+        import pyarrow.csv as pacsv
+
+        skip = 0
+        with gzip.open(path, "rt") if str(path).endswith(".gz") else open(path) as f:
+            for line in f:
+                if not line.startswith("#"):
+                    break
+                skip += 1
+        names = pa.dictionary(pa.int32(), pa.string())
+        types = {"f0": names, "f1": "int32", "f2": "int32"} | ({"f3": names} if barcodes else {})
+
+        def read_csv(types):
+            return pacsv.read_csv(
+                path,
+                read_options=pacsv.ReadOptions(
+                    skip_rows=skip, autogenerate_column_names=True, block_size=64 << 20
+                ),
+                parse_options=pacsv.ParseOptions(delimiter="\t"),
+                convert_options=pacsv.ConvertOptions(
+                    include_columns=list(types), column_types=types
+                ),
+            )
+
+        try:
+            table = read_csv(types)
+        except pa.ArrowInvalid:  # positions beyond int32
+            table = read_csv(types | {"f1": "int64", "f2": "int64"})
+        chroms = table.column("f0").combine_chunks()
+        out = cls(
+            Path(path).name,
+            chroms.indices.to_numpy(),
+            chroms.dictionary.to_numpy(zero_copy_only=False),
+            table.column("f1").to_numpy(),
+            table.column("f2").to_numpy(),
+        )
+        if barcodes:
+            cells = table.column("f3").combine_chunks()
+            out.barcode_codes = cells.indices.to_numpy()
+            out.barcodes = cells.dictionary.to_numpy(zero_copy_only=False)
+        return out
+
+    def __len__(self) -> int:
+        return len(self.starts)
+
+    def take(self, rows) -> Fragments:
+        """The fragments at ``rows`` (positions, a slice or a boolean mask)."""
+        cells = None if self.barcode_codes is None else self.barcode_codes[rows]
+        return Fragments(
+            self.name,
+            self.chrom_codes[rows],
+            self.chroms,
+            self.starts[rows],
+            self.ends[rows],
+            cells,
+            self.barcodes,
+        )
+
+    def group_codes(self, groups: Mapping[str, str] | pd.Series) -> tuple[np.ndarray, list[str]]:
+        """Group index of each fragment and the group labels.
+
+        ``groups`` maps barcodes to groups. Fragments of barcodes without a group (missing, NaN
+        or None) get -1.
+        """
+        groups = pd.Series(groups).dropna().astype(str)
+        labels = list(pd.unique(groups))
+        lookup = groups.map({g: i for i, g in enumerate(labels)})
+        per_barcode = pd.Series(self.barcodes).map(lookup).fillna(-1).to_numpy(np.int32)
+        return per_barcode[self.barcode_codes], labels
+
+
 def read_fragments(
-    path: PathLike,
+    path: PathLike | Fragments,
     *,
     groups: Mapping[str, str] | pd.Series | None = None,
     flavor: str = "abc",
@@ -315,10 +413,11 @@ def read_fragments(
     Parameters
     ----------
     path
-        Fragment file, plain or gzipped; ``#`` header lines are skipped.
+        Fragment file, plain or gzipped (``#`` header lines are skipped), or :class:`Fragments`.
     groups
-        Group of each barcode, e.g. ``adata.obs["leiden"]``; fragments of other barcodes are
-        ignored. Without it, all fragments form one group named ``"all"``.
+        Group of each barcode, e.g. ``adata.obs["leiden"]``; fragments of other barcodes, or of
+        barcodes whose group is missing, are ignored. Without it, all fragments form one group
+        named ``"all"``.
     flavor
         How fragments are counted over regions:
 
@@ -334,19 +433,21 @@ def read_fragments(
     """
     if flavor not in FLAVORS:
         raise ValueError(f"flavor must be one of {FLAVORS}, not {flavor!r}")
-    chroms, starts, ends, codes, labels = _read_fragment_table(path, groups)
-    out = {}
-    base = Path(path).name
-    for i, label in enumerate(labels):
-        rows = np.flatnonzero(codes == i)
-        name = f"{base}.{label}" if groups is not None else base
-        c, s, e = chroms[rows], starts[rows], ends[rows]
-        out[str(label)] = _fragment_source(name, c, s, e, flavor)
-    return out
+    frags = (
+        path if isinstance(path, Fragments) else Fragments.read(path, barcodes=groups is not None)
+    )
+    if groups is None:
+        return {"all": _source(frags.name, frags, flavor)}
+    codes, labels = frags.group_codes(groups)
+    rows = _split(codes, len(labels))
+    return {
+        label: _source(f"{frags.name}.{label}", frags.take(r), flavor)
+        for label, r in zip(labels, rows, strict=True)
+    }
 
 
 def count_fragments(
-    path: PathLike,
+    path: PathLike | Fragments,
     regions: pd.DataFrame,
     *,
     groups: Mapping[str, str] | pd.Series | None = None,
@@ -365,83 +466,82 @@ def count_fragments(
     return counts
 
 
+def _split(codes: np.ndarray, n: int) -> list[slice | np.ndarray]:
+    """Rows of each code ``0..n-1`` in input order; negative codes are dropped."""
+    bounds = np.cumsum(np.bincount(codes + 1, minlength=n + 1))
+    if np.all(codes[1:] >= codes[:-1]):
+        return [slice(bounds[i], bounds[i + 1]) for i in range(n)]
+    order = np.argsort(codes, kind="stable")
+    return [order[bounds[i] : bounds[i + 1]] for i in range(n)]
+
+
+def _source(name: str, fragments: Fragments, flavor: str) -> Source:
+    """Source of ``flavor``, built and sorted per chromosome on threads."""
+    rows = _split(fragments.chrom_codes, len(fragments.chroms))
+    present = [i for i, r in enumerate(rows) if fragments.starts[r].size]
+
+    def build(i):
+        s, e = fragments.starts[rows[i]], fragments.ends[rows[i]]
+        if flavor == "paired-insertion":
+            order = np.argsort(s, kind="stable")
+            right = e[order] - 1
+            return s[order], np.sort(right), right
+        if flavor == "abc":
+            mid = (s + e) // 2
+            s, e = np.concatenate([s, mid + 1]), np.concatenate([mid, e])
+        elif flavor == "insertion":
+            s = np.concatenate([s, e - 1])
+            e = s + 1
+        s, e = _intervals._padded(s, e)
+        return np.sort(s), np.sort(e)
+
+    with ThreadPoolExecutor(_cpus.available()) as pool:
+        parts = list(pool.map(build, present))
+    chroms = [str(fragments.chroms[i]) for i in present]
+    width = 3 if flavor == "paired-insertion" else 2
+    columns = [{c: p[k] for c, p in zip(chroms, parts, strict=True)} for k in range(width)]
+    n = len(fragments)
+    if flavor == "paired-insertion":
+        return PairedInsertions(name, *columns, float(n))
+    return Reads(
+        name, columns[0], columns[1], float(2 * n if flavor in ("abc", "insertion") else n)
+    )
+
+
 def _fragment_source(name, chroms, starts, ends, flavor) -> Source:
-    n = len(starts)
-    if flavor == "abc":
-        mid = (starts + ends) // 2
-        return Reads.from_intervals(
-            name,
-            np.concatenate([chroms, chroms]),
-            np.concatenate([starts, mid + 1]),
-            np.concatenate([mid, ends]),
-            2 * n,
-        )
-    if flavor == "fragment":
-        return Reads.from_intervals(name, chroms, starts, ends, n)
-    if flavor == "insertion":
-        cuts = np.concatenate([starts, ends - 1])
-        return Reads.from_intervals(name, np.concatenate([chroms, chroms]), cuts, cuts + 1, 2 * n)
-    left, right = {}, {}
+    """:func:`_source` from an array of chromosome names (as used by sce2g)."""
     codes, labels = pd.factorize(chroms)
-    for i, chrom in enumerate(labels):
-        rows = codes == i
-        left[str(chrom)] = starts[rows]
-        right[str(chrom)] = ends[rows] - 1
-    return PairedInsertions(name, left, right, float(n))
+    labels = np.asarray(labels, dtype=object)
+    return _source(name, Fragments(name, codes, labels, starts, ends), flavor)
 
 
 def _read_fragment_table(path, groups):
-    import pyarrow.compute as pc
-    import pyarrow.csv as pacsv
-
-    skip = 0
-    with gzip.open(path, "rt") if str(path).endswith(".gz") else open(path) as f:
-        for line in f:
-            if not line.startswith("#"):
-                break
-            skip += 1
-    table = pacsv.read_csv(
-        path,
-        read_options=pacsv.ReadOptions(skip_rows=skip, autogenerate_column_names=True),
-        parse_options=pacsv.ParseOptions(delimiter="\t"),
-        convert_options=pacsv.ConvertOptions(
-            include_columns=["f0", "f1", "f2", "f3"],
-            column_types={"f0": "string", "f1": "int64", "f2": "int64", "f3": "string"},
-        ),
-    )
-    chroms = table.column("f0").to_numpy(zero_copy_only=False).astype(object)
-    starts = table.column("f1").to_numpy()
-    ends = table.column("f2").to_numpy()
+    """Chromosomes, starts, ends, group codes and group labels (as used by sce2g)."""
+    frags = Fragments.read(path, barcodes=groups is not None)
+    chroms = frags.chroms[frags.chrom_codes]
     if groups is None:
-        return chroms, starts, ends, np.zeros(len(starts), np.int64), ["all"]
-    groups = pd.Series(groups)
-    barcodes = pc.dictionary_encode(table.column("f3")).combine_chunks()
-    labels = list(pd.unique(groups.astype(str)))
-    lookup = groups.astype(str).map({g: i for i, g in enumerate(labels)})
-    per_barcode = (
-        pd.Series(barcodes.dictionary.to_pylist())
-        .map(lookup)
-        .fillna(-1)
-        .astype(np.int64)
-        .to_numpy()
-    )
-    codes = per_barcode[barcodes.indices.to_numpy(zero_copy_only=False)]
-    return chroms, starts, ends, codes, labels
+        return chroms, frags.starts, frags.ends, np.zeros(len(frags), np.int64), ["all"]
+    return chroms, frags.starts, frags.ends, *frags.group_codes(groups)
 
 
 def _in_range(sorted_positions: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    a, b = _intervals.like(a, sorted_positions), _intervals.like(b, sorted_positions)
     return np.searchsorted(sorted_positions, b, side="left") - np.searchsorted(
         sorted_positions, a, side="left"
     )
 
 
-def _count_inside(left: np.ndarray, right: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Number of fragments with ``a <= left`` and ``right < b`` for each region."""
-    values = np.unique(right)
-    order = np.argsort(-left, kind="stable")
-    point_rank = np.searchsorted(values, right[order]) + 1
-    query_rank = np.searchsorted(values, b, side="left")
-    return _dominance()(left[order], point_rank, a, query_rank, len(values))
+def _count_inside(
+    left: np.ndarray, right_by_left: np.ndarray, right: np.ndarray, a: np.ndarray, b: np.ndarray
+) -> np.ndarray:
+    """Number of fragments with ``a <= left`` and ``right < b`` for each region.
+
+    ``left`` and ``right`` are sorted; ``right_by_left`` is ``right`` in the order of ``left``.
+    """
+    values = right[np.r_[True, right[1:] != right[:-1]]]
+    point_rank = np.searchsorted(values, right_by_left[::-1]) + 1
+    query_rank = np.searchsorted(values, _intervals.like(b, values), side="left")
+    return _dominance()(left[::-1], point_rank, a, query_rank, len(values))
 
 
 def _dominance_counts(left_desc, rank_desc, a, query_rank, n_ranks):

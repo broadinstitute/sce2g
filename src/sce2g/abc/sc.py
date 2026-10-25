@@ -94,24 +94,26 @@ def predict_groups(
     kind = "hic" if hic is not None else "powerlaw"
     cutoff = threshold if threshold is not None else score.default_threshold("ATAC", False, kind)
     ubiquitous = io.read_gene_list(ref.ubiquitous_genes)
-    chroms, starts, ends, codes, labels = _signal._read_fragment_table(fragments, groups)
-    base = Path(fragments).name
-    kept = {}
-    for i, group in enumerate(labels):
-        rows = codes == i
-        fragments_of_group = chroms[rows], starts[rows], ends[rows]
-        source = _signal._fragment_source(f"{base}.{group}", *fragments_of_group, flavor)
+    frags = _signal.Fragments.read(fragments)
+    codes, labels = frags.group_codes(groups)
+    group_peaks = dict(group_peaks or {})
+    kept, missing = {}, {}
+    for group, rows in zip(labels, _signal._split(codes, len(labels)), strict=True):
+        sub = frags.take(rows)
+        source = _signal._source(f"{frags.name}.{group}", sub, flavor)
         if source.total < min_reads:
             log.info("skipping group %s: library size %d", group, source.total)
             continue
-        kept[group] = fragments_of_group, source
-    group_peaks = dict(group_peaks or {})
-    if candidate_regions is None:
-        missing = {g: f for g, (f, _) in kept.items() if g not in group_peaks}
-        if missing:
-            group_peaks.update(peaks.call_fragment_groups(missing, workdir=workdir))
+        kept[group] = source
+        if candidate_regions is None and group not in group_peaks:
+            chroms = pd.Categorical.from_codes(sub.chrom_codes, sub.chroms)
+            missing[group] = chroms, sub.starts, sub.ends
+    del frags, codes
+    if missing:
+        group_peaks.update(peaks.call_fragment_groups(missing, workdir=workdir))
+        del missing
     tables = []
-    for group, (_, source) in kept.items():
+    for group, source in kept.items():
         cand = candidate_regions
         if cand is None:
             cand = regions.candidates(
@@ -171,15 +173,13 @@ def write_tracks(
     if flavor not in ("abc", "fragment", "insertion"):
         raise ValueError("tracks support the 'abc', 'fragment' and 'insertion' flavors")
     sizes = io.read_chrom_sizes(reference.load(genome).chrom_sizes)
-    chroms, starts, ends, codes, labels = _signal._read_fragment_table(fragments, groups)
+    frags = _signal.Fragments.read(fragments)
+    codes, labels = frags.group_codes(groups)
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     paths = {}
-    for i, group in enumerate(labels):
-        rows = codes == i
-        source = _signal._fragment_source(
-            str(group), chroms[rows], starts[rows], ends[rows], flavor
-        )
+    for group, rows in zip(labels, _signal._split(codes, len(labels)), strict=True):
+        source = _signal._source(str(group), frags.take(rows), flavor)
         present = [c for c in sizes if c in source.starts]
         scale = 1e6 / source.total if cpm and source.total else 1.0
         path = outdir / f"{group}.bw"

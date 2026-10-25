@@ -93,7 +93,12 @@ def test_run_mini_from_legacy_peaks(tmp_path, mini):
 
 
 @pytest.mark.slow
-def test_run_from_fragments(tmp_path, mini):
+def test_run_from_fragments(tmp_path, mini, monkeypatch):
+    from abcmodel import signal
+
+    reads = []
+    read = signal.Fragments.read
+    monkeypatch.setattr(signal.Fragments, "read", lambda *a, **k: reads.append(a) or read(*a, **k))
     path = tmp_path / "biosamples.tsv"
     row = {
         "biosample": "frag",
@@ -112,6 +117,7 @@ def test_run_from_fragments(tmp_path, mini):
         run.predictions("EnhancerPredictionsFull_threshold0.013_self_promoter.tsv"), sep="\t"
     )
     assert len(full) > 0
+    assert len(reads) == 1
 
 
 def test_legacy_blocklist_key(tmp_path, ref):
