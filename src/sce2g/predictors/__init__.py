@@ -8,6 +8,8 @@ A predictor is a module of this package with:
 - ``AGGREGATE`` and ``FILL``: per column, how values of several pairs are combined (``max``,
   ``mean``, ``sum``) and the value of pairs without one (a number or ``"mean"``);
 - ``PARAMS``: its parameters and their defaults;
+- ``CACHE`` (optional, default true): whether the feature store saves its columns; false for
+  predictors that only copy or join stored inputs;
 - ``compute(inputs, **params)``: a DataFrame with one row per pair of ``inputs.pairs`` and the
   columns of ``COLUMNS`` it can compute from the inputs.
 

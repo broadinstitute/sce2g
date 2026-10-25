@@ -18,6 +18,7 @@
 | `<model>/scE2G_predictions_threshold<t>_stats.tsv` | prediction statistics |
 | `<model>/scE2G_gene_list.tsv.gz`, `scE2G_element_list.tsv.gz` | genes and elements with features |
 | `fragment_count.txt`, `cell_count.txt`, `umi_count.txt` | input counts |
+| `store/` | feature store: pairs, predictor inputs and columns at full precision, provenance (see {mod}`sce2g.store`) |
 
 With `make_IGV_tracks: True`, thresholded links are also written as
 `IGV_dir/<cluster>/<model>/scE2G_predictions_threshold<t>.bedpe`.

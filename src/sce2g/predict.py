@@ -13,6 +13,7 @@ from sce2g import arc, elements, features, kendall, matrix, model, predictors, r
 from sce2g import reference as _reference
 from sce2g.abc import io
 from sce2g.abc import signal as _signal
+from sce2g.store import Store
 
 DEFAULT_MODELS = ("multiome_powerlaw_v3", "scATAC_powerlaw_v3")
 
@@ -51,6 +52,7 @@ def cluster(
     cv: bool = False,
     tss_anchor: str = "midpoint",
     score_column: str = "E2G.Score.qnorm",
+    store=None,
     workdir=None,
     threads: int | None = None,
 ) -> Result:
@@ -90,6 +92,9 @@ def cluster(
         :func:`sce2g.predictors.num_tss_enh_gene.count`).
     score_column
         Score that pairs are thresholded on (legacy ``final_score_col``).
+    store
+        Directory to write the cluster's feature store to (see :mod:`sce2g.store`); features
+        are then computed through it.
     workdir, threads
         Directory for MACS3 files and number of threads.
     """
@@ -107,6 +112,7 @@ def cluster(
         loaded = [m for m, uses in zip(loaded, needs_rna, strict=True) if not uses]
         if not loaded:
             raise ValueError("all models need RNA counts")
+    fragments_source = fragments if not isinstance(fragments, elements.Fragments) else "in memory"
     if not isinstance(fragments, elements.Fragments):
         fragments = elements.read_fragments(fragments, sizes)
     abc = elements.abc(
@@ -142,7 +148,17 @@ def cluster(
         result.arc = arc.arc_predictions(pred, result.kendall, abc_column)
         result.cells = cells
         inputs.arc = result.arc
-    result.features = features.table(inputs, table, {"anchor": tss_anchor})
+    params = {"anchor": tss_anchor}
+    if store is None:
+        result.features = features.table(inputs, table, params)
+    else:
+        source = {
+            "cluster": name,
+            "fragments": str(fragments_source),
+            "peaks": "given" if peaks is not None else "MACS3",
+            "hic": None if hic is None else str(getattr(hic, "path", hic)),
+        }
+        result.features = Store.create(store, inputs, source).table(table, params)
     for m in loaded:
         scored = model.predict(result.features, m, cv=cv)
         result.predictions[m.name] = scored
