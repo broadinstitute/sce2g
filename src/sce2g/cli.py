@@ -147,3 +147,47 @@ def _add_abc() -> None:
 
 
 _add_abc()
+
+
+@main.command("evaluate")
+@click.option(
+    "-s",
+    "--store",
+    "stores",
+    multiple=True,
+    required=True,
+    type=click.Path(exists=True),
+    help="Feature store of a cluster (repeat for several).",
+)
+@click.option(
+    "--crispr", required=True, type=click.Path(exists=True), help="CRISPR benchmark table."
+)
+@click.option(
+    "--set",
+    "sets",
+    multiple=True,
+    required=True,
+    help="NAME=feature,feature,...; the first set is the baseline.",
+)
+@click.option("--bootstrap", default=1000, show_default=True)
+@click.option(
+    "-o", "--out", type=click.Path(), help="Write the table here (TSV); default: print it."
+)
+def evaluate_(stores, crispr, sets, bootstrap, out) -> None:
+    """Compare feature sets on CRISPR-tested pairs (held-out AUPRC, precision at 70% recall)."""
+    from sce2g import evaluate, reference, train
+    from sce2g.abc import io as abc_io
+    from sce2g.store import Store
+
+    feature_sets = {}
+    for spec in sets:
+        name, _, cols = spec.partition("=")
+        feature_sets[name] = [c for c in cols.split(",") if c]
+    tss = abc_io.read_genes(reference.load().tss)
+    table = evaluate.from_stores(
+        [Store(s) for s in stores], train.read_crispr(crispr), tss, feature_sets, n_boot=bootstrap
+    )
+    if out:
+        table.to_csv(out, sep="\t", index=False)
+    else:
+        click.echo(table.drop(columns="coefficients").to_string(index=False))

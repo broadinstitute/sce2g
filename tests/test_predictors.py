@@ -67,3 +67,10 @@ def test_unknown_column_is_explained():
 def test_rna_predictors_without_rna_return_nothing():
     out = predictors.compute(toy_inputs(), ["Kendall", "RnaPseudobulkTPM"])
     assert list(out.columns) == []
+
+
+def test_template_follows_the_contract():
+    from sce2g.predictors import _template
+
+    test_predictor_contract(_template)
+    assert _template not in predictors.MODULES

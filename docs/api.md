@@ -16,6 +16,9 @@
    kendall
    arc
    features
+   predictors
+   store
+   evaluate
    model
    train
    qc

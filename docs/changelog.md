@@ -4,6 +4,14 @@
 
 Breaking changes; results differ from 0.1 and legacy scE2G.
 
+- Predictors ({doc}`predictors`): features are plain modules in `sce2g.predictors`, listed in an
+  explicit registry; a template, a "write a predictor" guide, `AGENTS.md` and an `add-predictor`
+  skill for AI agents.
+- Feature store (`sce2g.store`): each cluster's pairs, predictor inputs and columns, with
+  provenance; new predictors and added score tables (by pair, element or gene) compute only their
+  own columns. `sce2g run` writes it to `results/<cluster>/store/`.
+- Evaluation (`sce2g.evaluate`, `sce2g evaluate`): feature sets compared on CRISPR pairs, held-out
+  AUPRC and precision at 70 % recall with bootstrap intervals and paired differences.
 - abc-model is merged into sce2g as {mod}`sce2g.abc` (history kept); its commands are
   `sce2g abc ...`. One reference directory (`$SCE2G_DATA`, see {doc}`install`) holds all
   reference files and models; `ABCMODEL_DATA` is gone.

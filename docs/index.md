@@ -13,6 +13,7 @@ install
 quickstart
 pipeline
 training
+predictors
 methods
 legacy-differences
 performance
