@@ -16,14 +16,14 @@ from sce2g.features import GENE
 def pairs(peaks: pd.DataFrame, pred: pd.DataFrame) -> pd.DataFrame:
     """Peak-gene pairs: each peak with the target genes of the ABC elements it overlaps.
 
-    Pairs are unique per peak and gene Ensembl ID. Peaks are named ``chr-start-end`` and pairs
-    ``<peak>_<Ensembl ID>``; rows are sorted by pair name.
+    Pairs are unique per peak and gene Ensembl ID. Peaks are named ``chr-start-end`` (``peak_id``);
+    rows are sorted by ``<peak_id>_<gene_id>``.
     """
     peaks = peaks[["chr", "start", "end"]].drop_duplicates(ignore_index=True)
     elements = pred[["chr", "start", "end"]].reset_index(drop=True)
     ip, ie = _intervals.overlap_pairs(peaks, elements)
     gene, genes = pd.factorize(pred[GENE].to_numpy()[ie])
-    gene_names = pred["TargetGene"].to_numpy()[ie]
+    gene_names = pred["gene_name"].to_numpy()[ie]
     _, first = np.unique(ip.astype(np.int64) * len(genes) + gene, return_index=True)
     names = (
         peaks["chr"] + "-" + peaks["start"].astype(str) + "-" + peaks["end"].astype(str)
@@ -34,10 +34,9 @@ def pairs(peaks: pd.DataFrame, pred: pd.DataFrame) -> pd.DataFrame:
     )
     order = pc.sort_indices(pair_name).to_numpy()
     out = peaks.iloc[ip[first][order]].reset_index(drop=True)
-    out["TargetGene"] = gene_names[first][order]
+    out["gene_name"] = gene_names[first][order]
     out[GENE] = targets[order]
-    out["PeakName"] = names[order]
-    out["PairName"] = pair_name.take(order).to_numpy(zero_copy_only=False)
+    out["peak_id"] = names[order]
     return out
 
 
@@ -62,7 +61,7 @@ def correlations(
     from fast_kendall_sc import batch_kendall_tau
 
     gene_index = pd.Index(genes).get_indexer(pair_table[GENE])
-    peak_index = pd.Index(peaks).get_indexer(pair_table["PeakName"])
+    peak_index = pd.Index(peaks).get_indexer(pair_table["peak_id"])
     found = (gene_index >= 0) & (peak_index >= 0)
     out = np.full(len(pair_table), np.nan)
     if found.any():
@@ -93,14 +92,14 @@ def expression_pairs(
     rows = np.flatnonzero(ids.notna().to_numpy() & ~ids.duplicated().to_numpy())
     ids = ids.to_numpy(object)[rows]
     metrics = metrics.iloc[rows].set_axis(pd.Index(ids, name=GENE))
-    peak_names = pair_table["PeakName"].drop_duplicates().to_numpy()
+    peak_names = pair_table["peak_id"].drop_duplicates().to_numpy()
     out = pair_table[pair_table[GENE].isin(ids)].copy()
-    out["Kendall"] = correlations(
+    out["kendall"] = correlations(
         out, normalized[rows], ids, accessibility, peak_names, threads=threads
     )
-    for col in ("mean_log_normalized_rna", "RnaDetectedPercent", "RnaPseudobulkTPM"):
+    for col in ("rna_mean_log_norm", "rna_pct_cells", "rna_tpm"):
         out[col] = metrics[col].reindex(out[GENE]).to_numpy()
-    out = out.sort_values(["chr", "start", "end", "TargetGene"], kind="stable")
-    cols = ["chr", "start", "end", "TargetGene", GENE, "PeakName", "PairName",
-            "mean_log_normalized_rna", "RnaDetectedPercent", "RnaPseudobulkTPM", "Kendall"]  # fmt: skip
+    out = out.sort_values(["chr", "start", "end", "gene_name"], kind="stable")
+    cols = ["chr", "start", "end", "gene_name", GENE, "peak_id",
+            "rna_mean_log_norm", "rna_pct_cells", "rna_tpm", "kendall"]  # fmt: skip
     return out[cols].reset_index(drop=True), metrics

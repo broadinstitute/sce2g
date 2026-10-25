@@ -92,12 +92,10 @@ def metrics(counts: sp.csc_matrix, normalized: sp.csc_matrix, genes) -> pd.DataF
     detected = np.bincount(counts.indices[counts.data > 0], minlength=counts.shape[0])
     return pd.DataFrame(
         {
-            "mean_log_normalized_rna": _row_sums(
-                normalized.data, normalized.indices, counts.shape[0]
-            )
+            "rna_mean_log_norm": _row_sums(normalized.data, normalized.indices, counts.shape[0])
             / n_cells,
-            "RnaDetectedPercent": detected / n_cells,
-            "RnaPseudobulkTPM": row_sums / counts.data.sum() * 10**6,
+            "rna_pct_cells": detected / n_cells,
+            "rna_tpm": row_sums / counts.data.sum() * 10**6,
         },
         index=pd.Index(genes, name="gene"),
     )
@@ -107,20 +105,20 @@ def gene_ids(counts: Counts, genes: pd.DataFrame, names: pd.DataFrame | None = N
     """Ensembl ID in ``genes`` of each row of ``counts``; None for rows without one.
 
     Rows are matched by their Ensembl IDs (version removed) when the matrix has them. Otherwise
-    gene names are mapped through ``names`` (``gene_ref_name`` and ``Ensembl_ID`` of the RNA
+    gene names are mapped through ``names`` (``gene_name`` and ``gene_id`` of the RNA
     matrix's annotation, see :func:`gene_names`), keeping IDs that have a single name there; a name
     with several such IDs takes the first in ``genes`` order.
     """
-    known = pd.Index(genes["Ensembl_ID"])
+    known = pd.Index(genes["gene_id"])
     if counts.gene_ids is not None:
         ids = pd.Series(counts.gene_ids, dtype=object).str.replace(r"\.\d+$", "", regex=True)
         return np.where(known.get_indexer(ids) >= 0, ids.to_numpy(object), None)
     names = gene_names() if names is None else names
-    ref = names[names["Ensembl_ID"].isin(known)]
-    ref = ref[ref.groupby("Ensembl_ID")["Ensembl_ID"].transform("size") == 1]
-    ref = ref.iloc[np.argsort(known.get_indexer(ref["Ensembl_ID"]), kind="stable")]
-    ref = ref.drop_duplicates("gene_ref_name")
-    key = pd.Series(ref["Ensembl_ID"].to_numpy(object), index=ref["gene_ref_name"].to_numpy(object))
+    ref = names[names["gene_id"].isin(known)]
+    ref = ref[ref.groupby("gene_id")["gene_id"].transform("size") == 1]
+    ref = ref.iloc[np.argsort(known.get_indexer(ref["gene_id"]), kind="stable")]
+    ref = ref.drop_duplicates("gene_name")
+    key = pd.Series(ref["gene_id"].to_numpy(object), index=ref["gene_name"].to_numpy(object))
     return key.reindex(counts.genes).to_numpy(object)
 
 
@@ -141,13 +139,11 @@ def _gtf_genes(gtf: PathLike) -> pd.DataFrame:
     attributes = table.loc[table["type"] == "gene", "attributes"]
     ref = pd.DataFrame(
         {
-            "gene_ref_name": attributes.str.extract(
-                r'(?:^|\s)gene_name "?([^";\s]*)', expand=False
-            ),
-            "Ensembl_ID": attributes.str.extract(r'(?:^|\s)gene_id "?([^";\s]*)', expand=False),
+            "gene_name": attributes.str.extract(r'(?:^|\s)gene_name "?([^";\s]*)', expand=False),
+            "gene_id": attributes.str.extract(r'(?:^|\s)gene_id "?([^";\s]*)', expand=False),
         }
     )
-    ref["Ensembl_ID"] = ref["Ensembl_ID"].str.replace(r"\.\d+$", "", regex=True)
+    ref["gene_id"] = ref["gene_id"].str.replace(r"\.\d+$", "", regex=True)
     return ref.drop_duplicates(ignore_index=True)
 
 

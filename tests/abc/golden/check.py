@@ -5,13 +5,21 @@ from __future__ import annotations
 import argparse
 import sys
 
+import pyarrow as pa
+
+from sce2g import legacy as column_names
 from sce2g.abc import score
 from tests.abc.golden import legacy
 from tests.abc.golden.compare import Report, as_text, compare, read_text
 
-PAIR_KEYS = ["chr", "start", "end", "TargetGene", "TargetGeneTSS"]
+PAIR_KEYS = ["chr", "start", "end", "gene_name", "gene_tss"]
 LEAKED = ["enh_midpoint", "enh_idx", "gene_idx"]
-SLIM = ["chr", "start", "end", "name", "TargetGene", "TargetGeneTSS", "CellType", "ABC.Score"]
+SLIM = ["chr", "start", "end", "element_id", "gene_name", "gene_tss", "abc_score"]
+
+
+def legacy_table(path, table: str = "pairs", names=None) -> pa.Table:
+    """A legacy output with sce2g column names, without the columns sce2g does not keep."""
+    return as_text(column_names.rename(read_text(path, names=names).to_pandas(), table))
 
 
 def reports(sample: legacy.Sample, result: legacy.Result) -> list[Report]:
@@ -21,15 +29,20 @@ def reports(sample: legacy.Sample, result: legacy.Result) -> list[Report]:
         compare(
             "EnhancerList",
             as_text(result.enhancers),
-            read_text(sample.golden_file("enhancers")),
+            legacy_table(sample.golden_file("enhancers"), "elements"),
             ["chr", "start", "end"],
-            sets=["promoterSymbol", "genicSymbol"],
+            sets=["overlapping_promoters", "overlapping_genes"],
         )
     )
     out.append(
-        compare("GeneList", as_text(result.genes), read_text(sample.golden_file("genes")), ["name"])
+        compare(
+            "GeneList",
+            as_text(result.genes),
+            legacy_table(sample.golden_file("genes"), "genes"),
+            ["gene_name"],
+        )
     )
-    expressed = result.pred["TargetGeneIsExpressed"].astype(bool)
+    expressed = result.pred["gene_is_expressed"].astype(bool)
     for key, part in (
         ("expressed", result.pred[expressed]),
         ("nonexpressed", result.pred[~expressed]),
@@ -38,7 +51,7 @@ def reports(sample: legacy.Sample, result: legacy.Result) -> list[Report]:
             compare(
                 key,
                 as_text(part, na_rep="NaN"),
-                read_text(sample.golden_file(key)),
+                legacy_table(sample.golden_file(key)),
                 PAIR_KEYS,
                 ignore=LEAKED,
             )
@@ -47,7 +60,7 @@ def reports(sample: legacy.Sample, result: legacy.Result) -> list[Report]:
         compare(
             "variant_overlap",
             as_text(result.variant_overlap),
-            read_text(sample.golden_file("overlap")),
+            legacy_table(sample.golden_file("overlap")),
             PAIR_KEYS,
             ignore=LEAKED,
         )
@@ -56,14 +69,17 @@ def reports(sample: legacy.Sample, result: legacy.Result) -> list[Report]:
         compare(
             "full",
             as_text(result.filtered),
-            read_text(sample.golden_file("full")),
+            legacy_table(sample.golden_file("full")),
             PAIR_KEYS,
             ignore=LEAKED,
         )
     )
     out.append(
         compare(
-            "slim", as_text(result.filtered[SLIM]), read_text(sample.golden_file("slim")), PAIR_KEYS
+            "slim",
+            as_text(result.filtered[SLIM]),
+            legacy_table(sample.golden_file("slim")),
+            PAIR_KEYS,
         )
     )
     bedpe = score.to_bedpe(result.filtered)
@@ -75,8 +91,8 @@ def reports(sample: legacy.Sample, result: legacy.Result) -> list[Report]:
         compare(
             "stats",
             as_text(result.gene_stats),
-            read_text(sample.golden_file("stats")),
-            ["chr", "TargetGene", "TargetGeneTSS"],
+            legacy_table(sample.golden_file("stats")),
+            ["chr", "gene_name", "gene_tss"],
         )
     )
     return out

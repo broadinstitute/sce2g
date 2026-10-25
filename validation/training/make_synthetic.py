@@ -28,7 +28,7 @@ out_table = pd.concat(
                 "chrom": "chr",
                 "chromStart": "start",
                 "chromEnd": "end",
-                "measuredGeneSymbol": "TargetGene",
+                "measuredGeneSymbol": "gene_name",
             }
         ),
         rows,

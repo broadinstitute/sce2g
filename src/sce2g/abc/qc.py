@@ -13,7 +13,7 @@ def prediction_metrics(
     pred: pd.DataFrame, chrom_order: Sequence[str]
 ) -> tuple[dict[str, float], dict[str, pd.Series]]:
     """Summary statistics of thresholded predictions, and the per-gene/element/chromosome counts."""
-    per_gene = pred.groupby("TargetGeneEnsembl_ID").size()
+    per_gene = pred.groupby("gene_id").size()
     per_element = pred.groupby(["chr", "start", "end"]).size()
     per_chrom = pred.groupby("chr").size()
     per_chrom = per_chrom.reindex([c for c in chrom_order if c in per_chrom.index])
@@ -63,18 +63,15 @@ def region_metrics(peaks: pd.DataFrame, candidates: pd.DataFrame) -> dict[str, f
 def count_metrics(
     enhancers: pd.DataFrame, genes: pd.DataFrame, assays: Sequence[str]
 ) -> dict[str, float]:
-    """Total reads of the first file of each assay over elements, promoters and gene bodies."""
+    """Total reads of each assay over elements, promoters and gene bodies."""
     out = {}
     for assay in assays:
-        cols = [
-            c for c in enhancers.columns if c.startswith(f"{assay}.") and c.endswith(".readCount")
-        ]
-        if not cols:
+        col = f"{assay.lower()}_reads"
+        if f"element_{col}" not in enhancers:
             continue
-        col = cols[0]
-        out[f"countsEnhancers_{assay}"] = enhancers[col].sum()
-        out[f"countsGeneTSS_{assay}"] = genes[f"{col}.TSS1Kb"].sum()
-        out[f"countsGenes_{assay}"] = genes[col].sum()
+        out[f"countsEnhancers_{assay}"] = enhancers[f"element_{col}"].sum()
+        out[f"countsGeneTSS_{assay}"] = genes[f"promoter_{col}"].sum()
+        out[f"countsGenes_{assay}"] = genes[f"gene_{col}"].sum()
     return out
 
 

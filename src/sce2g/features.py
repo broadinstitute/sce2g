@@ -9,26 +9,23 @@ import pandas as pd
 
 from sce2g import _intervals as _gene_intervals
 
-GENE = "TargetGeneEnsembl_ID"
+GENE = "gene_id"
 CORE = [
-    "chr", "start", "end", "name", "class", "TargetGene", "TargetGeneTSS", "TargetGeneEnsembl_ID",
-    "isSelfPromoter", "isSelfGenic", "CellType", "distance",
+    "chr", "start", "end", "element_id", "element_class", "gene_name", "gene_tss", "gene_id",
+    "is_self_promoter", "is_self_genic", "distance",
 ]  # fmt: skip
 # features added for models that use RNA; the first five need RNA counts
 RNA_FEATURES = pd.DataFrame(
     {
-        "feature": ["RNA_meanLogNorm", "RNA_pseudobulkTPM", "RNA_percentCellsDetected", "Kendall",
-                    "ARC.E2G.Score", "ABC.Score", "normalizedATAC_enh"],
-        "input_col": ["mean_log_normalized_rna", "RnaPseudobulkTPM", "RnaDetectedPercent", "Kendall",
-                      "ARC.E2G.Score", "ABC.Score", "normalized_atac_enh"],
-        "second_input": [np.nan] * 7,
-        "aggregate_function": ["mean", "mean", "mean", "max", "mean", "sum", "mean"],
-        "fill_value": [0] * 7,
-        "nice_name": ["Mean log normalized RNA expression", "RNA pseudobulk TPM",
-                      "RNA percent cells detected", "Kendall correlation", "ARC-E2G score",
-                      "ABC score", "ATAC signal at E"],
+        "feature": ["rna_mean_log_norm", "rna_tpm", "rna_pct_cells", "kendall", "arc_e2g_score",
+                    "abc_score", "element_atac_normalized"],
+        "aggregate": ["mean", "mean", "mean", "max", "mean", "sum", "mean"],
+        "fill": [0] * 7,
+        "label": ["Mean log normalized RNA expression", "RNA pseudobulk TPM",
+                  "RNA percent cells detected", "Kendall correlation", "ARC-E2G score",
+                  "ABC score", "ATAC signal at E"],
     }
-)  # fmt: skip
+).assign(input=lambda d: d["feature"], second_input=np.nan)  # fmt: skip
 
 
 def uses_rna(features: Sequence[str]) -> bool:
@@ -41,28 +38,28 @@ def combine_feature_tables(tables: Sequence[pd.DataFrame]) -> pd.DataFrame:
     out = pd.concat(tables, ignore_index=True)
     if uses_rna(out["feature"]):
         extra = RNA_FEATURES
-        if "ABC.Score" in out["feature"].to_numpy():
-            extra = extra[extra["feature"] != "ABC.Score"]
+        if "abc_score" in out["feature"].to_numpy():
+            extra = extra[extra["feature"] != "abc_score"]
         out = pd.concat([out, extra], ignore_index=True)
     return out.drop_duplicates(ignore_index=True)
 
 
 def input_columns(feature_table: pd.DataFrame) -> list[str]:
     """Columns the features are computed from."""
-    cols = pd.concat([feature_table["input_col"], feature_table["second_input"]]).dropna()
+    cols = pd.concat([feature_table["input"], feature_table["second_input"]]).dropna()
     return list(dict.fromkeys(c for c in cols if c))
 
 
 def self_genic(pred: pd.DataFrame, genes: pd.DataFrame) -> np.ndarray:
     """Whether each genic element overlaps the body of its own target gene.
 
-    ``genes`` has the gene ``Ensembl_ID`` with its body ``start`` and ``end``.
+    ``genes`` has the ``gene_id`` with its body ``start`` and ``end``.
     """
-    bounds = genes.drop_duplicates("Ensembl_ID").set_index("Ensembl_ID")[["start", "end"]]
+    bounds = genes.drop_duplicates("gene_id").set_index("gene_id")[["start", "end"]]
     gene_start = bounds["start"].reindex(pred[GENE]).to_numpy()
     gene_end = bounds["end"].reindex(pred[GENE]).to_numpy()
     return (
-        (pred["class"].to_numpy() == "genic")
+        (pred["element_class"].to_numpy() == "genic")
         & (pred["start"].to_numpy() < gene_end)
         & (pred["end"].to_numpy() > gene_start)
     )
@@ -76,7 +73,7 @@ def table(
     """Pairs with the core columns and the features of ``feature_table``, from the predictors.
 
     ``inputs`` is a :class:`sce2g.predictors.Inputs`; ``params`` are passed to the predictors
-    (e.g. ``anchor`` of ``numTSSEnhGene``).
+    (e.g. ``anchor`` of ``n_tss_between``).
     """
     return final_features(
         _inputs_table(inputs, input_columns(feature_table), params), feature_table
@@ -155,8 +152,8 @@ def gene_classes_by_id(gene_classes: pd.DataFrame, genes: pd.DataFrame) -> pd.Da
     """Gene classes keyed by Ensembl ID; classes given by gene name are matched to ``genes``."""
     if GENE in gene_classes:
         return gene_classes
-    ids = genes.drop_duplicates("name").set_index("name")["Ensembl_ID"]
-    out = gene_classes.assign(**{GENE: ids.reindex(gene_classes["TargetGene"]).to_numpy()})
+    ids = genes.drop_duplicates("gene_name").set_index("gene_name")["gene_id"]
+    out = gene_classes.assign(**{GENE: ids.reindex(gene_classes["gene_name"]).to_numpy()})
     return out[out[GENE].notna()].drop_duplicates(GENE)
 
 
@@ -169,18 +166,18 @@ def final_features(df: pd.DataFrame, feature_table: pd.DataFrame) -> pd.DataFram
     second = feature_table["second_input"]
     products = feature_table[second.notna() & (second != "")]
     for row in products.itertuples():
-        out[row.feature] = out[row.input_col] * out[row.second_input]
+        out[row.feature] = out[row.input] * out[row.second_input]
     single = feature_table[~feature_table["feature"].isin(products["feature"])]
-    out = out.rename(columns=dict(zip(single["input_col"], single["feature"], strict=True)))
+    out = out.rename(columns=dict(zip(single["input"], single["feature"], strict=True)))
     fills = {}
-    for row in feature_table.drop_duplicates(["feature", "fill_value"]).itertuples():
+    for row in feature_table.drop_duplicates(["feature", "fill"]).itertuples():
         if row.feature not in out:
             continue
-        if row.fill_value == "mean":
+        if row.fill == "mean":
             values = out[row.feature].to_numpy(np.float64)
             fills[row.feature] = values[np.isfinite(values)].mean()
         else:
-            fills[row.feature] = float(row.fill_value)
+            fills[row.feature] = float(row.fill)
     return out.fillna(fills)
 
 

@@ -14,7 +14,7 @@ from sce2g.abc import _intervals, io
 from sce2g.abc import signal as _signal
 
 ACCESSIBILITY = ("DHS", "ATAC")
-NORMALIZED = {"DHS": "normalized_dhs", "ATAC": "normalized_atac", "H3K27ac": "normalized_h3K27ac"}
+NORMALIZED = {a: f"element_{a.lower()}_normalized" for a in ("DHS", "ATAC", "H3K27ac")}
 Signals = Mapping[str, Sequence[_signal.Source]]
 
 
@@ -31,57 +31,51 @@ def load_signals(
     return _signal.load_all(ordered, cache)
 
 
-def quantify(regions: pd.DataFrame, signals: Signals) -> pd.DataFrame:
-    """Add read counts, RPM, RPKM and their quantiles per file and per assay.
+def quantify(regions: pd.DataFrame, signals: Signals, entity: str) -> pd.DataFrame:
+    """Add reads, RPM, RPKM and RPM and RPKM quantiles per assay, as ``<entity>_<assay>_<measure>``.
 
-    Columns are named ``<assay>.<file>.<measure>`` and ``<assay>.<measure>``; assay values are
-    means over files.
+    Reads are summed over the files of an assay, RPM and RPKM averaged.
     """
     out = regions.copy()
     n = float(len(out))
     length = (out["end"] - out["start"]).astype(float).to_numpy()
     for assay, sources in signals.items():
-        rpm_cols, rpkm_cols = [], []
+        prefix = f"{entity}_{assay.lower()}"
+        reads, rpm, rpkm = 0, 0.0, 0.0
         for source in sources:
-            prefix = f"{assay}.{source.name}"
             counts = _signal.count(source, out)
-            rpm = 1e6 * counts / float(source.total)
-            rpkm = 1e3 * rpm / length
-            out[f"{prefix}.readCount"] = counts
-            out[f"{prefix}.RPM"] = rpm
-            out[f"{prefix}.readCount.quantile"] = _rank(counts) / n
-            out[f"{prefix}.RPM.quantile"] = _rank(rpm) / n
-            out[f"{prefix}.RPKM"] = rpkm
-            out[f"{prefix}.RPKM.quantile"] = _rank(rpkm) / n
-            rpm_cols.append(f"{prefix}.RPM")
-            rpkm_cols.append(f"{prefix}.RPKM")
-        out[f"{assay}.RPM"] = _row_mean(out, rpm_cols)
-        out[f"{assay}.RPM.quantile"] = _rank(out[f"{assay}.RPM"]) / n
-        out[f"{assay}.RPKM"] = _row_mean(out, rpkm_cols)
-        out[f"{assay}.RPKM.quantile"] = _rank(out[f"{assay}.RPKM"]) / n
+            reads = reads + counts
+            rpm_file = 1e6 * counts / float(source.total)
+            rpm = rpm + rpm_file
+            rpkm = rpkm + 1e3 * rpm_file / length
+        out[f"{prefix}_reads"] = reads
+        out[f"{prefix}_rpm"] = rpm / len(sources)
+        out[f"{prefix}_rpm_quantile"] = _rank(out[f"{prefix}_rpm"]) / n
+        out[f"{prefix}_rpkm"] = rpkm / len(sources)
+        out[f"{prefix}_rpkm_quantile"] = _rank(out[f"{prefix}_rpkm"]) / n
     return out
 
 
 def prepare_genes(genes: pd.DataFrame, chrom_sizes: Mapping[str, int]) -> pd.DataFrame:
     """Keep genes inside ``chrom_sizes``, sort them and add the TSS.
 
-    Genes are identified by ``Ensembl_ID`` (version removed), which must be unique; ``name`` is
-    the gene symbol. The TSS is ``start`` on + strand, ``end`` on -.
+    Genes are identified by ``gene_id`` (Ensembl, version removed), which must be unique;
+    ``gene_name`` is the symbol. The TSS is ``start`` on + strand, ``end`` on -.
     """
     genes = genes[_intervals.in_bounds(genes, chrom_sizes)]
     genes = _intervals.sort(genes, chrom_sizes).drop_duplicates(ignore_index=True)
-    genes["Ensembl_ID"] = genes["Ensembl_ID"].astype(str).str.replace(r"\.\d+$", "", regex=True)
-    genes["tss"] = genes["start"].where(genes["strand"] != "-", genes["end"])
-    duplicated = genes["Ensembl_ID"][genes["Ensembl_ID"].duplicated()]
+    genes["gene_id"] = genes["gene_id"].astype(str).str.replace(r"\.\d+$", "", regex=True)
+    genes["gene_tss"] = genes["start"].where(genes["strand"] != "-", genes["end"])
+    duplicated = genes["gene_id"][genes["gene_id"].duplicated()]
     if len(duplicated):
         raise ValueError(f"gene Ensembl IDs are not unique, e.g. {duplicated.iloc[0]!r}")
     return genes
 
 
 def tss_windows(genes: pd.DataFrame, width: int, chrom_sizes: Mapping[str, int]) -> pd.DataFrame:
-    """``tss ± width`` around each gene, clipped to the chromosome."""
-    windows = genes[["chr", "tss", "tss", "name", "score", "strand"]].copy()
-    windows.columns = ["chr", "start", "end", "name", "score", "strand"]
+    """``gene_tss ± width`` around each gene, clipped to the chromosome."""
+    windows = genes[["chr", "gene_tss", "gene_tss", "gene_name", "strand"]].copy()
+    windows.columns = ["chr", "start", "end", "gene_name", "strand"]
     return _intervals.slop(windows, width, chrom_sizes)
 
 
@@ -93,7 +87,6 @@ def genes(
     accessibility: str,
     expression: Sequence[pd.Series] | None = None,
     ubiquitous: Sequence[str] | None = None,
-    cell_type: str | None = None,
     tss_slop: int = 500,
 ) -> pd.DataFrame:
     """Gene table with gene-body and promoter signal and the promoter activity quantile.
@@ -110,45 +103,35 @@ def genes(
         ``"DHS"`` or ``"ATAC"``.
     expression
         Expression tables indexed by Ensembl ID (version removed) or, for genes whose ID is
-        not in a table, gene name; their mean is stored in ``Expression``.
+        not in a table, gene name; their mean is stored in ``gene_expression``.
     ubiquitous
-        Ensembl IDs or names of ubiquitously expressed genes, flagged in ``is_ue``.
-    cell_type
-        Value of the ``cellType`` column.
+        Ensembl IDs or names of ubiquitously expressed genes, flagged in ``gene_is_ubiquitous``.
     tss_slop
         Promoter half-width in bp.
     """
     _check_accessibility(accessibility, signals)
-    out = genes.copy()
+    out = genes.drop(columns="score", errors="ignore")
     if expression:
-        cols = []
-        for i, table in enumerate(expression):
-            col = f"{table.name or f'expression{i}'}.Expression"
-            out[col] = _by_gene(out, table)
-            cols.append(col)
-        out["Expression"] = out[cols].mean(axis=1)
-        out["Expression.quantile"] = out["Expression"].rank(
+        values = pd.DataFrame([_by_gene(out, table) for table in expression]).mean()
+        out["gene_expression"] = values.to_numpy()
+        out["gene_expression_quantile"] = out["gene_expression"].rank(
             method="average", na_option="top", ascending=True, pct=True
         )
     else:
-        out["Expression"] = np.nan
+        out["gene_expression"] = np.nan
     if ubiquitous is not None:
         listed = set(ubiquitous)
-        out["is_ue"] = out["Ensembl_ID"].isin(listed) | (
-            ~out["Ensembl_ID"].isin(listed) & out["name"].isin(listed)
+        out["gene_is_ubiquitous"] = out["gene_id"].isin(listed) | (
+            ~out["gene_id"].isin(listed) & out["gene_name"].isin(listed)
         )
-    out["cellType"] = cell_type
-    body = quantify(out, signals)
-    promoter = quantify(tss_windows(out, tss_slop, chrom_sizes), signals)
-    new = [
-        c for c in promoter.columns if c not in ("chr", "start", "end", "name", "score", "strand")
-    ]
-    promoter = promoter[new].rename(columns=lambda c: f"{c}.TSS1Kb")
+    body = quantify(out, signals, "gene")
+    windows = tss_windows(out, tss_slop, chrom_sizes)
+    promoter = quantify(windows, signals, "promoter").drop(columns=windows.columns)
     out = pd.concat([body, promoter.set_axis(body.index)], axis=1)
-    quantile = 0.0001 + out[f"{accessibility}.RPKM.quantile.TSS1Kb"]
-    if "H3K27ac.RPKM.quantile.TSS1Kb" in out:
-        quantile = (0.0001 + out["H3K27ac.RPKM.quantile.TSS1Kb"]) * quantile
-    out["PromoterActivityQuantile"] = quantile.rank(
+    quantile = 0.0001 + out[f"promoter_{accessibility.lower()}_rpkm_quantile"]
+    if "promoter_h3k27ac_rpkm_quantile" in out:
+        quantile = (0.0001 + out["promoter_h3k27ac_rpkm_quantile"]) * quantile
+    out["promoter_activity_quantile"] = quantile.rank(
         method="average", na_option="top", ascending=True, pct=True
     )
     return out
@@ -162,7 +145,6 @@ def enhancers(
     *,
     accessibility: str,
     qnorm: pd.DataFrame | io.PathLike | None = None,
-    cell_type: str | None = None,
     tss_slop: int = 500,
 ) -> pd.DataFrame:
     """Candidate elements with signal, class, normalized signal and activity.
@@ -181,15 +163,11 @@ def enhancers(
         ``"DHS"`` or ``"ATAC"``.
     qnorm
         Quantile-normalization reference; without it the normalized signal is the RPM.
-    cell_type
-        Value of the ``cellType`` column.
     tss_slop
         Elements within this distance of a TSS are promoters.
     """
     _check_accessibility(accessibility, signals)
-    out = quantify(regions[["chr", "start", "end"]].reset_index(drop=True), signals)
-    if cell_type is not None:
-        out["cellType"] = cell_type
+    out = quantify(regions[["chr", "start", "end"]].reset_index(drop=True), signals, "element")
     out = classify(out, genes, chrom_sizes, tss_slop=tss_slop)
     out = normalize(out, qnorm)
     return add_activity(out, accessibility)
@@ -202,19 +180,20 @@ def classify(
     *,
     tss_slop: int = 500,
 ) -> pd.DataFrame:
-    """Label elements as promoter (near a TSS), genic (in a gene body) or intergenic."""
+    """Label elements as promoter (near a TSS), genic (in a gene body) or intergenic.
+
+    ``overlapping_promoters`` and ``overlapping_genes`` list the IDs of the genes whose promoter or
+    body overlaps the element.
+    """
     out = elements.copy()
-    promoter = _overlapping_symbols(out, tss_windows(genes, tss_slop, chrom_sizes), genes)
-    genic = _overlapping_symbols(out, genes, genes)
+    promoter = _overlapping_genes(out, tss_windows(genes, tss_slop, chrom_sizes), genes)
+    genic = _overlapping_genes(out, genes, genes)
     cls = np.where(promoter != "", "promoter", np.where(genic != "", "genic", "intergenic"))
-    out["class"] = cls
-    out["isPromoterElement"] = cls == "promoter"
-    out["isGenicElement"] = cls == "genic"
-    out["isIntergenicElement"] = cls == "intergenic"
-    out["promoterSymbol"] = promoter
-    out["genicSymbol"] = genic
-    out["name"] = (
-        out["class"]
+    out["element_class"] = cls
+    out["overlapping_promoters"] = promoter
+    out["overlapping_genes"] = genic
+    out["element_id"] = (
+        out["element_class"]
         + "|"
         + out["chr"]
         + ":"
@@ -228,27 +207,28 @@ def classify(
 def normalize(elements: pd.DataFrame, reference: pd.DataFrame | io.PathLike | None) -> pd.DataFrame:
     """Quantile-normalize assay RPMs to a reference, separately for promoters and the rest.
 
-    Adds ``normalized_<assay>``; without a reference it equals the RPM.
+    Adds ``element_<assay>_normalized``; without a reference it equals the RPM. The reference has
+    ``element_class`` (``promoter``, ``nonpromoter``), ``rank`` and ``<assay>_rpm`` columns; ATAC
+    uses ``dhs_rpm`` when it has no ``atac_rpm``.
     """
     out = elements.copy()
-    assays = [a for a in NORMALIZED if f"{a}.RPM" in out]
+    assays = [a for a in NORMALIZED if f"element_{a.lower()}_rpm" in out]
     if reference is None:
         for assay in assays:
-            out[NORMALIZED[assay]] = out[f"{assay}.RPM"]
+            out[NORMALIZED[assay]] = out[f"element_{assay.lower()}_rpm"]
         return out
     if not isinstance(reference, pd.DataFrame):
         reference = pd.read_csv(reference, sep="\t")
     reference = reference.copy()
-    is_promoter = (out["class"] == "promoter").to_numpy()
+    is_promoter = (out["element_class"] == "promoter").to_numpy()
     for assay in assays:
-        col = f"{assay}.RPM"
+        col = f"{assay.lower()}_rpm"
         if col not in reference and assay == "ATAC":
-            reference[col] = reference["DHS.RPM"]
+            reference[col] = reference["dhs_rpm"]
         for group, rows in (("promoter", is_promoter), ("nonpromoter", ~is_promoter)):
-            ref = reference[reference["enh_class"] == group]
+            ref = reference[reference["element_class"] == group]
             n = int(rows.sum())
-            quantile = _rank(out.loc[rows, col]) / n
-            out.loc[rows, f"{col}{group}.quantile"] = quantile
+            quantile = _rank(out.loc[rows, f"element_{assay.lower()}_rpm"]) / n
             values = _interp_extrapolate(
                 ref["rank"].to_numpy(float), ref[col].to_numpy(float), (1 - quantile) * n
             )
@@ -260,12 +240,10 @@ def add_activity(elements: pd.DataFrame, accessibility: str) -> pd.DataFrame:
     """Activity: geometric mean of normalized accessibility and H3K27ac, or accessibility alone."""
     out = elements.copy()
     access = NORMALIZED[accessibility]
-    if "H3K27ac.RPM" in out:
-        out["activity_base"] = np.sqrt(out["normalized_h3K27ac"] * out[access])
-        out["activity_base_no_qnorm"] = np.sqrt(out["H3K27ac.RPM"] * out[f"{accessibility}.RPM"])
+    if "element_h3k27ac_rpm" in out:
+        out["element_activity"] = np.sqrt(out["element_h3k27ac_normalized"] * out[access])
     else:
-        out["activity_base"] = out[access]
-        out["activity_base_no_qnorm"] = out[f"{accessibility}.RPM"]
+        out["element_activity"] = out[access]
     return out
 
 
@@ -276,9 +254,9 @@ def expressed(
     activity_quantile_cutoff: float = 0.3,
 ) -> pd.Series:
     """Genes with expression ≥ cutoff, or without expression and an active promoter."""
-    expr = genes["Expression"].astype(float)
+    expr = genes["gene_expression"].astype(float)
     return (expr >= expression_cutoff) | (
-        expr.isna() & (genes["PromoterActivityQuantile"] >= activity_quantile_cutoff)
+        expr.isna() & (genes["promoter_activity_quantile"] >= activity_quantile_cutoff)
     )
 
 
@@ -299,9 +277,9 @@ def _by_gene(genes: pd.DataFrame, table: pd.Series) -> np.ndarray:
     index = table.index.astype(str).str.replace(r"\.\d+$", "", regex=True)
     by_id = pd.Series(table.to_numpy(), index=index)
     by_id = by_id[~by_id.index.duplicated()]
-    values = genes["Ensembl_ID"].map(by_id).astype(float)
-    missing = values.isna() & ~genes["Ensembl_ID"].isin(by_id.index)
-    values[missing] = genes.loc[missing, "name"].map(table).astype(float)
+    values = genes["gene_id"].map(by_id).astype(float)
+    missing = values.isna() & ~genes["gene_id"].isin(by_id.index)
+    values[missing] = genes.loc[missing, "gene_name"].map(table).astype(float)
     return values.to_numpy()
 
 
@@ -309,17 +287,10 @@ def _rank(values) -> np.ndarray:
     return pd.Series(np.asarray(values, dtype=float)).rank().to_numpy()
 
 
-def _row_mean(df: pd.DataFrame, cols: Sequence[str]) -> np.ndarray:
-    total = df[cols[0]].to_numpy(float)
-    for col in cols[1:]:
-        total = total + df[col].to_numpy(float)
-    return total / len(cols)
-
-
-def _overlapping_symbols(elements: pd.DataFrame, features: pd.DataFrame, genes: pd.DataFrame):
-    """Sorted, comma-separated symbols of the features overlapping each element."""
+def _overlapping_genes(elements: pd.DataFrame, features: pd.DataFrame, genes: pd.DataFrame):
+    """Sorted, comma-separated gene IDs of the features overlapping each element."""
     ie, ig = _intervals.overlap_pairs(elements, features)
-    pairs = sorted(set(zip(ie.tolist(), genes["name"].to_numpy()[ig].tolist(), strict=True)))
+    pairs = sorted(set(zip(ie.tolist(), genes["gene_id"].to_numpy()[ig].tolist(), strict=True)))
     out = np.full(len(elements), "", dtype=object)
     for element, group in itertools.groupby(pairs, key=operator.itemgetter(0)):
         out[element] = ",".join(symbol for _, symbol in group)

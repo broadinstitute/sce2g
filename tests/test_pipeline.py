@@ -43,16 +43,14 @@ def test_write_table_chunks_round_trip(tmp_path, monkeypatch):
 
 
 def test_stats_leave_out_promoters():
-    pred = pd.DataFrame(
-        {"TargetGeneEnsembl_ID": ["A", "A", "B", "C"], "E2G.Score.qnorm": [0.5, 0.2, 0, 0.9]}
-    )
+    pred = pd.DataFrame({"gene_id": ["A", "A", "B", "C"], "e2g_score_qnorm": [0.5, 0.2, 0, 0.9]})
     hits = pd.DataFrame(
         {
             "chr": "chr1",
             "start": [0, 0, 100],
             "end": [50, 50, 300],
-            "TargetGeneEnsembl_ID": ["A", "C", "C"],
-            "class": ["genic", "genic", "promoter"],
+            "gene_id": ["A", "C", "C"],
+            "element_class": ["genic", "genic", "promoter"],
             "distance": [10.0, 30.0, 5.0],
         }
     )
@@ -146,6 +144,6 @@ def test_run_cluster_thresholds_on_score_column(tmp_path, monkeypatch):
     monkeypatch.setattr(predict, "cluster", lambda *a, **kw: seen.update(kw))
     monkeypatch.setattr(pipeline, "write", lambda *a: None)
     spec = io.ClusterSpec("a", tmp_path / "f.tsv.gz")
-    config = pipeline.Config([spec], results_dir=tmp_path, score_column="E2G.Score.cv.qnorm")
+    config = pipeline.Config([spec], results_dir=tmp_path, score_column="e2g_score_cv_qnorm")
     pipeline.run_cluster(config, spec)
-    assert seen["score_column"] == "E2G.Score.cv.qnorm"
+    assert seen["score_column"] == "e2g_score_cv_qnorm"

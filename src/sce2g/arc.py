@@ -10,15 +10,15 @@ import pandas as pd
 from sce2g import _intervals
 from sce2g.features import GENE
 
-EXPRESSION = ["mean_log_normalized_rna", "RnaDetectedPercent", "RnaPseudobulkTPM"]
+EXPRESSION = ["rna_mean_log_norm", "rna_pct_cells", "rna_tpm"]
 
 
 def max_kendall(pred: pd.DataFrame, kendall: pd.DataFrame) -> np.ndarray:
     """Largest Kendall correlation of the peaks overlapping each element, for the same gene."""
-    kendall = kendall[kendall["Kendall"].notna()].reset_index(drop=True)
+    kendall = kendall[kendall["kendall"].notna()].reset_index(drop=True)
     ia, ib = _intervals.overlap_by_gene(pred.reset_index(drop=True), kendall)
     out = np.full(len(pred), np.nan)
-    np.fmax.at(out, ia, kendall["Kendall"].to_numpy()[ib])
+    np.fmax.at(out, ia, kendall["kendall"].to_numpy()[ib])
     return out
 
 
@@ -47,12 +47,14 @@ def integrate(abc: np.ndarray, kendall: np.ndarray) -> np.ndarray:
     return out
 
 
-def arc_predictions(pred: pd.DataFrame, kendall: pd.DataFrame, abc_column: str) -> pd.DataFrame:
-    """ABC predictions with ``Kendall``, ``ARC.E2G.Score`` and the gene expression metrics."""
+def arc_predictions(
+    pred: pd.DataFrame, kendall: pd.DataFrame, abc_column: str = "abc_score"
+) -> pd.DataFrame:
+    """ABC predictions with ``kendall``, ``arc_e2g_score`` and the gene expression metrics."""
     out = pred.copy(deep=False)
-    out["Kendall"] = max_kendall(out, kendall)
-    out["ARC.E2G.Score"] = integrate(out[abc_column].to_numpy(), out["Kendall"].to_numpy())
-    genes = kendall[kendall["Kendall"].notna()].drop_duplicates(GENE)
+    out["kendall"] = max_kendall(out, kendall)
+    out["arc_e2g_score"] = integrate(out[abc_column].to_numpy(), out["kendall"].to_numpy())
+    genes = kendall[kendall["kendall"].notna()].drop_duplicates(GENE)
     values = gene_values(genes.set_index(GENE)[EXPRESSION], out[GENE].to_numpy())
     for col in EXPRESSION:
         out[col] = values[col].to_numpy()

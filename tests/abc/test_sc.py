@@ -22,7 +22,7 @@ def test_predict_groups_with_macs3(mini, groups):
         mini / "fragments.tsv.gz", groups, genes=mini / "genes.bed", tss=mini / "tss.bed"
     )
     assert set(pred["group"]) == {"g1", "g2"}
-    assert (pred["ABC.Score"] > 0.013).all()
+    assert (pred["abc_score"] > 0.013).all()
     links = sc.link_matrix(pred, group="g1")
     assert links.shape[0] == len(
         pred[pred["group"] == "g1"][["chr", "start", "end"]].drop_duplicates()
@@ -118,8 +118,8 @@ def test_link_matrix():
             "chr": ["chr1", "chr1", "chr1", "chr2"],
             "start": [10, 10, 10, 5],
             "end": [20, 20, 20, 9],
-            "TargetGeneEnsembl_ID": ["B", "B", "A", "A"],
-            "ABC.Score": [0.1, 0.3, 0.2, 0.4],
+            "gene_id": ["B", "B", "A", "A"],
+            "abc_score": [0.1, 0.3, 0.2, 0.4],
         }
     )
     links = sc.link_matrix(pred)

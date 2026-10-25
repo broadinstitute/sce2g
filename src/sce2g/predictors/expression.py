@@ -4,9 +4,9 @@ import pandas as pd
 
 from sce2g.predictors import arc_e2g
 
-COLUMNS = ("mean_log_normalized_rna", "RnaPseudobulkTPM", "RnaDetectedPercent")
+COLUMNS = ("rna_mean_log_norm", "rna_tpm", "rna_pct_cells")
 NEEDS = ("pairs", "arc")
-VERSION = 1
+VERSION = 2
 AGGREGATE = dict.fromkeys(COLUMNS, "mean")
 FILL = dict.fromkeys(COLUMNS, 0)
 PARAMS = {}

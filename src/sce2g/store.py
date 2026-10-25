@@ -49,7 +49,12 @@ class Store:
         for name in TABLES:
             table = getattr(inputs, name)
             if name == "arc" and table is not None:
-                keep = ["name", GENE, *predictors.arc_e2g.COLUMNS, *predictors.expression.COLUMNS]
+                keep = [
+                    "element_id",
+                    GENE,
+                    *predictors.arc_e2g.COLUMNS,
+                    *predictors.expression.COLUMNS,
+                ]
                 table = table[[c for c in keep if c in table]]
             if table is not None:
                 table.reset_index(drop=True).to_parquet(store.root / "inputs" / f"{name}.parquet")
@@ -142,8 +147,8 @@ class Store:
     ) -> list[str]:
         """Add columns of ``table`` to the pairs; returns the column names added.
 
-        ``table`` is keyed by pair (``chr``, ``start``, ``end``, ``TargetGeneEnsembl_ID``), by
-        element (``chr``, ``start``, ``end``) or by gene (``TargetGeneEnsembl_ID``, one row per
+        ``table`` is keyed by pair (``chr``, ``start``, ``end``, ``gene_id``), by
+        element (``chr``, ``start``, ``end``) or by gene (``gene_id``, one row per
         gene). Its other columns are the values, unless ``columns`` names them. Pair and element
         tables are matched by overlap, and the values of several overlapping rows are combined
         with ``aggregate`` (``mean``, ``max``, ``min``, ``sum``); pairs without a match get
@@ -157,7 +162,7 @@ class Store:
         pairs = pd.read_parquet(self.root / "pairs.parquet", columns=["chr", "start", "end", GENE])
         if keys == [GENE]:
             if table[GENE].duplicated().any():
-                raise ValueError("duplicate TargetGeneEnsembl_ID values: give one row per gene")
+                raise ValueError("duplicate gene_id values: give one row per gene")
             rows = pd.Index(table[GENE]).get_indexer(pairs[GENE])
             values = pd.DataFrame(
                 {c: table[c].reset_index(drop=True).reindex(rows).to_numpy() for c in columns}
@@ -169,9 +174,7 @@ class Store:
                 pairs, table.reset_index(drop=True), columns, how, by_gene=kind == "pair"
             )
         else:
-            raise ValueError(
-                "table needs chr/start/end (element or pair) or TargetGeneEnsembl_ID columns"
-            )
+            raise ValueError("table needs chr/start/end (element or pair) or gene_id columns")
         fills = fill if isinstance(fill, Mapping) else dict.fromkeys(columns, fill)
         for column, value in fills.items():
             if value is not None:

@@ -177,7 +177,6 @@ def quantify(
 @click.option("--hic-resolution", default=5000, show_default=True)
 @click.option("--gamma", type=float, help="Powerlaw exponent of the sample.")
 @click.option("--scale", type=float, help="Powerlaw scale of the sample.")
-@click.option("--cell-type")
 @click.option("--include-chry", is_flag=True, help="Also score chrY.")
 @click.option("-o", "--outdir", required=True, type=click.Path())
 def predict(
@@ -188,7 +187,6 @@ def predict(
     hic_resolution,
     gamma,
     scale,
-    cell_type,
     include_chry,
     outdir,
 ) -> None:
@@ -205,11 +203,10 @@ def predict(
         hic=contact.HiC(hic, resolution=hic_resolution) if hic else None,
         gamma=gamma or contact.DEFAULT_GAMMA,
         scale=scale or contact.DEFAULT_SCALE,
-        cell_type=cell_type,
         include_chry=include_chry,
     )
     Path(outdir).mkdir(parents=True, exist_ok=True)
-    expressed = pred["TargetGeneIsExpressed"].to_numpy(bool)
+    expressed = pred["gene_is_expressed"].to_numpy(bool)
     outputs = {
         Path(outdir) / "EnhancerPredictionsAllPutative.tsv.gz": expressed,
         Path(outdir) / "EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz": ~expressed,
@@ -220,7 +217,7 @@ def predict(
 @main.command("filter")
 @click.argument("predictions", nargs=-1, required=True, type=click.Path(exists=True))
 @click.option("--threshold", required=True, type=float)
-@click.option("--score-column", default="ABC.Score", show_default=True)
+@click.option("--score-column", default="abc_score", show_default=True)
 @click.option("--no-self-promoters", is_flag=True)
 @click.option("-o", "--out", required=True, type=click.Path())
 def filter_(predictions, threshold, score_column, no_self_promoters, out) -> None:

@@ -9,8 +9,8 @@ against the existing models in a few lines.
 | Module | Columns |
 |---|---|
 | `abc_scores` | `ABC.Score`, `powerlaw.Score`, contacts, `distance`, element and promoter activity |
-| `num_tss_enh_gene` | `numTSSEnhGene`: TSS regions between element and gene (parameter `anchor`) |
-| `num_candidate_enh_gene` | `numCandidateEnhGene`: candidate elements between element and gene |
+| `n_tss_between` | `numTSSEnhGene`: TSS regions between element and gene (parameter `anchor`) |
+| `n_elements_between` | `numCandidateEnhGene`: candidate elements between element and gene |
 | `nearby_elements` | `numNearbyEnhancers`, `sumNearbyEnhancers`: elements within 5 kb (parameter `distance`) |
 | `gene_classes` | `is_ubiquitous_uniform`, `P2PromoterClass` |
 | `expression` | RNA metrics of the gene (multiome) |

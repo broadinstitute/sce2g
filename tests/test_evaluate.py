@@ -35,9 +35,9 @@ def test_evaluation_is_reproducible():
 
 def test_feature_table_uses_predictor_defaults():
     table = evaluate.feature_table(
-        ["numTSSEnhGene", "ABC.Score", "my_score"], aggregate={"my_score": "max"}
+        ["n_tss_between", "abc_score", "my_score"], aggregate={"my_score": "max"}
     )
-    assert table.set_index("feature")["aggregate_function"].to_dict() == {
-        "numTSSEnhGene": "max", "ABC.Score": "sum", "my_score": "max"
+    assert table.set_index("feature")["aggregate"].to_dict() == {
+        "n_tss_between": "max", "abc_score": "sum", "my_score": "max"
     }  # fmt: skip
-    assert (table["fill_value"] == 0).all()
+    assert (table["fill"] == 0).all()

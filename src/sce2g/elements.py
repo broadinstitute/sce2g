@@ -68,6 +68,6 @@ def abc(
     enhancers = activity.enhancers(
         cand, signals, gene_table, chrom_sizes, accessibility="ATAC", qnorm=ref.qnorm
     )
-    pred = predict.run(enhancers, gene_activity, accessibility="ATAC", hic=hic, cell_type=name)
-    pred["isSelfGenic"] = features.self_genic(pred, gene_table)
+    pred = predict.run(enhancers, gene_activity, accessibility="ATAC", hic=hic)
+    pred["is_self_genic"] = features.self_genic(pred, gene_table)
     return ABC(cluster_peaks, cand, enhancers, gene_activity, pred)

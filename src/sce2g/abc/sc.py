@@ -148,7 +148,7 @@ def predict_groups(
             accessibility="ATAC",
             qnorm=ref.qnorm if qnorm is None else qnorm,
         )
-        pred = predict.run(enh, genes_q, accessibility="ATAC", hic=hic, cell_type=str(group))
+        pred = predict.run(enh, genes_q, accessibility="ATAC", hic=hic)
         if not keep_all:
             pred = score.filter_predictions(pred, cutoff)
         tables.append(pred.assign(group=str(group)))
@@ -159,7 +159,7 @@ def predict_groups(
 
 
 def link_matrix(
-    pred: pd.DataFrame, *, score_column: str = "ABC.Score", group: str | None = None
+    pred: pd.DataFrame, *, score_column: str = "abc_score", group: str | None = None
 ) -> pd.DataFrame:
     """Sparse element-by-gene (Ensembl ID) table of scores (0 where there is no prediction)."""
     from scipy import sparse
@@ -168,7 +168,7 @@ def link_matrix(
         pred = pred[pred["group"] == group]
     element = pred["chr"] + ":" + pred["start"].astype(str) + "-" + pred["end"].astype(str)
     rows, elements = pd.factorize(element, sort=True)
-    cols, genes = pd.factorize(pred["TargetGeneEnsembl_ID"], sort=True)
+    cols, genes = pd.factorize(pred["gene_id"], sort=True)
     scores = pd.DataFrame({"row": rows, "col": cols, "score": pred[score_column].to_numpy()})
     keep = (rows >= 0) & (cols >= 0) & scores["score"].notna().to_numpy()
     best = scores[keep].groupby(["row", "col"])["score"].max().reset_index()
@@ -176,7 +176,7 @@ def link_matrix(
         (best["score"], (best["row"], best["col"])), shape=(len(elements), len(genes))
     )
     out = pd.DataFrame.sparse.from_spmatrix(matrix, index=elements, columns=genes).fillna(0.0)
-    return out.rename_axis(index="element", columns="TargetGeneEnsembl_ID")
+    return out.rename_axis(index="element", columns="gene_id")
 
 
 def write_tracks(

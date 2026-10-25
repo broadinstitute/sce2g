@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from sce2g import arc, elements, features, kendall, matrix, reference, rna
+from sce2g import legacy as column_names
 from sce2g.abc import _intervals, io, regions
 from sce2g.abc import predict as abc_predict
 from sce2g.abc import signal as sig
@@ -47,10 +48,6 @@ class Cluster:
 
     def file(self, relative: str) -> Path:
         return self.golden / relative
-
-    @property
-    def abc_column(self) -> str:
-        return "powerlaw.Score" if self.hic is None else "ABC.Score"
 
 
 def chr22_clusters() -> dict[str, Cluster]:
@@ -160,11 +157,11 @@ def legacy_predict(enhancers, genes, **kwargs):
 
 def legacy_self_genic(pred, genes):
     """isSelfGenic tested whether the element contains the whole gene."""
-    bounds = genes.drop_duplicates("name").set_index("name")[["start", "end"]]
-    gene_start = bounds["start"].reindex(pred["TargetGene"]).to_numpy()
-    gene_end = bounds["end"].reindex(pred["TargetGene"]).to_numpy()
+    bounds = genes.drop_duplicates("gene_name").set_index("gene_name")[["start", "end"]]
+    gene_start = bounds["start"].reindex(pred["gene_name"]).to_numpy()
+    gene_end = bounds["end"].reindex(pred["gene_name"]).to_numpy()
     return (
-        (pred["class"].to_numpy() == "genic")
+        (pred["element_class"].to_numpy() == "genic")
         & (pred["start"].to_numpy() <= gene_start)
         & (pred["end"].to_numpy() >= gene_end)
     )
@@ -188,9 +185,9 @@ def legacy_pairs(peaks: pd.DataFrame, pred: pd.DataFrame) -> pd.DataFrame:
     """Peak-gene pairs from closed-interval overlaps, as GenomicRanges on BED coordinates."""
     out = _PAIRS(peaks.assign(end=peaks["end"] + 1), pred.assign(end=pred["end"] + 1))
     out["end"] -= 1
-    out["PeakName"] = out["chr"] + "-" + out["start"].astype(str) + "-" + out["end"].astype(str)
-    out["PairName"] = out["PeakName"] + "_" + out["TargetGene"]
-    return out.sort_values("PairName", kind="stable").reset_index(drop=True)
+    out["peak_id"] = out["chr"] + "-" + out["start"].astype(str) + "-" + out["end"].astype(str)
+    name = out["peak_id"] + "_" + out["gene_name"]
+    return out.iloc[np.argsort(name.to_numpy(str), kind="stable")].reset_index(drop=True)
 
 
 _PAIRS = kendall.pairs
@@ -229,9 +226,9 @@ def _hic(cluster: Cluster):
 def run_kendall(cluster: Cluster, abc: elements.ABC, *, legacy: bool = True) -> pd.DataFrame:
     """Kendall correlations of the cluster's peak-gene pairs, with the legacy cell order."""
     peaks = io.read_narrowpeak(cluster.file("Peaks/macs2_peaks.narrowPeak.sorted"))
-    expressed = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
+    expressed = abc.pred[abc.pred["gene_is_expressed"].astype(bool)]
     pairs = (legacy_pairs if legacy else kendall.pairs)(peaks, expressed)
-    unique = pairs.drop_duplicates("PeakName")[["chr", "start", "end"]]
+    unique = pairs.drop_duplicates("peak_id")[["chr", "start", "end"]]
     counts = rna.read_counts(cluster.rna)
     cells = matrix.select_cells(list(counts.cells), 20_000)
     shift = 1 if legacy else 0
@@ -248,7 +245,7 @@ def legacy_gene_values(table: pd.DataFrame, genes) -> pd.DataFrame:
 
     ``table`` and ``genes`` use Ensembl IDs; they are compared by their names in the annotation.
     """
-    names_of = io.read_genes(GENES).set_index("Ensembl_ID")["name"]
+    names_of = io.read_genes(GENES).set_index("gene_id")["gene_name"]
     out = _legacy_name_lookup(
         table.set_axis(names_of.reindex(table.index).to_numpy()),
         names_of.reindex(genes).to_numpy(),
@@ -274,19 +271,16 @@ def _legacy_name_lookup(table: pd.DataFrame, genes) -> pd.DataFrame:
     return out.set_axis(pd.Index(genes))
 
 
-def run_arc(
-    abc: elements.ABC, kendall_table: pd.DataFrame, *, legacy: bool = True,
-    abc_column: str = "powerlaw.Score",
-) -> pd.DataFrame:  # fmt: skip
+def run_arc(abc: elements.ABC, kendall_table: pd.DataFrame, *, legacy: bool = True) -> pd.DataFrame:
     """ARC-E2G of the expressed-gene pairs, from the text files legacy steps exchanged."""
-    pred = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
+    pred = abc.pred[abc.pred["gene_is_expressed"].astype(bool)]
     if not legacy:
-        return arc.arc_predictions(pred, kendall_table, abc_column)
+        return arc.arc_predictions(pred, kendall_table)
     with (
         mock.patch.object(arc, "max_kendall", legacy_max_kendall),
         mock.patch.object(arc, "gene_values", legacy_gene_values),
     ):
-        return arc.arc_predictions(round_trip(pred), fwrite.table(kendall_table), abc_column)
+        return arc.arc_predictions(round_trip(pred), fwrite.table(kendall_table))
 
 
 def feature_table(cluster: Cluster) -> pd.DataFrame:
@@ -296,7 +290,7 @@ def feature_table(cluster: Cluster) -> pd.DataFrame:
 def run_activity_only(cluster: Cluster, abc: elements.ABC, *, legacy: bool = True) -> pd.DataFrame:
     """ENCODE-rE2G activity-only features of the expressed-gene pairs."""
     sizes = io.read_chrom_sizes(reference.load("hg38").chrom_sizes)
-    pred = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
+    pred = abc.pred[abc.pred["gene_is_expressed"].astype(bool)]
     elements_table = abc.enhancers
     if legacy:
         pred, elements_table = round_trip(pred), round_trip(elements_table)
@@ -304,7 +298,8 @@ def run_activity_only(cluster: Cluster, abc: elements.ABC, *, legacy: bool = Tru
         pred, feature_table(cluster), tss_regions=io.read_bed(TSS), elements=elements_table,
         chrom_sizes=sizes,
         gene_classes=features.gene_classes_by_id(
-            pd.read_csv(GENE_CLASSES, sep="\t"), io.read_genes(GENES)
+            column_names.rename(pd.read_csv(GENE_CLASSES, sep="\t"), "gene_classes"),
+            io.read_genes(GENES),
         ),
         tss_anchor="far" if legacy else "midpoint",
     )  # fmt: skip
@@ -312,15 +307,15 @@ def run_activity_only(cluster: Cluster, abc: elements.ABC, *, legacy: bool = Tru
 
 _OVERLAP_BY_GENE = features._overlap_by_gene
 EXTERNAL = [
-    "mean_log_normalized_rna",
-    "RnaPseudobulkTPM",
-    "RnaDetectedPercent",
-    "Kendall",
-    "ARC.E2G.Score",
+    "rna_mean_log_norm",
+    "rna_tpm",
+    "rna_pct_cells",
+    "kendall",
+    "arc_e2g_score",
 ]
 EXTERNAL_AGGREGATE = {
-    "mean_log_normalized_rna": "mean", "RnaPseudobulkTPM": "mean", "RnaDetectedPercent": "mean",
-    "Kendall": "max", "ARC.E2G.Score": "mean",
+    "rna_mean_log_norm": "mean", "rna_tpm": "mean", "rna_pct_cells": "mean",
+    "kendall": "max", "arc_e2g_score": "mean",
 }  # fmt: skip
 
 

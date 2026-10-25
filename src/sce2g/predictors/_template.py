@@ -21,5 +21,5 @@ def compute(inputs, scale: int = 1000) -> pd.DataFrame:
     pairs = inputs.pairs
     mid = (pairs["start"].to_numpy() + pairs["end"].to_numpy()) / 2
     return pd.DataFrame(
-        {"template_distance_kb": np.abs(mid - pairs["TargetGeneTSS"].to_numpy()) / scale}
+        {"template_distance_kb": np.abs(mid - pairs["gene_tss"].to_numpy()) / scale}
     )

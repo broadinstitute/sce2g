@@ -268,16 +268,16 @@ def round_trip(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def legacy_gene_stats(filtered: pd.DataFrame, threshold: float, score_column: str) -> pd.DataFrame:
-    keys = ["chr", "TargetGene", "TargetGeneTSS"]
+    keys = ["chr", "gene_name", "gene_tss"]
     summ1 = filtered.groupby(keys).agg(
-        geneIsExpressed=("TargetGeneIsExpressed", lambda x: set(x).pop()),
-        geneFailed=(score_column, lambda x: all(np.isnan(x))),
-        nEnhancersConsidered=("name", "count"),
+        gene_is_expressed=("gene_is_expressed", lambda x: set(x).pop()),
+        gene_is_unscored=(score_column, lambda x: all(np.isnan(x))),
+        n_elements=("element_id", "count"),
     )
     summ2 = (
-        filtered.loc[filtered["class"] != "promoter"]
+        filtered.loc[filtered["element_class"] != "promoter"]
         .groupby(keys)
-        .agg(nDistalEnhancersPredicted=(score_column, lambda x: sum(x > threshold)))
+        .agg(n_distal_links=(score_column, lambda x: sum(x > threshold)))
     )
     return summ1.merge(summ2, left_index=True, right_index=True).reset_index()
 
@@ -347,35 +347,46 @@ def run(sample: Sample, *, shims: bool = True) -> Result:
             p.stop()
     hic = contact.HiC(sample.hic) if sample.hic else None
     enh_in, genes_in = (round_trip(enh), round_trip(gene_table)) if shims else (enh, gene_table)
-    pred = predict.run(
-        enh_in, genes_in, accessibility=sample.accessibility, hic=hic, cell_type=sample.name
-    )
+    pred = predict.run(enh_in, genes_in, accessibility=sample.accessibility, hic=hic)
     overlap = score.variant_overlap(pred, sizes)
     pred_in = round_trip(pred) if shims else pred
     filtered = score.filter_predictions(pred_in, sample.threshold)
     if shims:
-        stats = legacy_gene_stats(filtered, sample.threshold, "ABC.Score")
+        stats = legacy_gene_stats(filtered, sample.threshold, "abc_score")
     else:
         stats = score.gene_stats(pred_in, sample.threshold)
+    enh = gene_symbols(enh, gene_table)
     gene_table, pred, overlap, filtered, stats = (
         restore_ids(t) for t in (gene_table, pred, overlap, filtered, stats)
     )
-    gene_table = gene_table.assign(symbol=gene_table["name"])  # legacy GeneList column
     return Result(cand, enh, gene_table, pred, overlap, filtered, stats)
+
+
+def gene_symbols(enh: pd.DataFrame, genes: pd.DataFrame) -> pd.DataFrame:
+    """Overlapping genes as the unique gene symbols legacy writes, instead of IDs."""
+    names = dict(zip(genes["gene_id"], genes["gene_name"], strict=True))
+
+    def symbols(ids: str) -> str:
+        return ",".join(sorted({names[i] for i in ids.split(",")})) if ids else ""
+
+    out = enh.copy()
+    for col in ("overlapping_promoters", "overlapping_genes"):
+        out[col] = out[col].map(symbols)
+    return out
 
 
 def legacy_unique_ids(genes: pd.DataFrame) -> pd.DataFrame:
     """Legacy gene tables give some genes the same Ensembl ID; tell them apart by name."""
-    shared = genes["Ensembl_ID"].duplicated(keep=False)
+    shared = genes["gene_id"].duplicated(keep=False)
     return genes.assign(
-        Ensembl_ID=genes["Ensembl_ID"].where(~shared, genes["Ensembl_ID"] + "|" + genes["name"])
+        gene_id=genes["gene_id"].where(~shared, genes["gene_id"] + "|" + genes["gene_name"])
     )
 
 
 def restore_ids(table: pd.DataFrame) -> pd.DataFrame:
     """Ensembl IDs as written in the legacy gene table (see :func:`legacy_unique_ids`)."""
     out = table.copy(deep=False)
-    for col in ("Ensembl_ID", "TargetGeneEnsembl_ID"):
+    for col in ("gene_id", "overlapping_promoters", "overlapping_genes"):
         if col in out:
-            out[col] = out[col].astype(str).str.split("|").str[0]
+            out[col] = out[col].astype(str).str.replace(r"\|[^,]*", "", regex=True)
     return out

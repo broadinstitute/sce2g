@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from sce2g import features
-from sce2g.predictors import num_tss_enh_gene
+from sce2g.predictors import n_tss_between
 
 
 def pairs():
@@ -13,12 +13,12 @@ def pairs():
             "chr": "chr1",
             "start": [100, 400, 2000],
             "end": [300, 600, 2200],
-            "TargetGene": ["A", "A", "A"],
-            "TargetGeneTSS": [1000, 1000, 1000],
+            "gene_name": ["A", "A", "A"],
+            "gene_tss": [1000, 1000, 1000],
         }
     )
     mid = (pred["start"] + pred["end"]) / 2
-    pred["distance"] = np.abs(mid - pred["TargetGeneTSS"])
+    pred["distance"] = np.abs(mid - pred["gene_tss"])
     return pred
 
 
@@ -38,14 +38,14 @@ def tss(*positions):
         ("end", [2, 2, 2]),  # 300-1000, 600-1000, 1000-2200
     ],
 )
-def test_num_tss_enh_gene_anchors(anchor, expected):
+def test_n_tss_between_anchors(anchor, expected):
     regions = tss(150, 700, 1000, 2100)
-    assert num_tss_enh_gene.count(pairs(), regions, anchor=anchor).tolist() == expected
+    assert n_tss_between.count(pairs(), regions, anchor=anchor).tolist() == expected
 
 
-def test_num_tss_enh_gene_rejects_unknown_anchor():
+def test_n_tss_between_rejects_unknown_anchor():
     with pytest.raises(ValueError, match="anchor"):
-        num_tss_enh_gene.count(pairs(), tss(1000), anchor="center")
+        n_tss_between.count(pairs(), tss(1000), anchor="center")
 
 
 def test_self_genic_is_overlap_with_own_gene():
@@ -53,12 +53,12 @@ def test_self_genic_is_overlap_with_own_gene():
         {
             "start": [100, 900, 5000, 100],
             "end": [600, 1100, 5500, 600],
-            "class": ["genic", "genic", "genic", "intergenic"],
-            "TargetGene": ["G", "G", "G", "G"],
-            "TargetGeneEnsembl_ID": ["ENSG1", "ENSG1", "ENSG1", "ENSG1"],
+            "element_class": ["genic", "genic", "genic", "intergenic"],
+            "gene_name": ["G", "G", "G", "G"],
+            "gene_id": ["ENSG1", "ENSG1", "ENSG1", "ENSG1"],
         }
     )
-    genes = pd.DataFrame({"name": ["G"], "Ensembl_ID": ["ENSG1"], "start": [500], "end": [1000]})
+    genes = pd.DataFrame({"gene_name": ["G"], "gene_id": ["ENSG1"], "start": [500], "end": [1000]})
     assert features.self_genic(pred, genes).tolist() == [True, True, False, False]
 
 
@@ -80,11 +80,9 @@ def test_rna_counts_from_anndata():
 def test_rna_gene_ids_from_ids_or_names():
     from sce2g import rna
 
-    genes = pd.DataFrame({"name": ["A", "B", "C"], "Ensembl_ID": ["E1", "E2", "E3"]})
+    genes = pd.DataFrame({"gene_name": ["A", "B", "C"], "gene_id": ["E1", "E2", "E3"]})
     counts = rna.Counts(None, np.array(["A", "B", "X"], dtype=object), np.array([]))
-    names = pd.DataFrame(
-        {"gene_ref_name": ["A", "B", "B", "X"], "Ensembl_ID": ["E1", "E2", "E9", "E3"]}
-    )
+    names = pd.DataFrame({"gene_name": ["A", "B", "B", "X"], "gene_id": ["E1", "E2", "E9", "E3"]})
     assert rna.gene_ids(counts, genes, names).tolist() == ["E1", "E2", "E3"]
     counts.gene_ids = np.array(["E1.4", "E5", "E3"], dtype=object)
     assert rna.gene_ids(counts, genes).tolist() == ["E1", None, "E3"]
@@ -137,13 +135,13 @@ def test_10x_readers_keep_gene_expression_only(tmp_path):
 @pytest.mark.parametrize(
     ("names", "expected"),
     [
-        (["ABC.Score", "normalizedATAC_enh"], False),
-        (["ABC.Score", "RNA_pseudobulkTPM"], True),
-        (["Kendall"], True),
+        (["abc_score", "element_atac_normalized"], False),
+        (["abc_score", "rna_tpm"], True),
+        (["kendall"], True),
     ],
 )
 def test_uses_rna_also_adds_rna_features(names, expected):
     table = pd.DataFrame({"feature": names})
     assert features.uses_rna(names) is expected
     combined = features.combine_feature_tables([table])
-    assert ("RNA_meanLogNorm" in combined["feature"].to_numpy()) is expected
+    assert ("rna_mean_log_norm" in combined["feature"].to_numpy()) is expected

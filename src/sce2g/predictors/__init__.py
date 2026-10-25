@@ -28,15 +28,15 @@ from sce2g.predictors import (
     arc_e2g,
     expression,
     gene_classes,
+    n_elements_between,
+    n_tss_between,
     nearby_elements,
-    num_candidate_enh_gene,
-    num_tss_enh_gene,
 )
 
 MODULES = (
     abc_scores,
-    num_candidate_enh_gene,
-    num_tss_enh_gene,
+    n_elements_between,
+    n_tss_between,
     nearby_elements,
     gene_classes,
     expression,

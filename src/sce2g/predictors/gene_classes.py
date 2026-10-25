@@ -4,9 +4,9 @@ import pandas as pd
 
 from sce2g.features import GENE
 
-COLUMNS = ("is_ubiquitous_uniform", "P2PromoterClass")
+COLUMNS = ("gene_is_ubiquitous_uniform", "promoter_is_p2")
 NEEDS = ("pairs", "gene_classes")
-VERSION = 1
+VERSION = 2
 AGGREGATE = dict.fromkeys(COLUMNS, "max")
 FILL = dict.fromkeys(COLUMNS, 0)
 PARAMS = {}

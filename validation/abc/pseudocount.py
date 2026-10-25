@@ -34,7 +34,7 @@ genes = activity.prepare_genes(
 gene_table = activity.genes(genes, signals, sizes, accessibility="DHS")
 enh = activity.enhancers(cand, signals, genes, sizes, accessibility="DHS", qnorm=ref.qnorm)
 hic = contact.HiC(HIC)
-key = ["chr", "start", "end", "TargetGene"]
+key = ["chr", "start", "end", "gene_name"]
 base = None
 for distance in (5_000, 100_000, 1_000_000):
     pred = predict.run(enh, gene_table, accessibility="DHS", hic=hic, pseudocount_distance=distance)

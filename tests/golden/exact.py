@@ -5,17 +5,20 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from sce2g import legacy
 from tests.golden import fwrite
 
 BOOL = {"TRUE": "True", "FALSE": "False", "True": "True", "False": "False"}
 
 
-def compare(ours: pd.DataFrame, path, keys, *, written_by: str = "fwrite", ignore=()) -> list[str]:
+def compare(
+    ours: pd.DataFrame, path, keys, *, written_by: str = "fwrite", ignore=(), names="pairs"
+) -> list[str]:
     """Columns whose values differ, with counts; floats are compared after the writer's rounding.
 
     Legacy floats are parsed correctly rounded, so equal values mean equal text.
     """
-    old = read(path)
+    old = read(path, names)
     report = [f"rows ours={len(ours)} legacy={len(old)}"]
     missing = [c for c in old.columns if c not in ours.columns and c not in ignore]
     if missing:
@@ -72,8 +75,9 @@ def rounded(ours: pd.DataFrame, path, keys, *, ignore=()) -> list[str]:
     return report
 
 
-def read(path) -> pd.DataFrame:
-    """A legacy table, floats parsed correctly rounded; ``NA``, ``NaN`` and empty fields missing."""
+def read(path, names: str | None = "pairs") -> pd.DataFrame:
+    """A legacy table with sce2g names (:func:`sce2g.legacy.rename` with table ``names``), floats
+    parsed correctly rounded; ``NA``, ``NaN`` and empty fields missing."""
     import pyarrow.csv as pacsv
 
     table = pacsv.read_csv(
@@ -84,7 +88,7 @@ def read(path) -> pd.DataFrame:
             true_values=["TRUE", "True", "true"], false_values=["FALSE", "False", "false"],
         ),
     )  # fmt: skip
-    return table.to_pandas()
+    return legacy.rename(table.to_pandas(), names) if names else table.to_pandas()
 
 
 def _differ(a: pd.Series, b: pd.Series) -> np.ndarray:

@@ -27,9 +27,9 @@ def benchmark(scores: pd.DataFrame, crispr: pd.DataFrame, tss: pd.DataFrame, col
     table = pd.DataFrame(
         {
             "feature": [column],
-            "input_col": [column],
-            "aggregate_function": ["max"],
-            "fill_value": [0],
+            "input": [column],
+            "aggregate": ["max"],
+            "fill": [0],
         }
     )
     merged, missing = train.crispr_overlap(scores, crispr, table, tss)
@@ -86,20 +86,20 @@ def main(outdir, crispr_path, *fragment_files):
     crispr = train.read_crispr(crispr_path)
     tss = io.read_genes(reference.load().tss)
     shipped = model.Model.load(MODEL)
-    report["shipped"] = benchmark(result.predictions[MODEL], crispr, tss, "E2G.Score")
+    report["shipped"] = benchmark(result.predictions[MODEL], crispr, tss, "e2g_score")
     merged, _ = train.crispr_overlap(result.features, crispr, shipped.feature_table, tss)
     data = train.for_training(merged, tss)
     t = time.perf_counter()
     fit = train.fit(data, shipped.feature_table)
     report["fit_s"] = time.perf_counter() - t
     log(f"fitted on {len(data)} CRISPR pairs")
-    held_out = fit.predictions[fit.predictions["E2G.Score"].notna()]
+    held_out = fit.predictions[fit.predictions["e2g_score"].notna()]
     y = held_out["Regulated"].astype(bool).astype(int)
     report["training"] = {
         "pairs": len(data), "positives": int(data["Regulated"].astype(bool).sum()),
-        "AUPRC_cv": train.auprc(y, held_out["E2G.Score"]),
-        "precision_at_70_recall_cv": train.precision_at_recall(y, held_out["E2G.Score"]),
-        "threshold_70_recall": train.threshold_at_recall(y, held_out["E2G.Score"]),
+        "AUPRC_cv": train.auprc(y, held_out["e2g_score"]),
+        "precision_at_70_recall_cv": train.precision_at_recall(y, held_out["e2g_score"]),
+        "threshold_70_recall": train.threshold_at_recall(y, held_out["e2g_score"]),
     }  # fmt: skip
     report["coefficients"] = pd.DataFrame(
         {"feature": shipped.features, "shipped": shipped.coef, "fitted": fit.coef}

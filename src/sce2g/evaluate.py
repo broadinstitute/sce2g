@@ -51,8 +51,8 @@ def feature_table(
             how, value = added.get(column, ("mean", 0))
         how = (aggregate or {}).get(column, how)
         value = (fill or {}).get(column, value)
-        rows.append({"feature": column, "input_col": column, "second_input": np.nan,
-                     "aggregate_function": how, "fill_value": 0 if value is None else value})  # fmt: skip
+        rows.append({"feature": column, "input": column, "second_input": np.nan,
+                     "aggregate": how, "fill": 0 if value is None else value})  # fmt: skip
     return pd.DataFrame(rows)
 
 
@@ -61,8 +61,8 @@ def crispr_data(
 ) -> pd.DataFrame:
     """CRISPR pairs with a known outcome and the features of ``table`` from overlapping pairs.
 
-    ``pairs`` has ``chr``, ``start``, ``end``, ``TargetGeneEnsembl_ID`` and the feature columns;
-    ``tss`` is a gene table with ``name`` and ``Ensembl_ID`` (see :func:`sce2g.train.crispr_overlap`).
+    ``pairs`` has ``chr``, ``start``, ``end``, ``gene_id`` and the feature columns;
+    ``tss`` is a gene table with ``gene_name`` and ``gene_id`` (see :func:`sce2g.train.crispr_overlap`).
     """
     merged, _ = train.crispr_overlap(pairs, crispr, table, tss)
     return train.for_training(merged, tss)
@@ -87,7 +87,7 @@ def evaluate(
         name: train.fit(data, feature_table(cols), epsilon=epsilon)
         for name, cols in feature_sets.items()
     }
-    scores = pd.DataFrame({name: f.predictions["E2G.Score"].to_numpy() for name, f in fits.items()})
+    scores = pd.DataFrame({name: f.predictions["e2g_score"].to_numpy() for name, f in fits.items()})
     keep = scores.notna().all(axis=1).to_numpy()
     y = data["Regulated"].astype(bool).to_numpy()[keep]
     scores = scores[keep].reset_index(drop=True)

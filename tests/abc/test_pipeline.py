@@ -91,10 +91,11 @@ def test_run_mini_from_legacy_peaks(tmp_path, mini):
         assert out.exists()
     new = pd.read_csv(run.predictions("EnhancerPredictionsAllPutative.tsv.gz"), sep="\t")
     old = read_text(legacy / "EnhancerPredictionsAllPutative.tsv.gz").to_pandas()
-    keys = ["chr", "start", "end", "TargetGene"]
-    merged = new.merge(old[[*keys, "ABC.Score"]].astype({"start": int, "end": int}), on=keys)
+    keys = ["chr", "start", "end", "gene_name"]
+    old = old.rename(columns={"TargetGene": "gene_name", "ABC.Score": "abc_score"})
+    merged = new.merge(old[[*keys, "abc_score"]].astype({"start": int, "end": int}), on=keys)
     assert len(merged) == len(old)
-    assert (merged["ABC.Score_x"].map("{:.6f}".format) == merged["ABC.Score_y"]).all()
+    assert (merged["abc_score_x"].map("{:.6f}".format) == merged["abc_score_y"]).all()
 
 
 def test_bed_peaks(tmp_path, mini):

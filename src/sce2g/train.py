@@ -37,15 +37,15 @@ def crispr_overlap(
     """CRISPR pairs with the features of the predicted pairs overlapping them.
 
     Genes are matched by Ensembl ID: the CRISPR table's ``measuredGeneEnsemblId`` if it has one,
-    else the ID of its ``measuredGeneSymbol`` in ``tss`` (a gene table with ``name`` and
-    ``Ensembl_ID``, see :func:`sce2g.abc.io.read_genes`); pairs of other genes are dropped.
+    else the ID of its ``measuredGeneSymbol`` in ``tss`` (a gene table with ``gene_name`` and
+    ``gene_id``, see :func:`sce2g.abc.io.read_genes`); pairs of other genes are dropped.
     Features of several overlapping pairs are aggregated with the feature table's
-    ``aggregate_function``; with ``fill``, missing values get its ``fill_value``. Returns the
+    ``aggregate``; with ``fill=True``, missing values get the table's ``fill``. Returns the
     CRISPR pairs with an overlap and those without.
     """
     table = feature_table[feature_table["feature"].isin(features.columns)]
     cols = list(dict.fromkeys(table["feature"]))
-    agg = dict(zip(table["feature"], table["aggregate_function"], strict=True))
+    agg = dict(zip(table["feature"], table["aggregate"], strict=True))
     crispr = with_gene_ids(crispr, tss)
     a = pd.DataFrame(
         {
@@ -67,7 +67,7 @@ def crispr_overlap(
     missing = crispr.drop(index=np.unique(ia)).reset_index(drop=True)
     for col in cols:
         missing[col] = np.nan
-    ref = tss[["Ensembl_ID", "start", "end"]].drop_duplicates("Ensembl_ID")
+    ref = tss[["gene_id", "start", "end"]].drop_duplicates("gene_id")
     ref = ref.set_axis([GENE, "startTSS_ref", "endTSS_ref"], axis=1)
     merged = merged.merge(ref, on=GENE, how="left")
     missing = missing.merge(ref, on=GENE, how="left")
@@ -77,13 +77,13 @@ def crispr_overlap(
 
 
 def with_gene_ids(crispr: pd.DataFrame, genes: pd.DataFrame) -> pd.DataFrame:
-    """CRISPR pairs of genes in ``genes`` with their ``TargetGeneEnsembl_ID``."""
-    known = pd.Index(genes["Ensembl_ID"])
+    """CRISPR pairs of genes in ``genes`` with their ``gene_id``."""
+    known = pd.Index(genes["gene_id"])
     if "measuredGeneEnsemblId" in crispr:
         ids = crispr["measuredGeneEnsemblId"].astype(str).str.replace(r"\.\d+$", "", regex=True)
         ids = ids.where(ids.isin(known))
     else:
-        by_name = genes.drop_duplicates("name").set_index("name")["Ensembl_ID"]
+        by_name = genes.drop_duplicates("gene_name").set_index("gene_name")["gene_id"]
         ids = by_name.reindex(crispr["measuredGeneSymbol"]).set_axis(crispr.index)
     out = crispr.assign(**{GENE: ids.to_numpy(object)})
     return out[out[GENE].notna()].reset_index(drop=True)
@@ -92,14 +92,14 @@ def with_gene_ids(crispr: pd.DataFrame, genes: pd.DataFrame) -> pd.DataFrame:
 def fill_values(features: pd.DataFrame, feature_table: pd.DataFrame) -> dict[str, float]:
     """Fill value of each feature; ``mean`` is the mean of its finite values in ``features``."""
     out = {}
-    for row in feature_table.drop_duplicates(["feature", "fill_value"]).itertuples():
+    for row in feature_table.drop_duplicates(["feature", "fill"]).itertuples():
         if row.feature not in features:
             continue
-        if row.fill_value == "mean":
+        if row.fill == "mean":
             values = features[row.feature].to_numpy(np.float64)
             out[row.feature] = values[np.isfinite(values)].mean()
         else:
-            out[row.feature] = float(row.fill_value)
+            out[row.feature] = float(row.fill)
     return out
 
 
@@ -110,10 +110,10 @@ def for_training(merged: pd.DataFrame, genes: pd.DataFrame) -> pd.DataFrame:
             "chrom": "chr",
             "chromStart": "start",
             "chromEnd": "end",
-            "measuredGeneSymbol": "TargetGene",
+            "measuredGeneSymbol": "gene_name",
         }
     )
-    out = out[out["Regulated"].notna() & out[GENE].isin(genes["Ensembl_ID"])]
+    out = out[out["Regulated"].notna() & out[GENE].isin(genes["gene_id"])]
     return out.reset_index(drop=True)
 
 
@@ -135,13 +135,13 @@ class Fit:
     ) -> _model.Model:  # fmt: skip
         """The fitted model; the threshold defaults to 70 % recall of the held-out scores."""
         if score_threshold is None:
-            data = self.predictions[self.predictions["E2G.Score"].notna()]
+            data = self.predictions[self.predictions["e2g_score"].notna()]
             if data.empty:
                 raise ValueError(
                     "no held-out scores (pairs on one chromosome, or every fold skipped); "
                     "give score_threshold"
                 )
-            score_threshold = threshold_at_recall(data["Regulated"], data["E2G.Score"])
+            score_threshold = threshold_at_recall(data["Regulated"], data["e2g_score"])
             if score_threshold is None:
                 raise ValueError("held-out scores never reach 70 % recall; give score_threshold")
         return _model.Model(
@@ -151,7 +151,7 @@ class Fit:
         )  # fmt: skip
 
     def scores(self, features: pd.DataFrame) -> np.ndarray:
-        """``E2G.Score`` of the full model for a feature table (e.g. genome-wide features)."""
+        """``e2g_score`` of the full model for a feature table (e.g. genome-wide features)."""
         m = self.model("_", qnorm_reference=pd.DataFrame(), score_threshold=0.0)
         return m.score(_model.fill(features))
 
@@ -159,17 +159,17 @@ class Fit:
 def fit(data: pd.DataFrame, feature_table: pd.DataFrame, *, epsilon: float = 0.01) -> Fit:
     """Logistic regression on ``log(|x| + epsilon)``, on all pairs and leaving out each chromosome.
 
-    ``E2G.Score`` of each pair comes from the model trained without its chromosome and
-    ``E2G.Score_full`` from the model trained on all pairs. Pairs of chromosomes without a
-    held-out model (one chromosome, or one class without it) get NaN ``E2G.Score``.
+    ``e2g_score`` of each pair comes from the model trained without its chromosome and
+    ``e2g_score_full`` from the model trained on all pairs. Pairs of chromosomes without a
+    held-out model (one chromosome, or one class without it) get NaN ``e2g_score``.
     """
     data = data.reset_index(drop=True).copy()
     x = np.log(np.abs(data.loc[:, feature_table["feature"]].to_numpy(np.float64)) + epsilon)
     y = data["Regulated"].to_numpy().astype(np.float64)
     coef, intercept = logistic_regression(x, y)
-    data["E2G.Score_full"] = _model._probability(x, coef, intercept)
+    data["e2g_score_full"] = _model._probability(x, coef, intercept)
     chroms = data["chr"].to_numpy()
-    data["E2G.Score"] = np.nan
+    data["e2g_score"] = np.nan
     cv, rows = {}, []
     if len(np.unique(chroms)) > 1:
         for chrom in np.unique(chroms):
@@ -179,8 +179,8 @@ def fit(data: pd.DataFrame, feature_table: pd.DataFrame, *, epsilon: float = 0.0
                 continue
             cv[chrom] = logistic_regression(x[~test], y[~test])
             scores = _model._probability(x, *cv[chrom])
-            data.loc[test, "E2G.Score"] = scores[test]
-            rows.append(_fold_metrics(chrom, y, test, scores, data["E2G.Score_full"]))
+            data.loc[test, "e2g_score"] = scores[test]
+            rows.append(_fold_metrics(chrom, y, test, scores, data["e2g_score_full"]))
     return Fit(feature_table, coef, intercept, epsilon, cv, data, pd.DataFrame(rows))
 
 

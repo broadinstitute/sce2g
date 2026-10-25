@@ -66,11 +66,11 @@ def write_gtf(path):
 
 def test_genes_from_gtf(tmp_path):
     genes = reference.genes_from_gtf(write_gtf(tmp_path / "test.gtf.gz"))
-    assert genes["name"].tolist() == ["A", "B", "PAR"]
+    assert genes["gene_name"].tolist() == ["A", "B", "PAR"]
     assert genes["start"].tolist() == [200, 2000, 7000]
     assert genes["end"].tolist() == [900, 3000, 8000]
     assert genes["chr"].tolist() == ["chr1", "chr1", "chrX"]
-    assert genes["Ensembl_ID"].tolist() == ["ENSG01", "ENSG02", "ENSG04"]
+    assert genes["gene_id"].tolist() == ["ENSG01", "ENSG02", "ENSG04"]
     assert genes.attrs["duplicates_dropped"] == 1
     tss = reference.tss_regions(genes)
     assert tss["start"].tolist() == [0, 2750, 6750]
@@ -87,7 +87,7 @@ def test_pipeline_gencode(tmp_path, ref):
     config = pipeline.load_config(tmp_path / "config.yaml")
     pipeline.prepare_gencode(config)
     genes = io.read_genes(config.genes)
-    assert genes["name"].tolist() == ["A", "PAR"]
+    assert genes["gene_name"].tolist() == ["A", "PAR"]
     assert config.annotation["gene_types"] == ["protein_coding"]
     assert config.annotation["source"] == str(gtf)
     assert len(config.annotation["sha256"]) == 64
@@ -103,7 +103,7 @@ def test_gencode_files_depend_on_gene_types(tmp_path, ref):
             biosamples=[], results_dir=str(tmp_path), gencode=str(gtf), gene_types=types
         )
         pipeline.prepare_gencode(config)
-        names[types] = io.read_genes(config.genes)["name"].tolist()
+        names[types] = io.read_genes(config.genes)["gene_name"].tolist()
     assert names == {
         ("protein_coding",): ["A", "PAR"],
         ("protein_coding", "lncRNA"): ["A", "B", "PAR"],

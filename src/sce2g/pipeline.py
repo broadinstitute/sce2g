@@ -28,7 +28,7 @@ class Config:
     gtf: Path | None = None
     genes: Path | None = None
     tss: Path | None = None
-    score_column: str = "E2G.Score.qnorm"
+    score_column: str = "e2g_score_qnorm"
     models: Sequence[str] = field(default_factory=lambda: list(predict.DEFAULT_MODELS))
 
 
@@ -66,7 +66,7 @@ def load_config(path: io.PathLike, root: io.PathLike | None = None) -> Config:
         gtf=file("gene_annotations"),
         genes=file("genes"),
         tss=file("gene_TSS500"),
-        score_column=raw.get("final_score_col", "E2G.Score.qnorm"),
+        score_column=raw.get("final_score_col", "e2g_score_qnorm"),
     )
 
 
@@ -138,7 +138,7 @@ def write(
     (root / "Neighborhoods").mkdir(exist_ok=True)
     abc_io.write_table(abc.enhancers, root / "Neighborhoods" / "EnhancerList.txt", threads=threads)
     abc_io.write_table(abc.genes, root / "Neighborhoods" / "GeneList.txt", threads=threads)
-    expressed = abc.pred["TargetGeneIsExpressed"].astype(bool).to_numpy()
+    expressed = abc.pred["gene_is_expressed"].astype(bool).to_numpy()
     pairs = root / "Predictions"
     big(abc.pred[expressed], pairs / "EnhancerPredictionsAllPutative.parquet")
     big(abc.pred[~expressed], pairs / "EnhancerPredictionsAllPutativeNonExpressedGenes.parquet")
@@ -170,9 +170,7 @@ def write(
             umi_count=result.umi_count,
         )  # fmt: skip
         io.write_table(stats, out / f"{label}_stats.tsv")
-        genes = qc.gene_list(
-            abc.genes, pred, name, expression=expression, tpm_threshold=m.tpm_threshold
-        )
+        genes = qc.gene_list(abc.genes, pred, expression=expression)
         io.write_table(genes, out / "scE2G_gene_list.tsv.gz", threads=threads)
         if element_list is None:
             element_list = qc.element_list(abc.enhancers, pred)

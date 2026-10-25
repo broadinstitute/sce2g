@@ -51,7 +51,7 @@ def cluster(
     hic=None,
     cv: bool = False,
     tss_anchor: str = "midpoint",
-    score_column: str = "E2G.Score.qnorm",
+    score_column: str = "e2g_score_qnorm",
     store=None,
     workdir=None,
     threads: int | None = None,
@@ -66,7 +66,7 @@ def cluster(
         RNA counts of the cluster (AnnData, :class:`sce2g.rna.Counts` or a file), for models that
         use Kendall correlations and ARC-E2G. Without them, those models are skipped.
     name
-        Cluster name, used in the ``CellType`` column.
+        Cluster name.
     models
         Model names from the reference directory (``sce2g models``), model directories or
         loaded models.
@@ -86,10 +86,10 @@ def cluster(
     hic
         Hi-C contacts (:class:`sce2g.abc.contact.HiC`); without them contact is the powerlaw.
     cv
-        Also compute held-out-chromosome scores (``E2G.Score.cv``).
+        Also compute held-out-chromosome scores (``e2g_score_cv``).
     tss_anchor
-        Element position that ``numTSSEnhGene`` counts from (see
-        :func:`sce2g.predictors.num_tss_enh_gene.count`).
+        Element position that ``n_tss_between`` counts from (see
+        :func:`sce2g.predictors.n_tss_between.count`).
     score_column
         Score that pairs are thresholded on (legacy ``final_score_col``).
     store
@@ -119,7 +119,7 @@ def cluster(
         fragments, name=name, genes=genes, tss=tss, chrom_sizes=sizes,
         cluster_peaks=peaks, hic=hic, workdir=workdir, threads=threads,
     )  # fmt: skip
-    pred = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
+    pred = abc.pred[abc.pred["gene_is_expressed"].astype(bool)]
     table = features.combine_feature_tables([m.feature_table for m in loaded])
     inputs = predictors.Inputs(
         pred.reset_index(drop=True), elements=abc.enhancers, tss=tss, chrom_sizes=sizes,
@@ -135,7 +135,7 @@ def cluster(
             cells = [c for c in cells if c in present]
         cells = matrix.select_cells(cells, max_cells)
         pairs = kendall.pairs(abc.peaks, pred)
-        unique = pairs.drop_duplicates("PeakName")[["chr", "start", "end"]]
+        unique = pairs.drop_duplicates("peak_id")[["chr", "start", "end"]]
         access = matrix.accessibility(fragments, unique, cells)
         names = rna.gene_names(gtf) if gtf is not None and counts.gene_ids is None else None
         ids = rna.gene_ids(counts, genes, names)
@@ -144,8 +144,7 @@ def cluster(
             pairs, used, access, gene_ids=ids, threads=threads
         )
         result.umi_count = int(used.matrix.sum())
-        abc_column = "ABC.Score" if hic is not None else "powerlaw.Score"
-        result.arc = arc.arc_predictions(pred, result.kendall, abc_column)
+        result.arc = arc.arc_predictions(pred, result.kendall)
         result.cells = cells
         inputs.arc = result.arc
     params = {"anchor": tss_anchor}

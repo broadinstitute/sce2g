@@ -168,10 +168,10 @@ def genes_from_gtf(path: str | Path, gene_types: Sequence[str] = GENE_TYPES) -> 
             "chr": unique["chr"],
             "start": unique["start"].astype(np.int64) - 1,
             "end": unique["end"].astype(np.int64),
-            "name": unique["gene_name"],
+            "gene_name": unique["gene_name"],
             "score": 0,
             "strand": unique["strand"],
-            "Ensembl_ID": unique["gene_id"].str.split(".").str[0],
+            "gene_id": unique["gene_id"].str.split(".").str[0],
             "gene_type": unique["gene_type"],
         }
     ).reset_index(drop=True)

@@ -4,6 +4,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from sce2g import legacy as names
 from sce2g.abc import activity, signal
 from tests.abc import legacy_reference as legacy
 
@@ -44,8 +45,9 @@ def test_normalize_matches_legacy(ref):
         }
     )
     table = pd.read_csv(ref.qnorm, sep="\t")
-    got = activity.normalize(df, table)
-    want = legacy.run_qnorm(df.copy(), table.copy())
+    old_table = table.rename(columns={v: k for k, v in names.TABLES["qnorm"].items()})
+    got = activity.normalize(names.rename(df, "elements"), table)
+    want = names.rename(legacy.run_qnorm(df.copy(), old_table), "elements")
     for col in want.columns:
         np.testing.assert_array_equal(got[col].to_numpy(), want[col].to_numpy(), err_msg=col)
 
@@ -53,11 +55,11 @@ def test_normalize_matches_legacy(ref):
 def test_quantify_formulas():
     regions = pd.DataFrame({"chr": ["chr1"] * 3, "start": [0, 100, 300], "end": [100, 300, 400]})
     src = reads(["chr1"] * 4, [10, 50, 150, 350], [20, 60, 160, 360], total=1e6)
-    out = activity.quantify(regions, {"DHS": [src]})
-    assert out["DHS.f.bam.readCount"].tolist() == [2, 1, 1]
-    np.testing.assert_allclose(out["DHS.RPM"], [2, 1, 1])
-    np.testing.assert_allclose(out["DHS.RPKM"], [20, 5, 10])
-    np.testing.assert_allclose(out["DHS.RPKM.quantile"], [1, 1 / 3, 2 / 3])
+    out = activity.quantify(regions, {"DHS": [src, src]}, "element")
+    assert out["element_dhs_reads"].tolist() == [4, 2, 2]
+    np.testing.assert_allclose(out["element_dhs_rpm"], [2, 1, 1])
+    np.testing.assert_allclose(out["element_dhs_rpkm"], [20, 5, 10])
+    np.testing.assert_allclose(out["element_dhs_rpkm_quantile"], [1, 1 / 3, 2 / 3])
 
 
 def test_prepare_genes_tss_and_checks(hg38_sizes):
@@ -66,16 +68,16 @@ def test_prepare_genes_tss_and_checks(hg38_sizes):
             "chr": ["chr1", "chr1", "chrUn", "chr1"],
             "start": [100, 500, 5, 100],
             "end": [200, 900, 50, 200],
-            "name": ["A", "B", "C", "A"],
+            "gene_name": ["A", "B", "C", "A"],
             "score": 0,
             "strand": ["+", "-", "+", "+"],
-            "Ensembl_ID": ["ENSG1", "ENSG2", "ENSG3", "ENSG1"],
+            "gene_id": ["ENSG1", "ENSG2", "ENSG3", "ENSG1"],
             "gene_type": "protein_coding",
         }
     )
     out = activity.prepare_genes(genes, hg38_sizes)
-    assert out["name"].tolist() == ["A", "B"]
-    assert out["tss"].tolist() == [100, 900]
+    assert out["gene_name"].tolist() == ["A", "B"]
+    assert out["gene_tss"].tolist() == [100, 900]
     genes.loc[3, "start"] = 101
     with pytest.raises(ValueError, match="not unique"):
         activity.prepare_genes(genes, hg38_sizes)
@@ -85,9 +87,8 @@ def test_tss_windows_are_clipped():
     genes = pd.DataFrame(
         {
             "chr": ["chr1", "chr1"],
-            "tss": [100, 99_900],
-            "name": ["A", "B"],
-            "score": 0,
+            "gene_tss": [100, 99_900],
+            "gene_name": ["A", "B"],
             "strand": "+",
         }
     )
@@ -101,9 +102,9 @@ def test_classify_priority_and_symbols():
             "chr": ["chr1"] * 3,
             "start": [1000, 1000, 5000],
             "end": [3000, 2500, 9000],
-            "name": ["G2", "G1", "G3"],
-            "tss": [1000, 1000, 9000],
-            "score": 0,
+            "gene_name": ["G2", "G1", "G3"],
+            "gene_id": ["E2", "E1", "E3"],
+            "gene_tss": [1000, 1000, 9000],
             "strand": ["+", "+", "-"],
         }
     )
@@ -111,29 +112,31 @@ def test_classify_priority_and_symbols():
         {"chr": ["chr1"] * 3, "start": [800, 2000, 20_000], "end": [1200, 2100, 20_500]}
     )
     out = activity.classify(elements, genes, SIZES)
-    assert out["class"].tolist() == ["promoter", "genic", "intergenic"]
-    assert out["promoterSymbol"].tolist() == ["G1,G2", "", ""]
-    assert out["genicSymbol"].tolist() == ["G1,G2", "G1,G2", ""]
-    assert out["name"].iloc[0] == "promoter|chr1:800-1200"
+    assert out["element_class"].tolist() == ["promoter", "genic", "intergenic"]
+    assert out["overlapping_promoters"].tolist() == ["E1,E2", "", ""]
+    assert out["overlapping_genes"].tolist() == ["E1,E2", "E1,E2", ""]
+    assert out["element_id"].iloc[0] == "promoter|chr1:800-1200"
 
 
 def test_activity_geometric_mean():
     df = pd.DataFrame(
         {
-            "normalized_dhs": [4.0],
-            "normalized_h3K27ac": [9.0],
-            "DHS.RPM": [1.0],
-            "H3K27ac.RPM": [4.0],
+            "element_dhs_normalized": [4.0],
+            "element_h3k27ac_normalized": [9.0],
+            "element_dhs_rpm": [1.0],
+            "element_h3k27ac_rpm": [4.0],
         }
     )
     out = activity.add_activity(df, "DHS")
-    assert out["activity_base"].tolist() == [6.0]
-    assert out["activity_base_no_qnorm"].tolist() == [2.0]
+    assert out["element_activity"].tolist() == [6.0]
 
 
 def test_expressed():
     genes = pd.DataFrame(
-        {"Expression": [2.0, 0.5, np.nan, np.nan], "PromoterActivityQuantile": [0, 1, 0.5, 0.1]}
+        {
+            "gene_expression": [2.0, 0.5, np.nan, np.nan],
+            "promoter_activity_quantile": [0, 1, 0.5, 0.1],
+        }
     )
     assert activity.expressed(genes).tolist() == [True, False, True, False]
 
@@ -149,14 +152,14 @@ def test_genes_are_identified_by_ensembl_id(hg38_sizes):
             "chr": "chr1",
             "start": [100, 500, 900],
             "end": [200, 600, 1000],
-            "name": ["A", "A", "B"],
+            "gene_name": ["A", "A", "B"],
             "score": 0,
             "strand": "+",
-            "Ensembl_ID": ["ENSG1.3", "ENSG2", "ENSG3"],
+            "gene_id": ["ENSG1.3", "ENSG2", "ENSG3"],
             "gene_type": "protein_coding",
         }
     )
     out = activity.prepare_genes(genes, hg38_sizes)
-    assert out["Ensembl_ID"].tolist() == ["ENSG1", "ENSG2", "ENSG3"]
+    assert out["gene_id"].tolist() == ["ENSG1", "ENSG2", "ENSG3"]
     table = pd.Series({"ENSG2.1": 5.0, "B": 7.0, "A": 1.0})
     assert activity._by_gene(out, table).tolist() == [1.0, 5.0, 7.0]

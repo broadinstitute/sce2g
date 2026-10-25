@@ -5,7 +5,7 @@ from sce2g.abc import qc
 
 
 def test_prediction_metrics_without_pairs():
-    pred = pd.DataFrame(columns=["chr", "start", "end", "TargetGeneEnsembl_ID", "distance"])
+    pred = pd.DataFrame(columns=["chr", "start", "end", "gene_id", "distance"])
     metrics, tables = qc.prediction_metrics(pred, ["chr1"])
     assert metrics["NumEnhancers"] == 0
     assert np.isnan(metrics["EG10th"])

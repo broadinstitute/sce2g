@@ -7,55 +7,33 @@ import pandas as pd
 
 from sce2g.features import GENE
 
-RNA_METRICS = {
-    "mean_log_normalized_rna": "RNA_meanLogNorm",
-    "RnaPseudobulkTPM": "RNA_pseudobulkTPM",
-    "RnaDetectedPercent": "RNA_percentCellsDetected",
-}
+RNA_METRICS = ["rna_mean_log_norm", "rna_tpm", "rna_pct_cells"]
 
 
 def expression_metrics(gene_expression: pd.DataFrame) -> pd.DataFrame:
-    """Per-gene RNA metrics with the column names of the feature table."""
-    out = gene_expression.rename(columns=RNA_METRICS).rename_axis(GENE).reset_index()
-    return out[[GENE, *RNA_METRICS.values()]]
+    """Per-gene RNA metrics, keyed by ``gene_id``."""
+    return gene_expression.rename_axis(GENE).reset_index()[[GENE, *RNA_METRICS]]
 
 
 def gene_list(
-    genes: pd.DataFrame,
-    pred: pd.DataFrame,
-    cluster: str,
-    *,
-    expression: pd.DataFrame | None = None,
-    tpm_threshold: float = 0,
+    genes: pd.DataFrame, pred: pd.DataFrame, *, expression: pd.DataFrame | None = None
 ) -> pd.DataFrame:
-    """ABC genes with their prediction features and whether they were considered.
+    """ABC genes with their gene features and, with RNA, their RNA metrics.
 
-    ``expression`` is :func:`expression_metrics` of the cluster, when it has RNA.
+    ``expression`` is :func:`expression_metrics` of the cluster.
     """
-    drop = [c for c in genes.columns if c in ("is_ue", "Expression", "cellType") or "RPKM" in c]
-    cols = [c for c in ("normalizedATAC_prom", "ubiqExpressed") if c in pred]
-    found = pred[[GENE, *cols]].drop_duplicates(GENE).rename(columns={GENE: "Ensembl_ID"})
-    out = genes.drop(columns=drop)
-    out["removed_by_promoter_activity"] = ~out["Ensembl_ID"].isin(found["Ensembl_ID"])
-    out = out.merge(found, on="Ensembl_ID", how="left")
-    out["CellType"] = cluster
-    if expression is None:
-        out["considered_for_predictions"] = ~out["removed_by_promoter_activity"]
-        return out
-    out = out.merge(expression.rename(columns={GENE: "Ensembl_ID"}), on="Ensembl_ID", how="left")
-    tpm = out["RNA_pseudobulkTPM"]
-    out["removed_by_TPM"] = tpm.notna() & (tpm < tpm_threshold)
-    out["in_RNA_matrix"] = tpm.notna()
-    out["considered_for_predictions"] = (
-        ~out["removed_by_promoter_activity"] & ~out["removed_by_TPM"] & out["in_RNA_matrix"]
-    )
+    cols = [c for c in ("gene_is_ubiquitous_uniform", "promoter_is_p2") if c in pred]
+    out = genes.merge(pred[[GENE, *cols]].drop_duplicates(GENE), on=GENE, how="left")
+    if expression is not None:
+        out = out.merge(expression, on=GENE, how="left")
+        out["gene_is_in_rna"] = out["rna_tpm"].notna()
     return out
 
 
 def element_list(elements: pd.DataFrame, pred: pd.DataFrame) -> pd.DataFrame:
     """ABC elements with their prediction features."""
     cols = [
-        c for c in ("numNearbyEnhancers", "sumNearbyEnhancers", "normalizedATAC_enh") if c in pred
+        c for c in ("n_nearby_elements", "nearby_activity", "element_atac_normalized") if c in pred
     ]
     found = pred[["chr", "start", "end", *cols]].drop_duplicates()
     return elements.merge(found, on=["chr", "start", "end"], how="left")
@@ -65,7 +43,7 @@ def stats(
     pred: pd.DataFrame,
     thresholded: pd.DataFrame,
     *,
-    score_column: str = "E2G.Score.qnorm",
+    score_column: str = "e2g_score_qnorm",
     cluster: str = "",
     model_name: str = "",
     fragment_count: int = 0,
@@ -73,11 +51,11 @@ def stats(
     umi_count: int = 0,
 ) -> pd.DataFrame:
     """One row of prediction statistics; promoters are left out of the thresholded links."""
-    links = thresholded[thresholded["class"] != "promoter"]
+    links = thresholded[thresholded["element_class"] != "promoter"]
     elements = links[["chr", "start", "end"]].drop_duplicates()
     per_element = links.groupby(["chr", "start", "end"]).size()
     per_gene = links.groupby(GENE).size()
-    distance = links["distanceToTSS"] if "distanceToTSS" in links else links["distance"]
+    distance = links["distance"]
     row = {
         "n_enh_elements": len(elements),
         "n_genes_with_enh": links[GENE].nunique(),

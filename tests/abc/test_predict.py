@@ -10,20 +10,20 @@ def _tables(chroms):
         {
             "chr": np.repeat(chroms, 30),
             "start": np.tile(np.arange(30) * 100_000, len(chroms)),
-            "class": "intergenic",
-            "activity_base": rng.random(30 * len(chroms)),
-            "normalized_dhs": rng.random(30 * len(chroms)),
+            "element_class": "intergenic",
+            "element_activity": rng.random(30 * len(chroms)),
+            "element_dhs_normalized": rng.random(30 * len(chroms)),
         }
-    ).assign(end=lambda d: d["start"] + 500, name=lambda d: d["chr"] + d["start"].astype(str))
+    ).assign(end=lambda d: d["start"] + 500, element_id=lambda d: d["chr"] + d["start"].astype(str))
     genes = pd.DataFrame(
         {
             "chr": np.repeat(chroms, 5),
-            "name": [f"g{i}" for i in range(5 * len(chroms))],
-            "Ensembl_ID": [f"ENSG{i}" for i in range(5 * len(chroms))],
-            "tss": np.tile(np.arange(5) * 600_000, len(chroms)),
-            "Expression": np.nan,
-            "PromoterActivityQuantile": 0.5,
-            "DHS.RPKM.quantile.TSS1Kb": 0.5,
+            "gene_name": [f"g{i}" for i in range(5 * len(chroms))],
+            "gene_id": [f"ENSG{i}" for i in range(5 * len(chroms))],
+            "gene_tss": np.tile(np.arange(5) * 600_000, len(chroms)),
+            "gene_expression": np.nan,
+            "promoter_activity_quantile": 0.5,
+            "promoter_dhs_rpkm_quantile": 0.5,
         }
     )
     return enh, genes

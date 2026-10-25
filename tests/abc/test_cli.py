@@ -109,7 +109,7 @@ def test_step_commands_chain(tmp_path, mini):
         ("EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz", False),
     ]:
         pred = pd.read_csv(tmp_path / "pred" / name, sep="\t")
-        assert (pred["TargetGeneIsExpressed"] == expressed).all()
+        assert (pred["gene_is_expressed"] == expressed).all()
     parquet = tmp_path / "pred.parquet"
     pd.read_csv(tmp_path / "pred" / "EnhancerPredictionsAllPutative.tsv.gz", sep="\t").to_parquet(
         parquet

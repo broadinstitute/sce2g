@@ -5,18 +5,18 @@ import pandas as pd
 
 from sce2g.abc import _intervals
 
-COLUMNS = ("numTSSEnhGene",)
+COLUMNS = ("n_tss_between",)
 NEEDS = ("pairs", "tss")
-VERSION = 1
-AGGREGATE = {"numTSSEnhGene": "max"}
-FILL = {"numTSSEnhGene": 0}
+VERSION = 2
+AGGREGATE = {"n_tss_between": "max"}
+FILL = {"n_tss_between": 0}
 PARAMS = {"anchor": "midpoint"}
 ANCHORS = ("far", "near", "midpoint", "start", "end")
 
 
 def compute(inputs, anchor: str = "midpoint") -> pd.DataFrame:
     """Number of TSS regions between each element (at ``anchor``) and its TSS."""
-    return pd.DataFrame({"numTSSEnhGene": count(inputs.pairs, inputs.tss, anchor=anchor)})
+    return pd.DataFrame({"n_tss_between": count(inputs.pairs, inputs.tss, anchor=anchor)})
 
 
 def count(
@@ -32,7 +32,7 @@ def count(
         raise ValueError(f"anchor must be one of {ANCHORS}, not {anchor!r}")
     starts, ends = pairs["start"].to_numpy(), pairs["end"].to_numpy()
     mid = ((pairs["start"] + pairs["end"]) / 2).astype("int").to_numpy()
-    tss = pairs["TargetGeneTSS"].to_numpy()
+    tss = pairs["gene_tss"].to_numpy()
     upstream_gene = tss < mid
     if anchor == "far":
         start = np.where(upstream_gene, tss, starts)

@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from sce2g import legacy as names
 from sce2g import model, reference
 from tests import legacy_reference as legacy
 
@@ -9,6 +10,8 @@ MODELS = reference.data_dir() / "models"
 pytestmark = pytest.mark.skipif(
     not MODELS.is_dir(), reason=f"models not found in {MODELS} (see sce2g.reference.data_dir)"
 )
+OLD = {"element_class": "class", "is_self_promoter": "isSelfPromoter", "gene_tss": "TargetGeneTSS",
+       "gene_name": "TargetGene", "element_id": "name", "e2g_score_qnorm": "E2G.Score.qnorm"}  # fmt: skip
 NAMES = sorted(p.name for p in MODELS.iterdir()) if MODELS.is_dir() else []
 
 
@@ -19,9 +22,9 @@ def feature_table(m, n=5000, seed=0):
     df.iloc[::11, 1] = np.nan
     df.iloc[::13, 2] = np.inf
     df["chr"] = rng.choice([f"chr{i}" for i in range(1, 23)] + ["chrX"], n)
-    df["RNA_pseudobulkTPM"] = rng.choice([0.0, 0.5, 1.0, 3.0], n)
-    df["class"] = rng.choice(["promoter", "genic", "intergenic"], n)
-    df["isSelfPromoter"] = rng.random(n) < 0.3
+    df["rna_tpm"] = rng.choice([0.0, 0.5, 1.0, 3.0], n)
+    df["element_class"] = rng.choice(["promoter", "genic", "intergenic"], n)
+    df["is_self_promoter"] = rng.random(n) < 0.3
     return df
 
 
@@ -39,11 +42,12 @@ def test_predict_matches_legacy_qnorm_and_tpm(name):
     df = feature_table(m)
     out = model.predict(df, m, cv=True)
     legacy_df = df.replace([np.inf, -np.inf], np.nan).fillna(0)
-    legacy_df["E2G.Score"] = out["E2G.Score"]
-    legacy_df["E2G.Score.cv"] = out["E2G.Score.cv"]
+    legacy_df = legacy_df.rename(columns={"rna_tpm": "RNA_pseudobulkTPM", **OLD})
+    legacy_df["E2G.Score"] = out["e2g_score"]
+    legacy_df["E2G.Score.cv"] = out["e2g_score_cv"]
     legacy_df = legacy.qnorm_scores(legacy_df, m.qnorm_reference, "True")
     legacy_df = legacy.filter_by_tpm(legacy_df, m.tpm_threshold, "True")
-    pd.testing.assert_frame_equal(out, legacy_df)
+    pd.testing.assert_frame_equal(out, names.rename(legacy_df), check_like=True)
 
 
 def test_scores_are_logistic_regression():
@@ -64,13 +68,14 @@ def test_quantiles_ties_and_zeros():
 def test_threshold_and_bedpe_match_legacy(tmp_path, self_promoter):
     m = model.Model.load("multiome_powerlaw_v3")
     df = model.predict(feature_table(m), m)
-    df["start"], df["end"], df["TargetGeneTSS"] = 100, 600, 5000
-    df["TargetGene"], df["name"] = "G", "chr1:100-600"
-    got = model.threshold(df, 0.177, "E2G.Score.qnorm", include_self_promoter=self_promoter)
-    want = legacy.threshold_predictions(df, 0.177, "E2G.Score.qnorm", self_promoter)
-    pd.testing.assert_frame_equal(got, want)
+    df["start"], df["end"], df["gene_tss"] = 100, 600, 5000
+    df["gene_name"], df["element_id"] = "G", "chr1:100-600"
+    got = model.threshold(df, 0.177, "e2g_score_qnorm", include_self_promoter=self_promoter)
+    old = df.rename(columns=OLD)
+    want = legacy.threshold_predictions(old, 0.177, "E2G.Score.qnorm", self_promoter)
+    pd.testing.assert_frame_equal(got, names.rename(want), check_like=True)
     legacy.write_connections_bedpe_format(want, tmp_path / "x.bedpe", "E2G.Score.qnorm")
-    model.to_bedpe(got, "E2G.Score.qnorm").to_csv(
+    model.to_bedpe(got, "e2g_score_qnorm").to_csv(
         tmp_path / "y.bedpe", sep="\t", header=False, index=False
     )
     assert (tmp_path / "x.bedpe").read_text() == (tmp_path / "y.bedpe").read_text()

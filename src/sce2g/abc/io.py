@@ -16,7 +16,7 @@ PathLike = str | os.PathLike
 
 BED3 = ["chr", "start", "end"]
 NARROWPEAK = [*BED3, "name", "score", "strand", "signal", "pvalue", "qvalue", "summit"]
-GENE_BED = [*BED3, "name", "score", "strand", "Ensembl_ID", "gene_type"]
+GENE_BED = [*BED3, "gene_name", "score", "strand", "gene_id", "gene_type"]
 
 
 def _open_text(path: PathLike):
@@ -86,9 +86,9 @@ def read_chrom_sizes(path: PathLike) -> dict[str, int]:
 
 
 def read_genes(path: PathLike) -> pd.DataFrame:
-    """Read a gene BED file whose columns 7 and 8 are ``Ensembl_ID`` and ``gene_type``."""
+    """Read a gene BED file whose columns 7 and 8 are the Ensembl ID and gene type."""
     genes = read_bed(path, GENE_BED)
-    ids = genes["Ensembl_ID"]
+    ids = genes["gene_id"]
     if ids.isna().all() or not ids.astype(str).str.contains("EN").all():
         raise ValueError(f"{path}: column 7 must hold Ensembl gene IDs")
     return genes

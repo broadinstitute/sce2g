@@ -9,9 +9,8 @@ import pandas as pd
 from sce2g import model
 from tests.golden import exact, legacy
 
-PAIR = ["name", "TargetGene"]
+PAIR = ["element_id", "gene_name"]
 LEAKED = ["enh_midpoint", "enh_idx", "gene_idx"]
-QNORM = "E2G.Score.qnorm.ignoreTPM"
 
 
 @dataclass
@@ -26,8 +25,9 @@ class Stages:
         """Legacy predictions of ``name`` in the row order of ours."""
         old = pd.read_csv(
             self.cluster.file(f"{name}/scE2G_predictions.tsv.gz"), sep="\t",
-            usecols=lambda c: c in {*PAIR, "E2G.Score", "E2G.Score.qnorm", QNORM},
-        )  # fmt: skip
+            usecols=["name", "TargetGene", "E2G.Score", "E2G.Score.qnorm"],
+        ).rename(columns={"name": "element_id", "TargetGene": "gene_name", "E2G.Score": "e2g_score",
+                          "E2G.Score.qnorm": "e2g_score_qnorm"})  # fmt: skip
         keys = pd.MultiIndex.from_frame(self.predictions[name][PAIR])
         return old.set_index(PAIR).reindex(keys).reset_index(drop=True)
 
@@ -39,9 +39,9 @@ def run(cluster: legacy.Cluster) -> Stages:
     abc = legacy.run_abc(cluster)
     kendall_table = legacy.run_kendall(cluster, abc)
     out.reports["Kendall"] = exact.compare(
-        kendall_table, cluster.file("Kendall/Pairs.Kendall.tsv.gz"), ["PairName"]
+        kendall_table, cluster.file("Kendall/Pairs.Kendall.tsv.gz"), ["peak_id", "gene_name"]
     )
-    arc_table = legacy.run_arc(abc, kendall_table, abc_column=cluster.abc_column)
+    arc_table = legacy.run_arc(abc, kendall_table)
     out.kendall, out.arc = kendall_table, arc_table
     out.reports["ARC"] = exact.compare(
         arc_table, cluster.file("ARC/EnhancerPredictionsAllPutative_ARC.tsv.gz"), PAIR,
@@ -61,13 +61,13 @@ def run(cluster: legacy.Cluster) -> Stages:
         out.predictions[name] = pred
         out.reports[name] = exact.rounded(pred, path, PAIR)
         m = model.Model.load(name)
-        hits = model.threshold(pred, m.score_threshold, "E2G.Score.qnorm")
+        hits = model.threshold(pred, m.score_threshold, "e2g_score_qnorm")
         old = pd.read_csv(
             next(cluster.file(name).glob("scE2G_predictions_threshold*[0-9].tsv.gz")),
-            sep="\t", usecols=PAIR,
+            sep="\t", usecols=["name", "TargetGene"],
         )  # fmt: skip
         out.thresholded[name] = (
-            set(zip(hits["name"], hits["TargetGene"], strict=True)),
+            set(zip(hits["element_id"], hits["gene_name"], strict=True)),
             set(zip(old["name"], old["TargetGene"], strict=True)),
         )
     return out

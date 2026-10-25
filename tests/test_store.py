@@ -6,43 +6,43 @@ import pytest
 
 from sce2g import features, predictors
 from sce2g.features import GENE
-from sce2g.predictors import num_tss_enh_gene
+from sce2g.predictors import n_tss_between
 from sce2g.store import Store
 from tests.test_predictors import toy_inputs
 
 TABLE = pd.DataFrame(
     {
-        "feature": ["numTSSEnhGene", "ABC.Score", "ubiqExpressed"],
-        "input_col": ["numTSSEnhGene", "ABC.Score", "is_ubiquitous_uniform"],
+        "feature": ["n_tss_between", "abc_score", "gene_is_ubiquitous_uniform"],
+        "input": ["n_tss_between", "abc_score", "gene_is_ubiquitous_uniform"],
         "second_input": [np.nan] * 3,
-        "aggregate_function": ["max", "sum", "max"],
-        "fill_value": [0, 0, 0],
+        "aggregate": ["max", "sum", "max"],
+        "fill": [0, 0, 0],
     }
 )
 
 
 def test_features_are_computed_once_and_cached(tmp_path, monkeypatch):
     store = Store.create(tmp_path / "s", toy_inputs(), {"cluster": "toy"})
-    first = store.features(["numTSSEnhGene", "ABC.Score"])
+    first = store.features(["n_tss_between", "abc_score"])
     calls = []
-    monkeypatch.setattr(num_tss_enh_gene, "compute", lambda *a, **k: calls.append(1))
-    again = Store(tmp_path / "s").features(["numTSSEnhGene", "ABC.Score"])
+    monkeypatch.setattr(n_tss_between, "compute", lambda *a, **k: calls.append(1))
+    again = Store(tmp_path / "s").features(["n_tss_between", "abc_score"])
     assert calls == []
     pd.testing.assert_frame_equal(first, again)
     prov = json.loads((tmp_path / "s" / "provenance.json").read_text())
     assert prov["source"] == {"cluster": "toy"}
-    assert prov["features"]["num_tss_enh_gene"]["params"] == {"anchor": "midpoint"}
+    assert prov["features"]["n_tss_between"]["params"] == {"anchor": "midpoint"}
 
 
 def test_changed_params_or_version_recompute(tmp_path, monkeypatch):
     store = Store.create(tmp_path / "s", toy_inputs(), {})
-    store.features(["numTSSEnhGene"])
-    far = store.features(["numTSSEnhGene"], {"anchor": "far"})
-    assert store.provenance["features"]["num_tss_enh_gene"]["params"] == {"anchor": "far"}
-    assert far["numTSSEnhGene"].tolist() == [2, 2, 1]
-    monkeypatch.setattr(num_tss_enh_gene, "VERSION", num_tss_enh_gene.VERSION + 1)
-    store.features(["numTSSEnhGene"], {"anchor": "far"})
-    assert store.provenance["features"]["num_tss_enh_gene"]["version"] == num_tss_enh_gene.VERSION
+    store.features(["n_tss_between"])
+    far = store.features(["n_tss_between"], {"anchor": "far"})
+    assert store.provenance["features"]["n_tss_between"]["params"] == {"anchor": "far"}
+    assert far["n_tss_between"].tolist() == [2, 2, 1]
+    monkeypatch.setattr(n_tss_between, "VERSION", n_tss_between.VERSION + 1)
+    store.features(["n_tss_between"], {"anchor": "far"})
+    assert store.provenance["features"]["n_tss_between"]["version"] == n_tss_between.VERSION
 
 
 def test_table_matches_in_memory_features(tmp_path):
@@ -101,7 +101,7 @@ def test_unknown_column_is_explained(tmp_path):
 
 
 def test_registry_is_unchanged_by_store():
-    assert "numTSSEnhGene" in predictors.REGISTRY
+    assert "n_tss_between" in predictors.REGISTRY
 
 
 def test_duplicate_gene_ids_are_rejected_and_tables_can_be_removed(tmp_path):

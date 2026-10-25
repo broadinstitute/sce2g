@@ -11,7 +11,7 @@ _SPAN = np.int64(1) << np.int64(32)
 
 
 def overlap_by_gene(
-    a: pd.DataFrame, b: pd.DataFrame, key: str = "TargetGeneEnsembl_ID"
+    a: pd.DataFrame, b: pd.DataFrame, key: str = "gene_id"
 ) -> tuple[np.ndarray, np.ndarray]:
     """Row pairs of ``a`` and ``b`` on the same chromosome and gene (``key``) whose intervals overlap.
 

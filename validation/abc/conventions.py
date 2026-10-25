@@ -59,13 +59,13 @@ def run(signals, *, genes=None, include_chry=False):
 
 def summarize(name, pred, base, base_genes, gene_table):
     hits = score.filter_predictions(pred, THRESHOLD)
-    key = ["chr", "start", "end", "TargetGene"]
+    key = ["chr", "start", "end", "gene_name"]
     a = set(map(tuple, hits[key].to_numpy().tolist()))
     b = set(map(tuple, base[key].to_numpy().tolist()))
-    merged = base[[*key, "ABC.Score"]].merge(pred[[*key, "ABC.Score"]], on=key, how="left")
-    delta = (merged["ABC.Score_y"] - merged["ABC.Score_x"]).abs()
-    expressed = gene_table.set_index("name")["PromoterActivityQuantile"].ge(0.3)
-    base_expressed = base_genes.set_index("name")["PromoterActivityQuantile"].ge(0.3)
+    merged = base[[*key, "abc_score"]].merge(pred[[*key, "abc_score"]], on=key, how="left")
+    delta = (merged["abc_score_y"] - merged["abc_score_x"]).abs()
+    expressed = gene_table.set_index("gene_name")["promoter_activity_quantile"].ge(0.3)
+    base_expressed = base_genes.set_index("gene_name")["promoter_activity_quantile"].ge(0.3)
     common = expressed.index.intersection(base_expressed.index)
     out = {
         "variant": name,
@@ -91,7 +91,7 @@ base = score.filter_predictions(base_pred, THRESHOLD)
 results = [summarize("baseline", base_pred, base, base_genes, base_genes)]
 
 genes = activity.prepare_genes(genes_raw, sizes)
-genes["tss"] = genes["start"].where(genes["strand"] != "-", genes["end"] - 1)
+genes["gene_tss"] = genes["start"].where(genes["strand"] != "-", genes["end"] - 1)
 pred, gt = run(signals, genes=genes)
 results.append(summarize("minus-strand TSS at end - 1", pred, base, base_genes, gt))
 
@@ -102,23 +102,18 @@ results.append(summarize("no chrX/chrY doubling", pred, base, base_genes, gt))
 pred, gt = run(signals, include_chry=True)
 results.append(summarize("chrY scored", pred, base, base_genes, gt))
 
-original = score.compute
 
-
-def exclude_self(pred, terms, prefix="ABC", *, adjust_self_promoters=True):
-    out = original(pred, terms, prefix, adjust_self_promoters=False)
-    numerator = out[f"{prefix}.Score.Numerator"].where(~out["isSelfPromoter"].astype(bool), 0.0)
-    total = numerator.groupby([out["TargetGene"], out["TargetGeneTSS"]]).transform("sum")
-    out[f"{prefix}.Score"] = out[f"{prefix}.Score.Numerator"] / total
-    if adjust_self_promoters:
-        out.loc[out["isSelfPromoter"].to_numpy(bool), f"{prefix}.Score"] = 1.0
+def exclude_self(numerator, groups, self_promoter=None):
+    """Scores whose denominators leave out self-promoters."""
+    kept = np.where(self_promoter, 0.0, numerator)
+    n_groups = groups.max() + 1 if len(groups) else 0
+    sums = np.append(score._group_sums()(kept, groups, n_groups), np.nan)
+    out = numerator / sums[groups]
+    out[self_promoter] = 1.0
     return out
 
 
-with (
-    mock.patch.object(score, "compute", exclude_self),
-    mock.patch("sce2g.abc.predict._score.compute", exclude_self),
-):
+with mock.patch.object(score, "scores", exclude_self):
     pred, gt = run(signals)
 results.append(summarize("self-promoters excluded from denominator", pred, base, base_genes, gt))
 

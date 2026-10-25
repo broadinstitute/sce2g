@@ -2,7 +2,7 @@ import pytest
 
 from tests.abc.golden import check, legacy
 
-PRECISION = {"activity_base_squared_enh", "ABC.Score.Numerator", "powerlaw.Score.Numerator"}
+PRECISION = {"abc_numerator"}
 
 
 @pytest.mark.parametrize("name", list(legacy.mini_samples()))
@@ -24,4 +24,4 @@ def test_fixes_change_only_documented_outputs(name, mini):
         assert report.rows[0] == report.rows[1]
         assert set(report.mismatches) <= PRECISION, str(report)
         assert all(report.max_abs[c] < 1e-4 for c in report.mismatches), str(report)
-    assert set(fixed["stats"].mismatches) <= {"nEnhancersConsidered", "nDistalEnhancersPredicted"}
+    assert set(fixed["stats"].mismatches) <= {"n_elements", "n_distal_links"}

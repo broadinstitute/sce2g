@@ -12,7 +12,7 @@ from scipy import special
 
 from sce2g import reference
 
-SCORE = "E2G.Score"
+SCORE = "e2g_score"
 
 
 @dataclass(frozen=True)
@@ -111,24 +111,21 @@ def quantiles(scores: np.ndarray) -> np.ndarray:
 
 
 def predict(features: pd.DataFrame, model: Model | str, *, cv: bool = False) -> pd.DataFrame:
-    """Add ``E2G.Score`` and ``E2G.Score.qnorm`` (and ``.cv`` variants) to a feature table.
+    """Add ``e2g_score`` and ``e2g_score_qnorm`` (and ``_cv`` variants) to a feature table.
 
-    Missing and infinite values are set to 0 first. When the table has ``RNA_pseudobulkTPM`` and
-    the model a TPM threshold, quantile-normalized scores of genes below it are set to 0; the
-    unfiltered scores are kept as ``*.ignoreTPM``.
+    Missing and infinite values are set to 0 first. When the table has ``rna_tpm`` and the model
+    a TPM threshold, quantile-normalized scores of genes below it are set to 0.
     """
     model = model if isinstance(model, Model) else Model.load(model)
     out = fill(features)
     out[SCORE] = model.score(out)
+    out[f"{SCORE}_qnorm"] = model.qnorm(out[SCORE].to_numpy())
     if cv:
-        out[f"{SCORE}.cv"] = model.cv_score(out)
-    out[f"{SCORE}.qnorm"] = model.qnorm(out[SCORE].to_numpy())
-    if cv:
-        out[f"{SCORE}.cv.qnorm"] = model.qnorm(out[f"{SCORE}.cv"].to_numpy())
-    if "RNA_pseudobulkTPM" in out and model.tpm_threshold != 0:
-        expressed = out["RNA_pseudobulkTPM"].to_numpy() >= model.tpm_threshold
-        for col in [f"{SCORE}.qnorm"] + ([f"{SCORE}.cv.qnorm"] if cv else []):
-            out[f"{col}.ignoreTPM"] = out[col]
+        out[f"{SCORE}_cv"] = model.cv_score(out)
+        out[f"{SCORE}_cv_qnorm"] = model.qnorm(out[f"{SCORE}_cv"].to_numpy())
+    if "rna_tpm" in out and model.tpm_threshold != 0:
+        expressed = out["rna_tpm"].to_numpy() >= model.tpm_threshold
+        for col in [f"{SCORE}_qnorm"] + ([f"{SCORE}_cv_qnorm"] if cv else []):
             out[col] = np.where(expressed, out[col].to_numpy(), 0.0)
     return out
 
@@ -155,9 +152,9 @@ def threshold(
 ) -> pd.DataFrame:
     """Pairs scoring at least ``cutoff``; promoters are dropped unless they are self-promoters."""
     kept = pred[pred[score_column] >= cutoff]
-    promoter = kept["class"] == "promoter"
+    promoter = kept["element_class"] == "promoter"
     if include_self_promoter:
-        return kept[~promoter | kept["isSelfPromoter"].astype(bool)]
+        return kept[~promoter | kept["is_self_promoter"].astype(bool)]
     return kept[~promoter]
 
 
@@ -170,9 +167,9 @@ def to_bedpe(pred: pd.DataFrame, score_column: str) -> pd.DataFrame:
             "x1": pred["start"],
             "x2": pred["end"],
             "chr2": pred["chr"],
-            "y1": pred["TargetGeneTSS"],
-            "y2": pred["TargetGeneTSS"],
-            "name": pred["TargetGene"] + "_" + pred["name"],
+            "y1": pred["gene_tss"],
+            "y2": pred["gene_tss"],
+            "name": pred["gene_name"] + "_" + pred["element_id"],
             "score": pred[score_column],
             "strand1": ".",
             "strand2": ".",

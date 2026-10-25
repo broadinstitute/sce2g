@@ -5,17 +5,17 @@ import pandas as pd
 
 from sce2g.features import GENE
 
-COLUMNS = ("numCandidateEnhGene",)
+COLUMNS = ("n_elements_between",)
 NEEDS = ("pairs",)
-VERSION = 1
-AGGREGATE = {"numCandidateEnhGene": "max"}
-FILL = {"numCandidateEnhGene": 0}
+VERSION = 2
+AGGREGATE = {"n_elements_between": "max"}
+FILL = {"n_elements_between": 0}
 PARAMS = {}
 
 
 def compute(inputs) -> pd.DataFrame:
     """Rank of each element among its gene's elements, outward from the TSS."""
-    return pd.DataFrame({"numCandidateEnhGene": rank(inputs.pairs)})
+    return pd.DataFrame({"n_elements_between": rank(inputs.pairs)})
 
 
 def rank(pairs: pd.DataFrame) -> np.ndarray:
@@ -25,7 +25,7 @@ def rank(pairs: pd.DataFrame) -> np.ndarray:
     """
     gene, _ = pd.factorize(pairs[GENE])
     mid = ((pairs["start"] + pairs["end"]) / 2).astype("int").to_numpy()
-    tss = pairs["TargetGeneTSS"].to_numpy()
+    tss = pairs["gene_tss"].to_numpy()
     order = np.lexsort((mid, gene))
     g, m, t = gene[order], mid[order], tss[order]
     first = np.r_[True, g[1:] != g[:-1]]

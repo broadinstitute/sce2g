@@ -15,8 +15,8 @@ from sce2g.abc import io
 from sce2g.features import GENE
 from sce2g.store import Store
 
-BASELINE = ["numTSSEnhGene", "normalized_atac_prom", "numNearbyEnhancers", "is_ubiquitous_uniform",
-            "numCandidateEnhGene", "ABC.Score"]  # fmt: skip
+BASELINE = ["n_tss_between", "promoter_atac_rpkm_quantile", "n_nearby_elements", "gene_is_ubiquitous_uniform",
+            "n_elements_between", "abc_score"]  # fmt: skip
 
 
 def log(message: str) -> None:
@@ -45,7 +45,7 @@ def main(outdir, crispr_path, fragments):
     sets = {
         "scATAC_v3 features": BASELINE,
         "+ distance": [*BASELINE, "distance"],
-        "+ sumNearbyEnhancers": [*BASELINE, "sumNearbyEnhancers"],
+        "+ nearby_activity": [*BASELINE, "nearby_activity"],
         "+ random gene score": [*BASELINE, "random_gene_score"],
     }
     tss = io.read_genes(reference.load().tss)

@@ -11,27 +11,16 @@ from sce2g.abc import contact as _contact
 from sce2g.abc import score as _score
 from sce2g.abc.activity import ACCESSIBILITY, expressed
 
-GENE_COLUMNS = {
-    "chr": "chr",
-    "name": "TargetGene",
-    "tss": "TargetGeneTSS",
-    "Expression": "TargetGeneExpression",
-    "PromoterActivityQuantile": "TargetGenePromoterActivityQuantile",
-    "isExpressed": "TargetGeneIsExpressed",
-    "Ensembl_ID": "TargetGeneEnsembl_ID",
-}
+GENE_COLUMNS = [
+    "chr", "gene_name", "gene_tss", "gene_expression", "promoter_activity_quantile",
+    "gene_is_expressed", "gene_id",
+]  # fmt: skip
 
 
-def element_table(enhancers: pd.DataFrame, accessibility: str) -> pd.DataFrame:
+def element_table(enhancers: pd.DataFrame) -> pd.DataFrame:
     """Element columns carried into the prediction table."""
-    access = f"normalized_{accessibility.lower()}"
-    out = enhancers[["chr", "start", "end", "name", "class", "activity_base"]].copy()
-    out["activity_base_enh"] = enhancers["activity_base"]
-    out["activity_base_squared_enh"] = out["activity_base_enh"] ** 2
-    out[f"{access}_enh"] = enhancers[access]
-    if "normalized_h3K27ac" in enhancers:
-        out["normalized_h3k27ac_enh"] = enhancers["normalized_h3K27ac"]
-    return out
+    cols = ["chr", "start", "end", "element_id", "element_class", "element_activity"]
+    return enhancers[cols + [c for c in enhancers if c.endswith("_normalized")]].copy()
 
 
 def gene_table(
@@ -43,17 +32,16 @@ def gene_table(
 ) -> pd.DataFrame:
     """Gene columns carried into the prediction table."""
     genes = genes.assign(
-        isExpressed=expressed(
+        gene_is_expressed=expressed(
             genes,
             expression_cutoff=expression_cutoff,
             activity_quantile_cutoff=activity_quantile_cutoff,
         )
     )
-    columns = dict(GENE_COLUMNS)
-    columns[f"{accessibility}.RPKM.quantile.TSS1Kb"] = f"normalized_{accessibility.lower()}_prom"
-    if "H3K27ac.RPKM.quantile.TSS1Kb" in genes:
-        columns["H3K27ac.RPKM.quantile.TSS1Kb"] = "normalized_h3k27ac_prom"
-    return genes[list(columns)].rename(columns=columns)
+    columns = [*GENE_COLUMNS, f"promoter_{accessibility.lower()}_rpkm_quantile"]
+    if "promoter_h3k27ac_rpkm_quantile" in genes:
+        columns.append("promoter_h3k27ac_rpkm_quantile")
+    return genes[columns]
 
 
 def pairs(elements: pd.DataFrame, genes: pd.DataFrame, window: int = 5_000_000) -> pd.DataFrame:
@@ -67,8 +55,8 @@ def pairs(elements: pd.DataFrame, genes: pd.DataFrame, window: int = 5_000_000) 
 def _pair_index(elements, genes, window):
     """Element and gene rows of each pair, and the element midpoint of each element."""
     mid = (elements["start"].to_numpy() + elements["end"].to_numpy()) / 2
-    order = np.argsort(genes["TargetGeneTSS"].to_numpy(), kind="stable")
-    tss = genes["TargetGeneTSS"].to_numpy()[order]
+    order = np.argsort(genes["gene_tss"].to_numpy(), kind="stable")
+    tss = genes["gene_tss"].to_numpy()[order]
     lo = np.searchsorted(tss, mid - window, side="right")
     hi = np.searchsorted(tss, mid + window, side="left")
     n = np.maximum(hi - lo, 0)
@@ -81,7 +69,7 @@ def _pair_table(elements, genes, ie, ig, mid) -> pd.DataFrame:
     left = elements.iloc[ie].reset_index(drop=True)
     right = genes.drop(columns="chr").iloc[ig].reset_index(drop=True)
     out = pd.concat([left, right], axis=1)
-    out["distance"] = np.abs(mid[ie] - out["TargetGeneTSS"].to_numpy())
+    out["distance"] = np.abs(mid[ie] - out["gene_tss"].to_numpy())
     return out
 
 
@@ -98,7 +86,6 @@ def run(
     pseudocount_distance: int = 5000,
     window: int = 5_000_000,
     tss_slop: int = 500,
-    cell_type: str | None = None,
     chromosomes: Sequence[str] | None = None,
     include_chry: bool = False,
     expression_cutoff: float = 1.0,
@@ -128,8 +115,6 @@ def run(
         Maximum element-TSS distance.
     tss_slop
         Promoter elements within this distance of their own TSS are self-promoters.
-    cell_type
-        Value of the ``CellType`` column.
     chromosomes
         Chromosomes to score; by default all with both genes and elements.
     include_chry
@@ -139,11 +124,13 @@ def run(
 
     Returns
     -------
-    One row per element-gene pair, with contacts, ``ABC.Score`` and ``powerlaw.Score``.
+    One row per element-gene pair, with ``distance``, ``contact`` (the contact used in the score:
+    the powerlaw, or the rescaled Hi-C contact plus a pseudocount), ``abc_numerator`` and
+    ``abc_score``; with Hi-C also ``hic_contact`` (raw) and ``powerlaw_abc_score``.
     """
     if accessibility not in ACCESSIBILITY:
         raise ValueError(f"accessibility must be one of {ACCESSIBILITY}")
-    elements = element_table(enhancers, accessibility)
+    elements = element_table(enhancers)
     targets = gene_table(
         genes,
         accessibility,
@@ -178,16 +165,13 @@ def run(
         scale_hic_using_powerlaw=scale_hic_using_powerlaw,
         pseudocount_distance=pseudocount_distance,
     )
-    out["CellType"] = cell_type
-    if hic is not None:
-        out["hic_contact_squared"] = out["hic_contact"] ** 2
     return out
 
 
 def _annotate(pred: pd.DataFrame, tss_slop: int) -> pd.DataFrame:
-    tss = pred["TargetGeneTSS"]
-    pred["isSelfPromoter"] = (
-        (pred["class"] == "promoter")
+    tss = pred["gene_tss"]
+    pred["is_self_promoter"] = (
+        (pred["element_class"] == "promoter")
         & (pred["start"] - tss_slop < tss)
         & (pred["end"] + tss_slop > tss)
     ).to_numpy()
@@ -207,42 +191,43 @@ def _add_contact(
     pseudocount_distance: int,
 ) -> pd.DataFrame:
     distance = pred["distance"].to_numpy()
-    pred["powerlaw_contact"] = _contact.powerlaw(distance, gamma, scale)
-    pred["powerlaw_contact_reference"] = _contact.powerlaw(
-        distance, gamma_reference, _contact.reference_scale(gamma_reference)
-    )
-    if hic is not None:
-        res = hic.resolution
-        mid = (pred["start"].to_numpy() + pred["end"].to_numpy()) / 2
-        enh_bin = np.floor(mid / res).astype(np.int64)
-        tss_bin = np.floor(pred["TargetGeneTSS"].to_numpy() / res).astype(np.int64)
-        bin1, bin2 = np.minimum(enh_bin, tss_bin), np.maximum(enh_bin, tss_bin)
-        contact = np.full(len(pred), np.nan)
-        for chrom, rows in bounds.items():
-            contact[rows] = hic.contacts(chrom, bin1[rows], bin2[rows])
-        contact = _powerlaw_fallback(pred, contact, gamma, scale, res)
-        pred["hic_contact"] = np.nan_to_num(contact, nan=0.0)
-        if scale_hic_using_powerlaw:
-            pred["hic_contact_pl_scaled"] = _contact.scale_to_reference(
-                pred["hic_contact"], pred["powerlaw_contact"], pred["powerlaw_contact_reference"]
-            )
-        else:
-            pred["hic_contact_pl_scaled"] = pred["hic_contact"]
-        floor = _contact.powerlaw(pseudocount_distance, gamma, scale, pseudocount_distance)
-        pred["hic_pseudocount"] = np.minimum(pred["powerlaw_contact"].to_numpy(), floor)
-        pred["hic_contact_pl_scaled_adj"] = pred["hic_contact_pl_scaled"] + pred["hic_pseudocount"]
-        terms = ["activity_base_enh", "hic_contact_pl_scaled_adj"]
-    else:
-        terms = ["activity_base_enh", "powerlaw_contact"]
-    pred = _score._compute(pred, terms, "ABC", groups)
-    return _score._compute(pred, ["activity_base_enh", "powerlaw_contact"], "powerlaw", groups)
+    powerlaw = _contact.powerlaw(distance, gamma, scale)
+    activity = pred["element_activity"].to_numpy(float)
+    self_promoter = pred["is_self_promoter"].to_numpy(bool)
+    if hic is None:
+        pred["contact"] = powerlaw
+        pred["abc_numerator"] = activity * powerlaw
+        pred["abc_score"] = _score.scores(activity * powerlaw, groups, self_promoter)
+        return pred
+    res = hic.resolution
+    mid = (pred["start"].to_numpy() + pred["end"].to_numpy()) / 2
+    enh_bin = np.floor(mid / res).astype(np.int64)
+    tss_bin = np.floor(pred["gene_tss"].to_numpy() / res).astype(np.int64)
+    bin1, bin2 = np.minimum(enh_bin, tss_bin), np.maximum(enh_bin, tss_bin)
+    contact = np.full(len(pred), np.nan)
+    for chrom, rows in bounds.items():
+        contact[rows] = hic.contacts(chrom, bin1[rows], bin2[rows])
+    contact = np.nan_to_num(_powerlaw_fallback(pred, contact, gamma, scale, res), nan=0.0)
+    pred["hic_contact"] = contact
+    if scale_hic_using_powerlaw:
+        reference = _contact.powerlaw(
+            distance, gamma_reference, _contact.reference_scale(gamma_reference)
+        )
+        contact = _contact.scale_to_reference(contact, powerlaw, reference)
+    floor = _contact.powerlaw(pseudocount_distance, gamma, scale, pseudocount_distance)
+    pred["contact"] = contact + np.minimum(powerlaw, floor)
+    numerator = activity * pred["contact"].to_numpy()
+    pred["abc_numerator"] = numerator
+    pred["abc_score"] = _score.scores(numerator, groups, self_promoter)
+    pred["powerlaw_abc_score"] = _score.scores(activity * powerlaw, groups, self_promoter)
+    return pred
 
 
 def _powerlaw_fallback(
     pred: pd.DataFrame, contact: np.ndarray, gamma: float, scale: float, resolution: int
 ) -> np.ndarray:
     """Use the powerlaw for genes whose self-promoter contacts sum below 0.01."""
-    self_promoter = pred["isSelfPromoter"].to_numpy(bool)
+    self_promoter = pred["is_self_promoter"].to_numpy(bool)
     totals = (
         pd.Series(contact[self_promoter]).groupby(pred[_score.GENE].to_numpy()[self_promoter]).sum()
     )

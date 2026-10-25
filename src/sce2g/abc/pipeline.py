@@ -76,7 +76,7 @@ class Config:
     pseudocount_distance: int = 5000
     scale_hic_using_powerlaw: bool = True
     include_chry: bool = False
-    score_column: str = "ABC.Score"
+    score_column: str = "abc_score"
     threshold: float | None = None
     include_self_promoter: bool = True
     only_expressed_genes: bool = False
@@ -214,7 +214,7 @@ def load_config(path: io.PathLike) -> Config:
         pseudocount_distance=pred.get("hic_pseudocount_distance", 5000),
         scale_hic_using_powerlaw="--scale_hic_using_powerlaw" in flags,
         include_chry=pred.get("include_chrY", "--include_chrY" in flags),
-        score_column=filt.get("score_column", "ABC.Score"),
+        score_column=filt.get("score_column", "abc_score"),
         threshold=filt.get("threshold"),
         include_self_promoter=filt.get("include_self_promoter", True),
         only_expressed_genes=filt.get("only_expressed_genes", False),
@@ -376,10 +376,14 @@ class Run:
             qnorm=self.config.qnorm if self.config.use_qnorm else None,
         )
         io.write_table(enh, enh_file)
-        io.write_bed(enh[["chr", "start", "end", "name"]], self.neighborhoods("EnhancerList.bed"))
+        io.write_bed(
+            enh[["chr", "start", "end", "element_id"]], self.neighborhoods("EnhancerList.bed")
+        )
         io.write_table(gene_table, gene_file)
         io.write_bed(
-            gene_table[["chr", "start", "end", "name", "score", "strand"]],
+            gene_table[["chr", "start", "end", "gene_name", "strand"]].assign(score=0)[
+                ["chr", "start", "end", "gene_name", "score", "strand"]
+            ],
             self.neighborhoods("GeneList.bed"),
         )
         windows = activity.tss_windows(gene_table, 500, self.chrom_sizes)
@@ -416,9 +420,8 @@ class Run:
             scale_hic_using_powerlaw=self.config.scale_hic_using_powerlaw,
             pseudocount_distance=self.config.pseudocount_distance,
             include_chry=self.config.include_chry,
-            cell_type=sample.name,
         )
-        is_expressed = pred["TargetGeneIsExpressed"].to_numpy(bool)
+        is_expressed = pred["gene_is_expressed"].to_numpy(bool)
         io.write_tables(
             pred, {expressed_file: is_expressed, other_file: ~is_expressed}, na_rep="NaN"
         )
@@ -452,10 +455,9 @@ class Run:
             "chr",
             "start",
             "end",
-            "name",
-            "TargetGene",
-            "TargetGeneTSS",
-            "CellType",
+            "element_id",
+            "gene_name",
+            "gene_tss",
             cfg.score_column,
         ]
         io.write_table(filtered[slim], self.predictions(f"EnhancerPredictions_{self.label}.tsv"))

@@ -31,22 +31,22 @@ def differing(report: list[str]) -> dict[str, str]:
 
 
 def test_kendall_within_one_ulp_of_r(result):
-    assert set(differing(result.reports["Kendall"])) <= {"Kendall"}
-    ours = result.kendall.set_index("PairName")["Kendall"]
+    assert set(differing(result.reports["Kendall"])) <= {"kendall"}
+    ours = result.kendall.set_index(["peak_id", "gene_name"])["kendall"]
     old = pd.read_csv(
-        result.cluster.file("Kendall/Pairs.Kendall.tsv.gz"), sep="\t", usecols=["PairName", "Kendall"],
-        float_precision="round_trip",
-    ).set_index("PairName")["Kendall"]  # fmt: skip
+        result.cluster.file("Kendall/Pairs.Kendall.tsv.gz"), sep="\t",
+        usecols=["PeakName", "TargetGene", "Kendall"], float_precision="round_trip",
+    ).set_index(["PeakName", "TargetGene"])["Kendall"]  # fmt: skip
     np.testing.assert_allclose(ours.reindex(old.index), old, rtol=1e-14, atol=1e-17)
 
 
 def test_arc_within_lm_rounding(result):
-    assert set(differing(result.reports["ARC"])) <= {"missing columns", "Kendall", "ARC.E2G.Score"}
+    assert set(differing(result.reports["ARC"])) <= {"missing columns", "kendall", "arc_e2g_score"}
     old = pd.read_csv(
         result.cluster.file("ARC/EnhancerPredictionsAllPutative_ARC.tsv.gz"), sep="\t",
         usecols=["name", "TargetGene", "ARC.E2G.Score"], float_precision="round_trip",
     ).set_index(["name", "TargetGene"])["ARC.E2G.Score"]  # fmt: skip
-    ours = result.arc.set_index(["name", "TargetGene"])["ARC.E2G.Score"].reindex(old.index)
+    ours = result.arc.set_index(["element_id", "gene_name"])["arc_e2g_score"].reindex(old.index)
     np.testing.assert_allclose(ours, old, rtol=1e-12)
 
 
@@ -56,13 +56,11 @@ def test_features_identical(result, stage):
 
 
 def test_predictions_identical_but_tied_qnorm(result):
-    qnorm = {"E2G.Score.qnorm", "E2G.Score.qnorm.ignoreTPM"}
     for name in result.cluster.models:
-        assert set(differing(result.reports[name])) <= qnorm
+        assert set(differing(result.reports[name])) <= {"e2g_score_qnorm"}
         pred, old = result.predictions[name], result.legacy_predictions(name)
-        col = stages.QNORM if stages.QNORM in old else "E2G.Score.qnorm"
-        diff = ~np.isclose(pred[col], old[col])
-        assert np.unique(np.round(pred.loc[diff, "E2G.Score"], 12)).size <= 1
+        diff = ~np.isclose(pred["e2g_score_qnorm"], old["e2g_score_qnorm"])
+        assert np.unique(np.round(pred.loc[diff, "e2g_score"], 12)).size <= 1
 
 
 def test_thresholded_identical(result):

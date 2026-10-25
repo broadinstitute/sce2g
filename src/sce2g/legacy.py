@@ -1,0 +1,203 @@
+"""Names of legacy ABC, ENCODE_rE2G and scE2G tables, models and configs, and converters."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pandas as pd
+
+# legacy column -> sce2g column; None: not kept (derivable or constant)
+PAIRS = {
+    "name": "element_id",
+    "class": "element_class",
+    "activity_base": "element_activity",
+    "activity_base_enh": None,
+    "activity_base_squared_enh": None,
+    "normalized_dhs_enh": "element_dhs_normalized",
+    "normalized_atac_enh": "element_atac_normalized",
+    "normalized_h3k27ac_enh": "element_h3k27ac_normalized",
+    "TargetGene": "gene_name",
+    "TargetGeneEnsembl_ID": "gene_id",
+    "TargetGeneTSS": "gene_tss",
+    "TargetGeneExpression": "gene_expression",
+    "TargetGeneIsExpressed": "gene_is_expressed",
+    "TargetGenePromoterActivityQuantile": "promoter_activity_quantile",
+    "normalized_dhs_prom": "promoter_dhs_rpkm_quantile",
+    "normalized_atac_prom": "promoter_atac_rpkm_quantile",
+    "normalized_h3k27ac_prom": "promoter_h3k27ac_rpkm_quantile",
+    "isSelfPromoter": "is_self_promoter",
+    "isSelfGenic": "is_self_genic",
+    "powerlaw_contact": None,
+    "powerlaw_contact_reference": None,
+    "hic_contact": "hic_contact",
+    "hic_contact_pl_scaled": None,
+    "hic_pseudocount": None,
+    "hic_contact_pl_scaled_adj": "contact",
+    "hic_contact_squared": None,
+    "ABC.Score.Numerator": "abc_numerator",
+    "ABC.Score": "abc_score",
+    "powerlaw.Score.Numerator": None,
+    "powerlaw.Score": "powerlaw_abc_score",
+    "CellType": None,
+}
+ELEMENTS = {
+    "name": "element_id",
+    "class": "element_class",
+    "isPromoterElement": None,
+    "isGenicElement": None,
+    "isIntergenicElement": None,
+    "promoterSymbol": "overlapping_promoters",
+    "genicSymbol": "overlapping_genes",
+    "normalized_dhs": "element_dhs_normalized",
+    "normalized_atac": "element_atac_normalized",
+    "normalized_h3K27ac": "element_h3k27ac_normalized",
+    "activity_base": "element_activity",
+    "activity_base_no_qnorm": None,
+    "cellType": None,
+}
+GENES = {
+    "name": "gene_name",
+    "score": None,
+    "Ensembl_ID": "gene_id",
+    "tss": "gene_tss",
+    "Expression": "gene_expression",
+    "Expression.quantile": "gene_expression_quantile",
+    "is_ue": "gene_is_ubiquitous",
+    "cellType": None,
+    "PromoterActivityQuantile": "promoter_activity_quantile",
+    "isExpressed": "gene_is_expressed",
+    "symbol": None,
+}
+# scE2G tables and model features
+FEATURES = {
+    "numCandidateEnhGene": "n_elements_between",
+    "numTSSEnhGene": "n_tss_between",
+    "numNearbyEnhancers": "n_nearby_elements",
+    "sumNearbyEnhancers": "nearby_activity",
+    "is_ubiquitous_uniform": "gene_is_ubiquitous_uniform",
+    "ubiqExpressed": "gene_is_ubiquitous_uniform",
+    "P2PromoterClass": "promoter_is_p2",
+    "ABC.Numerator": "abc_numerator",
+    "ABC.Denominator": "abc_denominator",
+    "normalizedATAC_prom": "promoter_atac_rpkm_quantile",
+    "normalizedATAC_enh": "element_atac_normalized",
+    "contactFrequency": "contact",
+    "Kendall": "kendall",
+    "ARC.E2G.Score": "arc_e2g_score",
+    "RNA_meanLogNorm": "rna_mean_log_norm",
+    "mean_log_normalized_rna": "rna_mean_log_norm",
+    "RNA_pseudobulkTPM": "rna_tpm",
+    "RnaPseudobulkTPM": "rna_tpm",
+    "RNA_percentCellsDetected": "rna_pct_cells",
+    "RnaDetectedPercent": "rna_pct_cells",
+    "E2G.Score": "e2g_score",
+    "E2G.Score.qnorm": "e2g_score_qnorm",
+    "E2G.Score.qnorm.ignoreTPM": None,
+    "E2G.Score.cv": "e2g_score_cv",
+    "E2G.Score.cv.qnorm": "e2g_score_cv_qnorm",
+    "E2G.Score.cv.qnorm.ignoreTPM": None,
+    "PeakName": "peak_id",
+    "PairName": None,
+    "in_RNA_matrix": "gene_is_in_rna",
+    "removed_by_TPM": None,
+    "removed_by_promoter_activity": None,
+    "considered_for_predictions": None,
+    # ABC gene statistics
+    "geneIsExpressed": "gene_is_expressed",
+    "geneFailed": "gene_is_unscored",
+    "nEnhancersConsidered": "n_elements",
+    "nDistalEnhancersPredicted": "n_distal_links",
+}
+GENE_CLASSES = {"TargetGene": "gene_name", "gene_chr": "chr", "gene_tss500bp": None}
+TABLES = {
+    "pairs": {**PAIRS, **FEATURES},
+    "elements": {**ELEMENTS, **FEATURES},
+    "genes": {**GENES, **FEATURES},
+    "gene_classes": {**GENE_CLASSES, **FEATURES},
+    "gene_names": {"gene_ref_name": "gene_name", "Ensembl_ID": "gene_id"},
+    "crispr": {k: v for k, v in {**PAIRS, **FEATURES}.items() if k not in ("name", "class")},
+    "qnorm": {
+        "enh_class": "element_class",
+        "DHS.RPM": "dhs_rpm",
+        "ATAC.RPM": "atac_rpm",
+        "H3K27ac.RPM": "h3k27ac_rpm",
+    },
+}
+_SIGNAL = re.compile(r"^(DHS|ATAC|H3K27ac)\.(RPM|RPKM)(\.quantile)?(\.TSS1Kb)?$")
+_ASSAY = re.compile(r"^(DHS|ATAC|H3K27ac)\.")
+
+
+def column(name: str, table: str = "pairs") -> str | None:
+    """The sce2g name of a legacy column of a table (a key of ``TABLES``).
+
+    None when sce2g does not keep the column; names that need no change are returned as is.
+    """
+    names = TABLES[table]
+    if name in names:
+        return names[name]
+    match = _SIGNAL.match(name)
+    if match:
+        assay, measure, quantile, tss = match.groups()
+        entity = "promoter" if tss else {"elements": "element", "genes": "gene"}.get(table, table)
+        return f"{entity}_{assay.lower()}_{measure.lower()}{'_quantile' if quantile else ''}"
+    if _ASSAY.match(name) or name.endswith(".Expression"):
+        return None  # per-file signal and expression columns
+    return name
+
+
+def rename(df: pd.DataFrame, table: str = "pairs") -> pd.DataFrame:
+    """A legacy table with sce2g column names, without the columns sce2g does not keep.
+
+    In pair tables without Hi-C, the powerlaw contact is ``contact`` and the powerlaw score
+    (equal to the ABC score) is left out.
+    """
+    if table == "pairs" and "powerlaw_contact" in df and "hic_contact_pl_scaled_adj" not in df:
+        df = df.drop(columns="powerlaw.Score", errors="ignore")
+        df = df.rename(columns={"powerlaw_contact": "hic_contact_pl_scaled_adj"})
+    names = {c: column(c, table) for c in df.columns}
+    return df[[c for c, new in names.items() if new is not None]].rename(columns=names)
+
+
+def convert_table(source: str | Path, target: str | Path, table: str) -> Path:
+    """Write a legacy tab-separated table (e.g. ``gene_classes.tsv.gz``) with sce2g names."""
+    rename(pd.read_csv(source, sep="\t"), table).to_csv(target, sep="\t", index=False)
+    return Path(target)
+
+
+def convert_model(source: str | Path, target: str | Path) -> Path:
+    """Write a legacy-named model directory (``feature_table.tsv``, ``model.json``) with sce2g names."""
+    source, target = Path(source), Path(target)
+    target.mkdir(parents=True, exist_ok=True)
+    table = feature_table(pd.read_csv(source / "feature_table.tsv", sep="\t"))
+    table.to_csv(target / "feature_table.tsv", sep="\t", index=False)
+    spec = json.loads((source / "model.json").read_text())
+    spec["feature_names_in"] = [_feature(f) for f in spec["feature_names_in"]]
+    for cv in spec["cv"].values():
+        cv["feature_names_in"] = [_feature(f) for f in cv["feature_names_in"]]
+    (target / "model.json").write_text(json.dumps(spec, indent=1) + "\n")
+    shutil.copyfile(source / "qnorm_reference.tsv.gz", target / "qnorm_reference.tsv.gz")
+    return target
+
+
+def feature_table(table: pd.DataFrame) -> pd.DataFrame:
+    """A legacy model feature table with sce2g column and feature names."""
+    return pd.DataFrame(
+        {
+            "feature": table["feature"].map(_feature),
+            "input": table["input_col"].map(_feature),
+            "second_input": table["second_input"].map(_feature, na_action="ignore"),
+            "aggregate": table["aggregate_function"],
+            "fill": table["fill_value"],
+            "label": table["nice_name"],
+        }
+    )
+
+
+def _feature(name: str) -> str:
+    new = column(name)
+    if new is None:
+        raise ValueError(f"legacy feature {name!r} has no sce2g column")
+    return new

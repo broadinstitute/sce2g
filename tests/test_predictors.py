@@ -12,21 +12,21 @@ def toy_inputs():
             "chr": "chr1",
             "start": [100, 1000, 5000],
             "end": [600, 1500, 5500],
-            "name": ["e1", "e2", "e3"],
-            "TargetGene": "G",
+            "element_id": ["e1", "e2", "e3"],
+            "gene_name": "G",
             GENE: "ENSG1",
-            "TargetGeneTSS": 3000,
+            "gene_tss": 3000,
             "distance": [2650.0, 1750.0, 2250.0],
-            "activity_base": [1.0, 2.0, 3.0],
-            "ABC.Score": [0.2, 0.3, 0.5],
-            "ABC.Score.Numerator": [1.0, 1.5, 2.5],
-            "normalized_atac_prom": 4.0,
+            "element_activity": [1.0, 2.0, 3.0],
+            "contact": [1.0, 0.5, 1.0],
+            "abc_score": [0.2, 0.2, 0.6],
+            "promoter_atac_rpkm_quantile": 4.0,
         }
     )
     tss = pd.DataFrame({"chr": ["chr1", "chr1"], "start": [2750, 1200], "end": [3250, 1300]})
-    classes = pd.DataFrame({GENE: ["ENSG1"], "is_ubiquitous_uniform": [True]})
+    classes = pd.DataFrame({GENE: ["ENSG1"], "gene_is_ubiquitous_uniform": [True]})
     return predictors.Inputs(
-        pairs, elements=pairs[["chr", "start", "end", "name"]], tss=tss,
+        pairs, elements=pairs[["chr", "start", "end", "element_id"]], tss=tss,
         chrom_sizes={"chr1": 100_000}, gene_classes=classes,
     )  # fmt: skip
 
@@ -51,12 +51,14 @@ def test_registry_columns_are_unique():
 
 def test_compute_selects_columns_and_params():
     inputs = toy_inputs()
-    out = predictors.compute(inputs, ["numTSSEnhGene", "ABC.Denominator", "is_ubiquitous_uniform"])
-    assert list(out.columns) == ["numTSSEnhGene", "ABC.Denominator", "is_ubiquitous_uniform"]
-    np.testing.assert_allclose(out["ABC.Denominator"], [0.2, 0.2, 0.2])  # legacy: score / numerator
-    far = predictors.compute(inputs, ["numTSSEnhGene"], {"anchor": "far"})
-    assert far["numTSSEnhGene"].tolist() == [2, 2, 1]
-    assert out["numTSSEnhGene"].tolist() == [2, 2, 1]
+    out = predictors.compute(
+        inputs, ["n_tss_between", "abc_denominator", "gene_is_ubiquitous_uniform"]
+    )
+    assert list(out.columns) == ["n_tss_between", "abc_denominator", "gene_is_ubiquitous_uniform"]
+    np.testing.assert_allclose(out["abc_denominator"], [5.0, 5.0, 5.0])  # sum of activity x contact
+    far = predictors.compute(inputs, ["n_tss_between"], {"anchor": "far"})
+    assert far["n_tss_between"].tolist() == [2, 2, 1]
+    assert out["n_tss_between"].tolist() == [2, 2, 1]
 
 
 def test_unknown_column_is_explained():
@@ -65,7 +67,7 @@ def test_unknown_column_is_explained():
 
 
 def test_rna_predictors_without_rna_return_nothing():
-    out = predictors.compute(toy_inputs(), ["Kendall", "RnaPseudobulkTPM"])
+    out = predictors.compute(toy_inputs(), ["kendall", "rna_tpm"])
     assert list(out.columns) == []
 
 
