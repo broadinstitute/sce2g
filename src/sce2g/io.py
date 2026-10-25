@@ -107,7 +107,6 @@ class ClusterSpec:
     fragments: Path
     rna: Path | None = None
     hic: Path | None = None
-    hic_type: str | None = None
     hic_resolution: int | None = None
     tss: Path | None = None
     genes: Path | None = None
@@ -118,7 +117,7 @@ def read_clusters(path: PathLike, root: PathLike | None = None) -> list[ClusterS
     """Read a legacy cluster table; relative paths are taken from ``root`` (default: its folder).
 
     Model directories whose last path component names a model of the reference directory load
-    that model.
+    that model. Only ``.hic`` contact files (``HiC_type`` empty or ``hic``) are supported.
     """
     from sce2g import model
 
@@ -133,6 +132,11 @@ def read_clusters(path: PathLike, root: PathLike | None = None) -> list[ClusterS
 
     out = []
     for row in table.to_dict("records"):
+        if row.get("HiC_file") and row.get("HiC_type", "hic") not in ("", "hic"):
+            raise ValueError(
+                f"{path}: cluster {row['cluster']}: HiC_type {row['HiC_type']!r} is not supported; "
+                "only 'hic' files are"
+            )
         models = [m for m in row.get("model_dir", "").split(",") if m]
         out.append(
             ClusterSpec(
@@ -140,7 +144,6 @@ def read_clusters(path: PathLike, root: PathLike | None = None) -> list[ClusterS
                 fragments=file(row["atac_frag_file"]),
                 rna=file(row.get("rna_matrix_file")),
                 hic=file(row.get("HiC_file")),
-                hic_type=row.get("HiC_type") or None,
                 hic_resolution=int(row["HiC_resolution"]) if row.get("HiC_resolution") else None,
                 tss=file(row.get("alt_TSS")),
                 genes=file(row.get("alt_genes")),

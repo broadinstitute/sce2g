@@ -29,7 +29,8 @@ For each cell cluster:
 Genes are identified by Ensembl ID (without version) in every step; the annotation's gene names
 are kept for display. RNA matrices are matched to the annotation by their Ensembl IDs when they
 have them, otherwise by gene name through the GENCODE v43 name table (IDs with a single name
-there), and the CRISPR benchmark by its gene symbols in the TSS annotation.
+there), and the CRISPR benchmark by its `measuredGeneEnsemblId` column, or by its gene symbols in the TSS
+annotation when it has none.
 
 The models are the scE2G v3 models; their coefficients were exported from the pickled scikit-learn
 models (`validation/export_models.py`) and give the same scores as `predict_proba`.

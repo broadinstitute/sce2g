@@ -19,7 +19,8 @@ pip cannot override it, so snapatac2 and sce2g cannot be installed together with
 ## Reference files
 
 Reference files and models are not part of the package. sce2g reads them from `$SCE2G_DATA`,
-else from `/scratch/$USER/reference/sce2g` when it exists, else from `~/.cache/sce2g`:
+else from `/scratch/$USER/reference/sce2g` when it exists, else from `$XDG_CACHE_HOME/sce2g`
+(default `~/.cache/sce2g`):
 
 | File | Content |
 |---|---|

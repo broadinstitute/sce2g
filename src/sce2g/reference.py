@@ -1,9 +1,9 @@
 """Reference files in local directories: abc-model's annotation, gene classes, gene names, models.
 
 The files are not part of the package. sce2g's files are read from ``$SCE2G_DATA``, else from
-``/scratch/$USER/reference/sce2g`` when it exists, else from ``~/.cache/sce2g``; gene bodies,
-TSS regions and chromosome sizes come from abc-model's reference directory
-(:func:`abcmodel.reference.data_dir`).
+``/scratch/$USER/reference/sce2g`` when it exists, else from ``$XDG_CACHE_HOME/sce2g`` (default
+``~/.cache/sce2g``); gene bodies, TSS regions and chromosome sizes come from abc-model's
+reference directory (:func:`abcmodel.reference.data_dir`).
 """
 
 from __future__ import annotations
@@ -14,11 +14,6 @@ from pathlib import Path
 
 from abcmodel import reference as _abc
 
-GTF_URL = (
-    "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_43/"
-    "gencode.v43.chr_patch_hapl_scaff.annotation.gtf.gz"
-)
-GTF_SHA256 = "b353c450c16a0e29c0f33af088331530a6dfb804badc033c14ebdf498881277f"
 SCRATCH = Path("/scratch") / os.environ.get("USER", "") / "reference" / "sce2g"
 
 
@@ -64,18 +59,6 @@ class Reference:
     def gene_names(self) -> Path:
         """Gene names and Ensembl IDs of GENCODE v43."""
         return self._file("gene_names.gencode43.tsv.gz")
-
-    @property
-    def models(self) -> Path:
-        """Directory of the scE2G models, one folder each."""
-        return self._file("models")
-
-    def gtf(self, cache: str | Path | None = None) -> Path:
-        """GENCODE v43 GTF (gene names of RNA matrices), downloaded once."""
-        import pooch
-
-        path = cache or self.root / "downloads"
-        return Path(pooch.retrieve(GTF_URL, known_hash=f"sha256:{GTF_SHA256}", path=path))
 
 
 def load() -> Reference:

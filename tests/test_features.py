@@ -87,3 +87,18 @@ def test_rna_gene_ids_from_ids_or_names():
     assert rna.gene_ids(counts, genes, names).tolist() == ["E1", "E2", "E3"]
     counts.gene_ids = np.array(["E1.4", "E5", "E3"], dtype=object)
     assert rna.gene_ids(counts, genes).tolist() == ["E1", None, "E3"]
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["ABC.Score", "normalizedATAC_enh"], False),
+        (["ABC.Score", "RNA_pseudobulkTPM"], True),
+        (["Kendall"], True),
+    ],
+)
+def test_uses_rna_also_adds_rna_features(names, expected):
+    table = pd.DataFrame({"feature": names})
+    assert features.uses_rna(names) is expected
+    combined = features.combine_feature_tables([table])
+    assert ("RNA_meanLogNorm" in combined["feature"].to_numpy()) is expected

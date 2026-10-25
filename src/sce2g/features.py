@@ -15,7 +15,7 @@ CORE = [
     "chr", "start", "end", "name", "class", "TargetGene", "TargetGeneTSS", "TargetGeneEnsembl_ID",
     "isSelfPromoter", "isSelfGenic", "CellType", "distance",
 ]  # fmt: skip
-# features added for models that use ARC-E2G or Kendall
+# features added for models that use RNA; the first five need RNA counts
 RNA_FEATURES = pd.DataFrame(
     {
         "feature": ["RNA_meanLogNorm", "RNA_pseudobulkTPM", "RNA_percentCellsDetected", "Kendall",
@@ -32,10 +32,15 @@ RNA_FEATURES = pd.DataFrame(
 )  # fmt: skip
 
 
+def uses_rna(features: Sequence[str]) -> bool:
+    """Whether any of these features needs RNA counts."""
+    return bool(np.isin(features, RNA_FEATURES["feature"].iloc[:5]).any())
+
+
 def combine_feature_tables(tables: Sequence[pd.DataFrame]) -> pd.DataFrame:
     """Union of model feature tables, with the scRNA features when a model uses them."""
     out = pd.concat(tables, ignore_index=True)
-    if out["feature"].isin(["ARC.E2G.Score", "Kendall"]).any():
+    if uses_rna(out["feature"]):
         extra = RNA_FEATURES
         if "ABC.Score" in out["feature"].to_numpy():
             extra = extra[extra["feature"] != "ABC.Score"]

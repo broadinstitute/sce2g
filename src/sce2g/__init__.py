@@ -21,6 +21,7 @@ _SUBMODULES = (
     "features",
     "model",
     "predict",
+    "train",
     "qc",
     "pipeline",
 )

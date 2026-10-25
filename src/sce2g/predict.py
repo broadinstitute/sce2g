@@ -6,7 +6,6 @@ import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
-import numpy as np
 import pandas as pd
 from abcmodel import io
 from abcmodel import reference as abc_reference
@@ -54,6 +53,7 @@ def cluster(
     hic=None,
     cv: bool = False,
     tss_anchor: str = "midpoint",
+    score_column: str = "E2G.Score.qnorm",
     workdir=None,
     threads: int | None = None,
 ) -> Result:
@@ -69,14 +69,15 @@ def cluster(
     name
         Cluster name, used in the ``CellType`` column.
     models
-        Packaged model names or loaded models.
+        Model names from the reference directory (``sce2g models``), model directories or
+        loaded models.
     peaks
         Peaks with summits; called with MACS3 when not given.
     genes, tss, gene_classes
         Gene bodies, TSS regions and gene classes; default to the reference directory (:mod:`sce2g.reference`).
     gtf
         GTF of the RNA matrix gene names, to find their Ensembl IDs when the matrix has none
-        (default: GENCODE v43).
+        (default: the reference directory's GENCODE v43 name table).
     chrom_sizes
         Chromosome sizes (default: abc-model's hg38).
     max_cells
@@ -90,6 +91,8 @@ def cluster(
     tss_anchor
         Element position that ``numTSSEnhGene`` counts from (see
         :func:`sce2g.features.num_tss_enh_gene`).
+    score_column
+        Score that pairs are thresholded on (legacy ``final_score_col``).
     workdir, threads
         Directory for MACS3 files and number of threads.
     """
@@ -102,7 +105,7 @@ def cluster(
     )
     gene_classes = features.gene_classes_by_id(gene_classes, genes)
     loaded = [m if isinstance(m, model.Model) else model.Model.load(m) for m in models]
-    needs_rna = [_uses_rna(m) for m in loaded]
+    needs_rna = [features.uses_rna(m.features) for m in loaded]
     if rna_counts is None:
         loaded = [m for m, uses in zip(loaded, needs_rna, strict=True) if not uses]
         if not loaded:
@@ -121,7 +124,7 @@ def cluster(
         gene_classes=gene_classes, tss_anchor=tss_anchor,
     )  # fmt: skip
     result = Result(abc, activity, {}, {}, fragment_count=len(chroms))
-    if any(_uses_rna(m) for m in loaded):
+    if any(features.uses_rna(m.features) for m in loaded):
         counts = rna_counts_of(rna_counts)
         cells = list(counts.cells)
         if not rna_cells_only:
@@ -146,12 +149,8 @@ def cluster(
     for m in loaded:
         scored = model.predict(result.features, m, cv=cv)
         result.predictions[m.name] = scored
-        result.thresholded[m.name] = model.threshold(scored, m.score_threshold, "E2G.Score.qnorm")
+        result.thresholded[m.name] = model.threshold(scored, m.score_threshold, score_column)
     return result
-
-
-def _uses_rna(m: model.Model) -> bool:
-    return bool(np.isin(m.features, ["ARC.E2G.Score", "Kendall", "RNA_meanLogNorm"]).any())
 
 
 def groups(

@@ -18,6 +18,16 @@ Breaking changes; results differ from 0.1 and legacy scE2G.
   reference directory (`$SCE2G_DATA`, see {doc}`install`). Gene bodies and TSS regions come
   from abc-model's reference directory. Requires abc-model 0.2 (genes by Ensembl ID).
 - The pixi environment has snapatac2, with its MACS3 requirement overridden to MACS3 3.1.
+- `final_score_col` (`score_column`) now also selects the score that pairs are thresholded on,
+  as in legacy scE2G; `predict.cluster` has a `score_column` argument.
+- Cluster tables with a `HiC_type` other than `hic` raise an error; `ClusterSpec.hic_type` is
+  removed.
+- Models need RNA counts when they use any of `RNA_meanLogNorm`, `RNA_pseudobulkTPM`,
+  `RNA_percentCellsDetected`, `Kendall` or `ARC.E2G.Score` (`features.uses_rna`).
+- `Model.load` of an unknown model names the reference model directory and the available
+  models.
+- `Reference.gtf()`, `Reference.models` and the `pooch` dependency are removed.
+- `sce2g.train` is loaded lazily like the other submodules.
 
 ## 0.1.0 (2026-10-23)
 
