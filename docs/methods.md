@@ -21,8 +21,8 @@ For each cell cluster:
    activity of elements within 5 kb, ubiquitously expressed genes, and RNA metrics, Kendall and
    ARC-E2G averaged (Kendall: maximum) over the ARC pairs of the same gene overlapping each element.
    Interaction terms are added and missing values filled as in the model's feature table.
-5. **Scores.** `E2G.Score` is the logistic regression on `log(|x| + 0.01)` of the features.
-   Scores are mapped onto the model's reference distribution by quantile (`E2G.Score.qnorm`), and
+5. **Scores.** `e2g_score` is the logistic regression on `log(|x| + 0.01)` of the features.
+   Scores are mapped onto the model's reference distribution by quantile (`e2g_score_qnorm`), and
    set to 0 for genes below the model's pseudobulk TPM threshold. Pairs at or above the model
    threshold are kept; promoters only as self-promoters.
 

@@ -1,30 +1,45 @@
 # Pipeline outputs
 
-`sce2g run` writes, for each cluster, under `results_dir/<cluster>/`:
+`sce2g run` writes one folder per cluster, `results_dir/<cluster>/`:
 
 | File | Content |
 |---|---|
-| `Peaks/macs2_peaks.narrowPeak.sorted` | MACS3 peaks (or the given ones) |
-| `Peaks/macs2_peaks.narrowPeak.sorted.candidateRegions.bed` | candidate elements |
-| `Neighborhoods/EnhancerList.txt`, `GeneList.txt` | element and gene activity (abc-model) |
-| `Predictions/EnhancerPredictionsAllPutative.parquet` | ABC pairs of expressed genes |
-| `Predictions/EnhancerPredictionsAllPutativeNonExpressedGenes.parquet` | the other ABC pairs |
-| `Kendall/Pairs.Kendall.parquet` | peak-gene Kendall correlations (RNA models) |
-| `Kendall/gene_expression_metrics.tsv.gz` | per-gene RNA metrics |
-| `ARC/EnhancerPredictionsAllPutative_ARC.parquet` | ABC pairs with Kendall and ARC-E2G |
-| `genomewide_features.parquet` | model features of all pairs |
-| `<model>/scE2G_predictions.parquet` | scores of all pairs |
-| `<model>/scE2G_predictions_threshold<t>.tsv.gz` | pairs at or above the model threshold |
-| `<model>/scE2G_predictions_threshold<t>_stats.tsv` | prediction statistics |
-| `<model>/scE2G_gene_list.tsv.gz`, `scE2G_element_list.tsv.gz` | genes and elements with features |
-| `fragment_count.txt`, `cell_count.txt`, `umi_count.txt` | input counts |
-| `store/` | feature store: pairs, predictor inputs and columns at full precision, provenance (see {mod}`sce2g.store`) |
+| `peaks.narrowPeak.gz` | MACS3 peaks (or the given ones) |
+| `elements.parquet` | candidate elements with their signal, class and activity |
+| `genes.parquet` | genes with their promoter signal, classes and, with RNA, RNA metrics |
+| `pairs.parquet` | element-gene pairs of expressed genes with distance, contact and ABC score |
+| `kendall.parquet` | peak-gene Kendall correlations (RNA models) |
+| `tss.parquet` | TSS regions used by the predictors |
+| `features/<predictor>.parquet` | predictor columns, in the row order of `pairs.parquet` |
+| `scores/<model>.parquet` | `e2g_score` and `e2g_score_qnorm` of each pair |
+| `links/<model>.tsv.gz` | pairs at or above the model threshold, with features and scores |
+| `links/<model>.bedpe.gz` | the same links for genome browsers (IGV) |
+| `qc.tsv.gz` | one row of statistics per model, with fragment, cell and UMI counts |
+| `provenance.json` | sce2g version, inputs, chromosome sizes, predictor versions and parameters, model thresholds |
 
-With `make_IGV_tracks: True`, thresholded links are also written as
-`IGV_dir/<cluster>/<model>/scE2G_predictions_threshold<t>.bedpe`.
+The folder is also the cluster's feature store ({mod}`sce2g.store`, {doc}`predictors`): new
+predictors and added scores are computed from its files without recomputing peaks, ABC or
+Kendall correlations.
 
-Tables of all pairs (`.parquet`) have floats rounded to 3 significant digits, which makes them
-about 7 times smaller than gzipped text with full precision; scores are computed and thresholded
-at full precision. Read them with `pandas.read_parquet`. The other tables are tab-separated text,
-floats in their shortest exact form and missing values as empty fields; `EnhancerList.txt` and
-`GeneList.txt` are written by abc-model (floats at 6 decimals).
+Parquet tables keep full precision, except the scores, which have 3 significant digits (they are
+computed and thresholded at full precision). Text files are gzipped, tab-separated, with floats
+in their shortest exact form and missing values as empty fields. Column names are described in
+{doc}`from-legacy`.
+
+## Derived tables
+
+Tables that the legacy pipeline wrote and that repeat the pairs are made on demand:
+
+```bash
+sce2g export results/T_cells predictions -m multiome_powerlaw_v3 -o T_predictions.parquet
+```
+
+| Table | Content |
+|---|---|
+| `predictions` | all pairs with the features and scores of a model (`-m`) |
+| `features` | all pairs with the features of a model (`-m`) |
+| `gene-stats` | per gene: expression flag, elements and distal links at `--threshold` |
+| `variant-overlap` | lenient ABC predictions with elements shrunk by 150 bp |
+| `elements-bed`, `genes-bed` | BED files of the elements and gene bodies |
+
+From Python: {mod}`sce2g.export`.

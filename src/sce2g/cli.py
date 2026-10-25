@@ -86,7 +86,7 @@ def models_() -> None:
     multiple=True,
     required=True,
     type=click.Path(exists=True),
-    help="genomewide_features.parquet (or .tsv.gz) of one or more clusters.",
+    help="Results folder of a cluster, or a feature table (.parquet, .tsv.gz); repeat for several.",
 )
 @click.option("-t", "--feature-table", required=True, type=click.Path(exists=True))
 @click.option(
@@ -113,11 +113,15 @@ def train(
     from sce2g import train as _train
     from sce2g.abc import io as abc_io
     from sce2g.features import GENE
+    from sce2g.store import Store
 
     table = pd.read_csv(feature_table, sep="\t")
     tss = abc_io.read_genes(reference.load().tss)
     columns = list(dict.fromkeys(["chr", "start", "end", GENE, *table["feature"]]))
-    tables = [io.read_table(p, columns) for p in feature_files]
+    tables = [
+        Store(p).table(table)[columns] if Path(p).is_dir() else io.read_table(p, columns)
+        for p in feature_files
+    ]
     crispr_pairs = _train.read_crispr(crispr)
     pairs = []
     for feats in tables:

@@ -8,8 +8,11 @@ logistic-regression models (`src/sce2g/model.py`, `src/sce2g/train.py`).
 
 - `src/sce2g/predictors/`: one module per predictor, listed in `MODULES` (contract in
   `predictors/__init__.py`, example in `_template.py`, docs in `docs/predictors.md`).
-- `src/sce2g/store.py`: feature store of a cluster (pairs, predictor inputs, cached columns,
-  provenance); `add_features` adds precomputed scores.
+- `src/sce2g/store.py`: feature store of a cluster, which is its results folder (pairs,
+  predictor inputs, cached columns, provenance); `add_features` adds precomputed scores.
+- `src/sce2g/outputs.py`, `src/sce2g/export.py`: the results folder and tables derived from it.
+- `src/sce2g/legacy.py`: legacy column names, and converters for legacy tables, models and
+  configs.
 - `src/sce2g/evaluate.py`: compares feature sets on CRISPR-tested pairs.
 - `src/sce2g/abc/`: ABC model (peaks, candidate elements, activity, contact, scores).
 - Reference files and models are not in the repository: `sce2g.reference.data_dir()`
@@ -29,7 +32,10 @@ scratch scripts after standard-library modules (`inspect.py`, `io.py`, ...): the
 
 ## Rules
 
-- Genes are matched by Ensembl ID (`TargetGeneEnsembl_ID`), never by name.
+- Genes are matched by Ensembl ID (`gene_id`), never by name.
+- Names are snake_case, one name per quantity in every table (`element_`, `gene_`, `promoter_`
+  prefixes, `is_` booleans, `n_` counts); legacy names appear only in `sce2g.legacy` and the
+  golden harnesses.
 - Intervals are half-open (BED).
 - Plain, readable code: functions and arrays; no decorators, registries or abstraction layers
   without a measured speed or memory benefit. Less is more.

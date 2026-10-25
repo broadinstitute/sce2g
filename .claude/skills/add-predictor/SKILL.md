@@ -10,16 +10,16 @@ Read `docs/predictors.md` and `AGENTS.md` first.
 ## 1. Understand the score
 
 - Load the user's file and find its key: pair (`chr`, `start`, `end`, gene), element (`chr`,
-  `start`, `end`) or gene. Genes must be Ensembl IDs without version (`TargetGeneEnsembl_ID`).
+  `start`, `end`) or gene. Genes must be Ensembl IDs without version (`gene_id`).
   Map symbols through the reference gene list:
-  `genes = sce2g.abc.io.read_genes(sce2g.reference.load().genes)` (columns `name`, `Ensembl_ID`),
+  `genes = sce2g.abc.io.read_genes(sce2g.reference.load().genes)` (columns `gene_name`, `gene_id`),
   and report how many symbols could not be mapped.
-- For gene-keyed tables, keep only `TargetGeneEnsembl_ID` and the value columns (drop the symbol
+- For gene-keyed tables, keep only `gene_id` and the value columns (drop the symbol
   column) and one row per gene (deduplicate after mapping). For pair and element tables, check
   the coordinates are hg38 and half-open (BED); this check does not apply to gene tables.
 - Check whether sce2g can already compute the score: compare it with what the reference and the
-  store have, e.g. gene length (`end - start` of the gene list), `distance`, `numTSSEnhGene`,
-  `ABC.Score` (Spearman correlation on shared pairs or genes). Report a near-perfect match.
+  store have, e.g. gene length (`end - start` of the gene list), `distance`, `n_tss_between`,
+  `abc_score` (Spearman correlation on shared pairs or genes). Report a near-perfect match.
 - Report coverage at three levels: the fraction of the store's pairs with a value; the fraction of
   CRISPR rows whose gene has a value (`sce2g.train.with_gene_ids(crispr, genes)` maps the CRISPR
   genes to IDs); and the number of CRISPR pairs that end up in the evaluation (those overlapping
@@ -33,11 +33,10 @@ Read `docs/predictors.md` and `AGENTS.md` first.
 ## 2. Add it
 
 - Precomputed scores (a table): no code. Use `Store(path).add_features(table, name,
-  aggregate=..., fill=..., source=path)` on each cluster's feature store. This writes into the
+  aggregate=..., fill=..., source=path)` on each cluster's feature store (its results folder). This writes into the
   store (a parquet file and a provenance entry); a table with the same name is replaced, and
   `store.remove_features(name)` removes it. Tell the user what was written.
-- A score computed from the cluster's inputs (pairs, elements, TSS regions, gene classes, ARC
-  table): copy `src/sce2g/predictors/_template.py` to a new module, fill the constants and
+- A score computed from the cluster's inputs (pairs, elements, TSS regions, genes, ARC table): copy `src/sce2g/predictors/_template.py` to a new module, fill the constants and
   `compute`, list it in `MODULES`, add a small test in `tests/test_predictors.py`, and run
   `pixi run test`. Keep it plain (see AGENTS.md).
 
@@ -55,13 +54,13 @@ from sce2g.abc import io
 from sce2g.store import Store
 
 base = [
-    "numTSSEnhGene",
-    "normalized_atac_prom",
-    "numNearbyEnhancers",
-    "is_ubiquitous_uniform",
-    "numCandidateEnhGene",
-    "ABC.Score",
-]  # scATAC model; add ARC.E2G.Score for multiome
+    "n_tss_between",
+    "promoter_atac_rpkm_quantile",
+    "n_nearby_elements",
+    "gene_is_ubiquitous_uniform",
+    "n_elements_between",
+    "abc_score",
+]  # scATAC model; add arc_e2g_score for multiome
 table = evaluate.from_stores(
     [Store(p) for p in stores],
     train.read_crispr(crispr_path),

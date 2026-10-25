@@ -2,17 +2,16 @@
 
 ## Command line
 
-`sce2g run` takes the legacy scE2G config and cluster table:
+`sce2g run` takes a config file and a sample table (one row per cell cluster):
 
-| cluster | rna_matrix_file | atac_frag_file | HiC_file | HiC_type | HiC_resolution | alt_TSS | alt_genes | model_dir |
-|---|---|---|---|---|---|---|---|---|
-| T_cells | T.h5ad | T.fragments.tsv.gz | | | | | | models/multiome_powerlaw_v3 |
-| B_cells | | B.fragments.tsv.gz | | | | | | models/scATAC_powerlaw_v3 |
+| sample | fragments | rna | models |
+|---|---|---|---|
+| T_cells | T.fragments.tsv.gz | T.h5ad | multiome_powerlaw_v3 |
+| B_cells | B.fragments.tsv.gz | | scATAC_powerlaw_v3 |
 
 ```yaml
-cell_clusters: clusters.tsv
+samples: samples.tsv
 results_dir: results
-max_cell_count: 20000
 threads: 8
 ```
 
@@ -20,13 +19,18 @@ threads: 8
 sce2g run --config config.yaml
 ```
 
-Relative paths are read from the config file's folder (`--root` to change it). A `model_dir`
-whose last component is a model of the reference directory (`sce2g models`) uses that model; other folders are
-read as model directories. Reference files of the legacy config (`genes`, `gene_TSS500`,
-`gene_annotations`) are optional: the files of the reference directory are used by default
-(see {doc}`install`). `final_score_col` (default `E2G.Score.qnorm`) is the score that pairs are
-thresholded on and that the statistics and IGV tracks use. `HiC_file` must be a `.hic` file
-(`HiC_type` empty or `hic`).
+Relative paths are read from the folder of the file that holds them. Other sample columns are
+`hic` (a `.hic` file), `hic_resolution`, `tss` and `genes`; `models` lists model names (`sce2g
+models`) or model directories, comma-separated, and defaults to the config's `models`. Other
+config keys are `max_cells` (20000), `rna_filtered` (true), `score_column` (`e2g_score_qnorm`, the
+score that pairs are thresholded on) and `reference` (`genes`, `tss`, `gtf`; by default the files
+of the reference directory, see {doc}`install`).
+
+A legacy scE2G config and cluster table convert with:
+
+```bash
+sce2g convert-config legacy/config.yaml --root legacy/ -o config.yaml
+```
 
 One cluster without a table:
 
@@ -34,7 +38,7 @@ One cluster without a table:
 sce2g predict -f T.fragments.tsv.gz -r T.h5ad -n T_cells -o results
 ```
 
-Outputs keep the legacy layout, see {doc}`pipeline`.
+The outputs are described in {doc}`pipeline`.
 
 ## Python
 

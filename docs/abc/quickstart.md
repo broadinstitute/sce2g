@@ -2,16 +2,16 @@
 
 ## Command line
 
-Describe the samples in a biosample table (the legacy ABC format):
+Describe the samples in a sample table:
 
-| biosample | DHS | ATAC | H3K27ac | default_accessibility_feature | HiC_file | HiC_type | HiC_resolution | alt_TSS | alt_genes |
-|---|---|---|---|---|---|---|---|---|---|
-| K562 | dnase.bam | | h3k27ac.bam | DHS | K562.hic | hic | 5000 | | |
+| sample | dhs | h3k27ac | hic |
+|---|---|---|---|
+| K562 | dnase.bam | h3k27ac.bam | K562.hic |
 
 and point a config file to it:
 
 ```yaml
-biosamplesTable: biosamples.tsv
+samples: samples.tsv
 results_dir: results
 ```
 
@@ -21,7 +21,8 @@ Then run every step:
 sce2g abc run --config config.yaml
 ```
 
-Predictions are written to `results/<biosample>/Predictions/`. See {doc}`pipeline` for all settings.
+Pairs and links are written to `results/<sample>/`. See {doc}`pipeline` for all settings and
+outputs; legacy ABC configs convert with `sce2g convert-config`.
 
 ## Python
 

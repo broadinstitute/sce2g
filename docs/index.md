@@ -15,6 +15,7 @@ pipeline
 training
 predictors
 methods
+from-legacy
 legacy-differences
 performance
 abc/index

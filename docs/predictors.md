@@ -8,13 +8,13 @@ against the existing models in a few lines.
 
 | Module | Columns |
 |---|---|
-| `abc_scores` | `ABC.Score`, `powerlaw.Score`, contacts, `distance`, element and promoter activity |
-| `n_tss_between` | `numTSSEnhGene`: TSS regions between element and gene (parameter `anchor`) |
-| `n_elements_between` | `numCandidateEnhGene`: candidate elements between element and gene |
-| `nearby_elements` | `numNearbyEnhancers`, `sumNearbyEnhancers`: elements within 5 kb (parameter `distance`) |
-| `gene_classes` | `is_ubiquitous_uniform`, `P2PromoterClass` |
-| `expression` | RNA metrics of the gene (multiome) |
-| `arc_e2g` | `Kendall`, `ARC.E2G.Score` (multiome) |
+| `abc_scores` | `abc_score`, `powerlaw_abc_score`, `abc_numerator`, `abc_denominator`, contacts, `distance`, element and promoter activity |
+| `n_tss_between` | TSS regions between element and gene (parameter `anchor`) |
+| `n_elements_between` | candidate elements between element and gene |
+| `nearby_elements` | `n_nearby_elements`, `nearby_activity`: other elements within 5 kb (parameter `distance`) |
+| `gene_classes` | `gene_is_ubiquitous_uniform`, `promoter_is_p2` |
+| `expression` | `rna_mean_log_norm`, `rna_tpm`, `rna_pct_cells` of the gene (multiome) |
+| `arc_e2g` | `kendall`, `arc_e2g_score` (multiome) |
 
 `sce2g.predictors.REGISTRY` maps each column to its module.
 
@@ -36,9 +36,9 @@ def compute(inputs) -> pd.DataFrame:
 ```
 
 `inputs` ({class}`sce2g.predictors.Inputs`) holds the cluster's `pairs` (element-gene pairs
-with their ABC columns, element coordinates, `TargetGeneEnsembl_ID` and `TargetGeneTSS`),
-`elements`, `tss` regions, `chrom_sizes`, `gene_classes` and, for multiome data, `arc` (Kendall,
-ARC-E2G and RNA metrics per pair). Genes are always matched by Ensembl ID.
+with their ABC columns, element coordinates, `gene_id` and `gene_tss`), `elements`, `tss`
+regions, `chrom_sizes`, `genes` (with their classes) and, for multiome data, `arc` (Kendall,
+ARC-E2G and RNA metrics per pair). Genes are always matched by Ensembl ID (`gene_id`).
 
 Then list the module in `MODULES` in `predictors/__init__.py` and add a test with a small input
 in `tests/test_predictors.py` (the contract test checks the constants and runs `compute`).
@@ -46,13 +46,13 @@ in `tests/test_predictors.py` (the contract test checks the constants and runs `
 ## Add precomputed scores
 
 Scores computed elsewhere need no code. Add them to a cluster's feature store
-({mod}`sce2g.store`), keyed by pair (`chr`, `start`, `end`, `TargetGeneEnsembl_ID`), by element
-(`chr`, `start`, `end`) or by gene (`TargetGeneEnsembl_ID`):
+({mod}`sce2g.store`, the cluster's results folder), keyed by pair (`chr`, `start`, `end`,
+`gene_id`), by element (`chr`, `start`, `end`) or by gene (`gene_id`):
 
 ```python
 from sce2g.store import Store
 
-store = Store("results/K562/store")
+store = Store("results/K562")
 store.add_features(scores, "my_tool", aggregate="max", fill=0, source="my_scores.tsv")
 ```
 
@@ -77,12 +77,12 @@ from sce2g import evaluate, reference, train
 from sce2g.abc import io
 
 base = [
-    "numTSSEnhGene",
-    "normalized_atac_prom",
-    "numNearbyEnhancers",
-    "is_ubiquitous_uniform",
-    "numCandidateEnhGene",
-    "ABC.Score",
+    "n_tss_between",
+    "promoter_atac_rpkm_quantile",
+    "n_nearby_elements",
+    "gene_is_ubiquitous_uniform",
+    "n_elements_between",
+    "abc_score",
 ]
 table = evaluate.from_stores(
     [store],
@@ -95,9 +95,9 @@ table = evaluate.from_stores(
 or from the command line:
 
 ```bash
-sce2g evaluate -s results/K562/store --crispr EPCrisprBenchmark.tsv.gz \
-    --set baseline=numTSSEnhGene,normalized_atac_prom,numNearbyEnhancers,is_ubiquitous_uniform,numCandidateEnhGene,ABC.Score \
-    --set mine=numTSSEnhGene,normalized_atac_prom,numNearbyEnhancers,is_ubiquitous_uniform,numCandidateEnhGene,ABC.Score,my_score
+sce2g evaluate -s results/K562 --crispr EPCrisprBenchmark.tsv.gz \
+    --set baseline=n_tss_between,promoter_atac_rpkm_quantile,n_nearby_elements,gene_is_ubiquitous_uniform,n_elements_between,abc_score \
+    --set mine=n_tss_between,promoter_atac_rpkm_quantile,n_nearby_elements,gene_is_ubiquitous_uniform,n_elements_between,abc_score,my_score
 ```
 
 `from_stores` takes `aggregate=` and `fill=` overrides per column. A feature matrix made
@@ -106,8 +106,8 @@ elsewhere, one row per CRISPR pair, works too:
 
 ## Feature stores are additive
 
-`sce2g run` and `predict.cluster(store=...)` write each cluster's feature store: the pairs, the
-inputs of the predictors (so peaks, ABC and Kendall are not recomputed), each predictor's columns
-at full precision, and `provenance.json` with the source of the pairs and each predictor's
-version and parameters. Asking a store for features computes only the columns that are missing or
+`sce2g run` and `predict.cluster(store=...)` write each cluster's feature store, which is its
+results folder ({doc}`pipeline`): the pairs, the inputs of the predictors (so peaks, ABC and
+Kendall are not recomputed), each predictor's columns at full precision, and `provenance.json`
+with the source of the pairs and each predictor's version and parameters. Asking a store for features computes only the columns that are missing or
 whose predictor version or parameters changed; a new predictor therefore costs one column.

@@ -40,22 +40,22 @@ regions.head()
 genes = abc.activity.prepare_genes(abc.io.read_genes(ref.genes), sizes)
 gene_table = abc.activity.genes(genes, signals, sizes, accessibility="DHS")
 elements = abc.activity.enhancers(regions, signals, genes, sizes, accessibility="DHS", qnorm=ref.qnorm)
-elements[["chr", "start", "end", "class", "activity_base"]].head()
+elements[["chr", "start", "end", "element_class", "element_activity"]].head()
 ```
 
 ## Predictions
 
 ```{code-cell} python
-pred = abc.predict.run(elements, gene_table, accessibility="DHS", cell_type="K562")
+pred = abc.predict.run(elements, gene_table, accessibility="DHS")
 threshold = abc.score.default_threshold("DHS", h3k27ac=True, contact="powerlaw")
 hits = abc.score.filter_predictions(pred, threshold)
 print(f"{len(pred):,} pairs scored, {len(hits):,} predicted (threshold {threshold})")
-hits.sort_values("ABC.Score", ascending=False)[["name", "TargetGene", "distance", "ABC.Score"]].head(10)
+hits.sort_values("abc_score", ascending=False)[["element_id", "gene_name", "distance", "abc_score"]].head(10)
 ```
 
 Predictions per gene:
 
 ```{code-cell} python
-distal = hits[hits["class"] != "promoter"]
-distal.groupby("TargetGene").size().describe()
+distal = hits[hits["element_class"] != "promoter"]
+distal.groupby("gene_id").size().describe()
 ```

@@ -1,10 +1,11 @@
 # Training
 
 `sce2g train` fits a model on CRISPR-tested element-gene pairs (the EPCrisprBenchmark K562 table
-of legacy scE2G) from the `genomewide_features.parquet` of one or more clusters:
+of legacy scE2G) from the results folders of one or more clusters (or feature tables made
+elsewhere, one row per pair):
 
 ```bash
-sce2g train -f results/K562/genomewide_features.parquet -t feature_table.tsv \
+sce2g train -f results/K562 -t feature_table.tsv \
     --crispr EPCrisprBenchmark_ensemble_data_GRCh38.intGENCODEv43.tsv.gz -n my_model -o models
 ```
 
@@ -15,10 +16,10 @@ Steps ({mod}`sce2g.train`):
 
 1. **Overlap** ({func}`~sce2g.train.crispr_overlap`): each CRISPR pair takes the features of the
    predicted pairs of the same gene overlapping its element, aggregated with the feature table's
-   `aggregate_function`; missing values get its `fill_value`. Pairs of genes outside the TSS
+   `aggregate` column; missing values get its `fill`. Pairs of genes outside the TSS
    annotation and pairs without a known outcome are dropped.
 2. **Fit** ({func}`~sce2g.train.fit`): unpenalized logistic regression on `log(|x| + 0.01)`, on
-   all pairs and once without each chromosome. `E2G.Score` of a pair comes from the model trained
+   all pairs and once without each chromosome. `e2g_score` of a pair comes from the model trained
    without its chromosome.
 3. **Threshold**: the held-out score at 70 % recall ({func}`~sce2g.train.threshold_at_recall`).
 4. **Quantile reference**: 10,001 quantiles of the full model's scores of all pairs of the

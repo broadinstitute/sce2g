@@ -2,14 +2,32 @@
 
 ## Unreleased
 
-Breaking changes; results differ from 0.1 and legacy scE2G.
+Breaking changes; results, files and names differ from 0.1 and legacy scE2G. {doc}`from-legacy`
+lists every change for users of legacy scE2G and ABC.
+
+- snake_case names everywhere: columns (one name per quantity, e.g. `gene_id`, `element_class`,
+  `abc_score`, `n_tss_between`, `e2g_score_qnorm`), files, config keys and sample-table columns.
+  {mod}`sce2g.legacy` maps the legacy names and converts legacy tables and model directories.
+- Results folders ({doc}`pipeline`): `peaks.narrowPeak.gz`, `elements.parquet`,
+  `genes.parquet`, `pairs.parquet`, `kendall.parquet`, `features/`, `scores/<model>.parquet`,
+  `links/<model>.tsv.gz` and `.bedpe.gz`, `qc.tsv.gz`, `provenance.json`, for both `sce2g run`
+  and `sce2g abc run`. Files that repeated the pairs are gone (a chr22 cluster: 140 MB instead
+  of 470 MB); `sce2g export` makes the predictions, features, gene statistics, variant-overlap
+  table and BED files on demand. Text files are gzipped; Parquet keeps full precision except
+  the scores (3 significant digits).
+- Config files and sample tables in a new format, paths relative to the file;
+  `sce2g convert-config` converts legacy scE2G and ABC configs. `sce2g run --root` is gone.
+- `abc_denominator` is the sum of the ABC numerators of the gene (legacy `ABC.Denominator` was
+  its inverse); `E2G.Score.qnorm.ignoreTPM`, `CellType`, per-file signal columns and derivable
+  contact columns are not written.
+- `sce2g train -f` takes results folders.
 
 - Predictors ({doc}`predictors`): features are plain modules in `sce2g.predictors`, listed in an
   explicit registry; a template, a "write a predictor" guide, `AGENTS.md` and an `add-predictor`
   skill for AI agents.
 - Feature store (`sce2g.store`): each cluster's pairs, predictor inputs and columns, with
   provenance; new predictors and added score tables (by pair, element or gene) compute only their
-  own columns. `sce2g run` writes it to `results/<cluster>/store/`.
+  own columns. The results folder of each cluster is its store.
 - Evaluation (`sce2g.evaluate`, `sce2g evaluate`): feature sets compared on CRISPR pairs, held-out
   AUPRC and precision at 70 % recall with bootstrap intervals and paired differences.
 - abc-model is merged into sce2g as {mod}`sce2g.abc` (history kept); its commands are
@@ -20,12 +38,8 @@ Breaking changes; results differ from 0.1 and legacy scE2G.
   features, gene classes, the CRISPR overlap, gene lists and statistics); gene names are only
   shown. RNA matrices with Ensembl IDs (10x `.h5` and directories, AnnData `var["gene_ids"]`)
   are matched by ID; others by name through the GENCODE v43 names (or `gtf=`).
-- `numTSSEnhGene` counts from the element midpoint (`tss_anchor="midpoint"`), no longer
+- `n_tss_between` (legacy `numTSSEnhGene`) counts from the element midpoint (`tss_anchor="midpoint"`), no longer
   counting TSS regions inside the element.
-- Tables of all pairs are Parquet with floats at 3 significant digits
-  (`EnhancerPredictionsAllPutative.parquet`, `Pairs.Kendall.parquet`, ARC, `genomewide_features`,
-  `scE2G_predictions.parquet`); `sce2g train` reads Parquet or text.
-- `PairName` of Kendall pairs is `<peak>_<Ensembl ID>`.
 - Reference files and models are no longer part of the package; they are read from a
   reference directory (`$SCE2G_DATA`, see {doc}`install`). Gene bodies and TSS regions come
   from abc-model's reference directory. Requires abc-model 0.2 (genes by Ensembl ID).
@@ -40,18 +54,17 @@ Breaking changes; results differ from 0.1 and legacy scE2G.
   matrices also hold `Peaks`).
 - ARC-E2G is the ABC score, with a warning, when fewer than two pairs have an ABC score and a
   Kendall correlation or either is constant (it raised an error or gave NaN).
-- `E2G.Score.cv` of chromosomes without a held-out model (e.g. chrY) is the full model's score
+- `e2g_score_cv` of chromosomes without a held-out model (e.g. chrY) is the full model's score
   (it raised KeyError).
-- `train.fit` on one chromosome, or with every fold skipped, leaves `E2G.Score` NaN, and
+- `train.fit` on one chromosome, or with every fold skipped, leaves `e2g_score` NaN, and
   `Fit.model` asks for `score_threshold` (it raised KeyError).
 - `sce2g train` reads only the model features and the pair columns of the feature tables.
 - The pixi environment has snapatac2, with its MACS3 requirement overridden to MACS3 3.1.
-- `final_score_col` (`score_column`) now also selects the score that pairs are thresholded on,
+- `score_column` (legacy `final_score_col`) now also selects the score that pairs are thresholded on,
   as in legacy scE2G; `predict.cluster` has a `score_column` argument.
-- Cluster tables with a `HiC_type` other than `hic` raise an error; `ClusterSpec.hic_type` is
-  removed.
-- Models need RNA counts when they use any of `RNA_meanLogNorm`, `RNA_pseudobulkTPM`,
-  `RNA_percentCellsDetected`, `Kendall` or `ARC.E2G.Score` (`features.uses_rna`).
+- Hi-C must be a `.hic` file; `ClusterSpec.hic_type` is removed.
+- Models need RNA counts when they use any of `rna_mean_log_norm`, `rna_tpm`, `rna_pct_cells`,
+  `kendall` or `arc_e2g_score` (`features.uses_rna`).
 - `Model.load` of an unknown model names the reference model directory and the available
   models.
 - `Reference.gtf()`, `Reference.models` and the `pooch` dependency are removed.
