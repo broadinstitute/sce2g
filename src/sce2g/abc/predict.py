@@ -13,7 +13,7 @@ from abcmodel.activity import ACCESSIBILITY, expressed
 
 GENE_COLUMNS = {
     "chr": "chr",
-    "symbol": "TargetGene",
+    "name": "TargetGene",
     "tss": "TargetGeneTSS",
     "Expression": "TargetGeneExpression",
     "PromoterActivityQuantile": "TargetGenePromoterActivityQuantile",

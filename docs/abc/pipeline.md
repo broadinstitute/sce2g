@@ -75,7 +75,7 @@ params_filter_predictions:
 ## Gene annotation
 
 By default genes come from the reference directory (see {doc}`install`): scE2G's GENCODE v43
-gene list (`CollapsedGeneBounds.hg38.intGENCODEv43`, 20,532 genes, one Ensembl ID each), the
+gene list (`CollapsedGeneBounds.hg38.intGENCODEv43`, 20,531 genes, one Ensembl ID each), the
 legacy gene set with GENCODE v43 identifiers.
 
 `gencode` builds the gene and TSS files from a GENCODE basic annotation instead, written once to
@@ -93,21 +93,27 @@ The source, its sha256, the gene types and the number of genes are recorded unde
 
 ```
 results/<biosample>/
-  Peaks/          macs2_peaks.narrowPeak(.sorted), macs2_summits.bed,
+  Peaks/          macs2_peaks.narrowPeak(.sorted)
+                  macs2_summits.bed, macs2_peaks.xls                 MACS files (BAM, tagAlign inputs)
                   macs2_peaks.narrowPeak.sorted.candidateRegions.bed
   Neighborhoods/  EnhancerList.txt/.bed, GeneList.txt/.bed, GeneList.TSS1kb.bed
   Predictions/    EnhancerPredictionsAllPutative.tsv.gz              all pairs, expressed genes
                   EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz
+                  EnhancerPredictionsAllPutative.parquet             all pairs (parquet: true)
                   EnhancerPredictionsFull_<label>.tsv                thresholded pairs
                   EnhancerPredictions_<label>.tsv                    thresholded, main columns
                   EnhancerPredictionsFull_<label>.bedpe.gz
                   GenePredictionStats_<label>.tsv
                   EnhancerPredictionsAllPutative.ForVariantOverlap.shrunk150bp.tsv.gz
-  Metrics/        QCSummary_<label>.tsv, QCPlots_<label>.pdf
+  Metrics/        QCSummary_<label>.tsv, QCPlots_<label>.pdf (with matplotlib)
+                  EnhancerPerGene.tsv, GenesPerEnhancer.tsv, EnhancerGenePairsPerChrom.txt
   parameters.json
+results/Reference/                                                   gene files built from gencode
 ```
 
-`<label>` is `threshold<value>_self_promoter`.
+`<label>` is `threshold<value>`, then `_` and the flags joined by `__`: `self_promoter`
+(`include_self_promoter: true`) and `only_expr_genes` (`only_expressed_genes: true`). For example
+`threshold0.02`, `threshold0.02_self_promoter` or `threshold0.02_self_promoter__only_expr_genes`.
 
 ## Slurm
 

@@ -92,3 +92,18 @@ def test_pipeline_gencode(tmp_path, ref):
     assert len(config.annotation["sha256"]) == 64
     assert len(activity.prepare_genes(genes, {"chr1": 10_000, "chrX": 10_000})) == 2
     assert io.read_bed(config.tss)["start"].tolist() == [0, 6750]
+
+
+def test_gencode_files_depend_on_gene_types(tmp_path, ref):
+    gtf = write_gtf(tmp_path / "test.gtf.gz")
+    names = {}
+    for types in (("protein_coding",), ("protein_coding", "lncRNA")):
+        config = pipeline.Config(
+            biosamples=[], results_dir=str(tmp_path), gencode=str(gtf), gene_types=types
+        )
+        pipeline.prepare_gencode(config)
+        names[types] = io.read_genes(config.genes)["name"].tolist()
+    assert names == {
+        ("protein_coding",): ["A", "PAR"],
+        ("protein_coding", "lncRNA"): ["A", "B", "PAR"],
+    }

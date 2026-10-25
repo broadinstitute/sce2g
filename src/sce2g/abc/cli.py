@@ -87,7 +87,7 @@ def call_peaks(files, outdir, pvalue, genome_size, threads, executable) -> None:
     help="Accessibility file(s).",
 )
 @click.option(
-    "--genome", default="hg38", show_default=True, help="Packaged reference for defaults."
+    "--genome", default="hg38", show_default=True, help="Genome of the default reference files."
 )
 @click.option("--chrom-sizes", type=click.Path(exists=True))
 @click.option("--exclusion-list", type=click.Path(exists=True))
@@ -129,6 +129,7 @@ def candidates(
 @click.option("--chrom-sizes", type=click.Path(exists=True))
 @click.option("--qnorm", type=click.Path(exists=True), help="Quantile-normalization reference.")
 @click.option("--no-qnorm", is_flag=True)
+@click.option("--ubiquitous-genes", type=click.Path(exists=True))
 @click.option("-o", "--outdir", required=True, type=click.Path())
 def quantify(
     region_file,
@@ -141,6 +142,7 @@ def quantify(
     chrom_sizes,
     qnorm,
     no_qnorm,
+    ubiquitous_genes,
     outdir,
 ) -> None:
     """Measure activity of elements and promoters (EnhancerList.txt, GeneList.txt)."""
@@ -159,7 +161,7 @@ def quantify(
         sizes,
         accessibility=accessibility,
         expression=activity.read_expression_tables(expression) or None,
-        ubiquitous=io.read_gene_list(ref.ubiquitous_genes),
+        ubiquitous=io.read_gene_list(ubiquitous_genes or ref.ubiquitous_genes),
     )
     enh = activity.enhancers(
         io.read_bed(region_file, ["chr", "start", "end"]),

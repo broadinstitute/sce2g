@@ -56,8 +56,8 @@ abc.sc.write_tracks("fragments.tsv.gz", groups, "tracks", flavor="insertion")
 | `"insertion"` | Tn5 insertions (`start` and `end - 1`) in the region | insertions |
 | `"paired-insertion"` | Fragments with at least one insertion in the region | fragments |
 
-The recommended thresholds were calibrated with `"abc"`, the default. With `"abc"`, results are
-identical to running the legacy pipeline on each group's converted tagAlign file.
+The recommended thresholds were calibrated with `"abc"`, the default. With `"abc"`, read counts are
+those of the legacy pipeline on each group's converted tagAlign file.
 
 Counts for any regions, without running ABC:
 

@@ -117,3 +117,20 @@ def test_step_commands_chain(tmp_path, mini):
     )
     assert result.exit_code == 0, result.output
     assert len(out.read_text().splitlines()) > 10
+
+
+def test_quantify_without_reference_directory(tmp_path, mini, ref, monkeypatch):
+    legacy = mini.parent / "legacy" / "mini_dhs"
+    cand = tmp_path / "candidates.bed"
+    cand.write_bytes(gzip.decompress((legacy / "candidateRegions.bed.gz").read_bytes()))
+    ubiquitous = tmp_path / "ubiquitous.txt"
+    ubiquitous.write_text("gene\nNOT_A_GENE\n")
+    options = [
+        *("--regions", cand, "--dhs", mini / "dhs.bam", "--genes", mini / "genes.bed"),
+        *("--chrom-sizes", ref.chrom_sizes, "--qnorm", ref.qnorm),
+        *("--ubiquitous-genes", ubiquitous, "-o", tmp_path / "out"),
+    ]
+    monkeypatch.setenv("ABCMODEL_DATA", str(tmp_path / "empty"))
+    result = CliRunner().invoke(main, ["quantify", *map(str, options)])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "out" / "GeneList.txt").exists()

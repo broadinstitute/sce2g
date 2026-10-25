@@ -38,7 +38,8 @@ class Reference:
         path = self.root / relative
         if not path.exists():
             raise FileNotFoundError(
-                f"reference file {path} not found; set ABCMODEL_DATA to the reference directory"
+                f"reference file {path} not found; set ABCMODEL_DATA to the reference directory "
+                "(see the installation docs)"
             )
         return path
 
@@ -158,7 +159,7 @@ def genes_from_gtf(path: str | Path, gene_types: Sequence[str] = GENE_TYPES) -> 
 
 
 def tss_regions(genes: pd.DataFrame, width: int = 500) -> pd.DataFrame:
-    """``width`` bp around each gene's TSS (``start`` on +, ``end`` on -), as the packaged files."""
+    """``width`` bp around each gene's TSS (``start`` on +, ``end`` on -), as ``tss500bp.bed.gz``."""
     tss = genes["start"].where(genes["strand"] != "-", genes["end"])
     out = genes.copy()
     out["start"] = np.maximum(tss - width // 2, 0)

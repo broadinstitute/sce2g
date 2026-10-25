@@ -10,9 +10,21 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
   else gene names.
 - Reference files are no longer part of the package; they are read from a reference
   directory (`$ABCMODEL_DATA`, see {doc}`install`). The default gene list is scE2G's GENCODE v43
-  list (20,532 genes, unique Ensembl IDs) instead of the legacy RefSeq list, in which some
+  list (20,531 genes, unique Ensembl IDs) instead of the legacy RefSeq list, in which some
   genes share an Ensembl ID.
 - hg19 is no longer supported.
+- `abcmodel.datasets.k562_chr22()` reads the example data from `examples/chr22` in the reference
+  directory instead of downloading it, and no longer returns the legacy RefSeq `genes` and `tss`
+  files; the quickstart and tutorial use the reference genes and promoters restricted to chr22.
+- `activity.prepare_genes` no longer takes `name_fields` and `primary`; `name` is the gene symbol
+  and the gene table has no `symbol` column.
+- `qnorm_K562.tsv` and `abc_thresholds.tsv` are only needed when used (`use_qnorm: true`, no
+  explicit threshold).
+- `abc-model quantify --ubiquitous-genes`; `sc.predict_groups` takes `chrom_sizes`,
+  `exclusion_list`, `qnorm` and `ubiquitous_genes`, and `sc.write_tracks` takes `chrom_sizes`.
+- Gene files built with `ref: gencode` are named after the GTF and the gene types, so changing
+  `gene_types` builds new files.
+- The `[sc]` extra no longer installs anndata, which the package does not use.
 
 ## 0.1.0 (2026-10-23)
 

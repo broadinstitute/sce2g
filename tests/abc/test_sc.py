@@ -66,3 +66,28 @@ def test_parse_regions():
     assert out.values.tolist() == [["chr1", 100, 600], ["chrX", 5, 10]]
     with pytest.raises(ValueError, match="chr1:100-600"):
         sc.parse_regions(["chr1-100"])
+
+
+def test_reference_files_as_arguments(tmp_path, mini, groups, ref, monkeypatch):
+    files = {
+        "chrom_sizes": ref.chrom_sizes,
+        "exclusion_list": ref.exclusion_list,
+        "qnorm": ref.qnorm,
+        "ubiquitous_genes": ref.ubiquitous_genes,
+    }
+    monkeypatch.setenv("ABCMODEL_DATA", str(tmp_path / "empty"))
+    regions = pd.DataFrame({"chr": "chr22", "start": range(19_500_000, 20_500_000, 2_000)})
+    pred = sc.predict_groups(
+        mini / "fragments.tsv.gz",
+        groups,
+        genes=mini / "genes.bed",
+        tss=mini / "tss.bed",
+        candidate_regions=regions.assign(end=regions["start"] + 500),
+        threshold=0.02,
+        **files,
+    )
+    assert set(pred["group"]) == {"g1", "g2"}
+    paths = sc.write_tracks(
+        mini / "fragments.tsv.gz", groups, tmp_path, chrom_sizes=files["chrom_sizes"]
+    )
+    assert sorted(paths) == ["g1", "g2"]

@@ -48,7 +48,7 @@ class Biosample:
 
 @dataclass
 class Config:
-    """Run settings; ``None`` reference paths use the packaged files of ``genome``."""
+    """Run settings; ``None`` reference paths use the reference directory of ``genome``."""
 
     biosamples: list[Biosample]
     results_dir: str = "results"
@@ -91,8 +91,10 @@ class Config:
             self.genes = self.genes or str(ref.genes)
             self.tss = self.tss or str(ref.tss)
         self.ubiquitous_genes = self.ubiquitous_genes or str(ref.ubiquitous_genes)
-        self.qnorm = self.qnorm or str(ref.qnorm)
-        self.thresholds = self.thresholds or str(ref.thresholds)
+        if self.use_qnorm:
+            self.qnorm = self.qnorm or str(ref.qnorm)
+        if self.threshold is None:
+            self.thresholds = self.thresholds or str(ref.thresholds)
 
     def biosample(self, name: str) -> Biosample:
         """Biosample called ``name``."""
@@ -535,12 +537,12 @@ def prepare_gencode(config: Config) -> None:
     """Write gene and TSS files from ``config.gencode`` and record where they come from.
 
     ``gencode`` is a release number, or the path or URL of a GENCODE GTF. The files are written
-    once into ``<results_dir>/Reference``.
+    once into ``<results_dir>/Reference``, named after the GTF and the gene types.
     """
     source = config.gencode
     url = reference.gencode_url(source, config.genome) if source.isdigit() else source
     gtf = reference.fetch(url) if "://" in url else Path(url)
-    stem = gtf.name.removesuffix(".gz").removesuffix(".gtf")
+    stem = gtf.name.removesuffix(".gz").removesuffix(".gtf") + "." + "-".join(config.gene_types)
     outdir = Path(config.results_dir) / "Reference"
     genes_file = outdir / f"{stem}.genes.bed.gz"
     tss_file = outdir / f"{stem}.tss500bp.bed.gz"

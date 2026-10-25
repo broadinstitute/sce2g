@@ -102,7 +102,6 @@ def test_classify_priority_and_symbols():
             "start": [1000, 1000, 5000],
             "end": [3000, 2500, 9000],
             "name": ["G2", "G1", "G3"],
-            "symbol": ["G2", "G1", "G3"],
             "tss": [1000, 1000, 9000],
             "score": 0,
             "strand": ["+", "+", "-"],
