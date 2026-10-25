@@ -34,7 +34,8 @@ def feature_table(
     """A model feature table for ``columns``, one feature per column.
 
     Aggregation and fill values come from the predictors, or from the provenance of tables added
-    to ``store``; ``aggregate`` and ``fill`` override them.
+    to ``store`` (fill 0 for tables added without one); ``aggregate`` and ``fill`` override them.
+    Models fit ``log(|x| + 0.01)``, so a fill of 0 is far below positive scores such as lengths.
     """
     added = {}
     if store is not None:
@@ -128,11 +129,16 @@ def from_stores(
     feature_sets: Mapping[str, Sequence[str]],
     *,
     params: Mapping[str, object] | None = None,
+    aggregate: Mapping[str, str] | None = None,
+    fill: Mapping[str, float] | None = None,
     **kwargs,
 ) -> pd.DataFrame:
-    """:func:`evaluate` of feature sets computed in feature stores (pairs of all stores together)."""
+    """:func:`evaluate` of feature sets computed in feature stores (pairs of all stores together).
+
+    ``aggregate`` and ``fill`` override the defaults of :func:`feature_table`.
+    """
     columns = list(dict.fromkeys(c for cols in feature_sets.values() for c in cols))
-    table = feature_table(columns, stores[0])
+    table = feature_table(columns, stores[0], aggregate=aggregate, fill=fill)
     parts = []
     for store in stores:
         keys = pd.read_parquet(store.root / "pairs.parquet", columns=["chr", "start", "end", GENE])

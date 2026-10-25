@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -142,16 +143,21 @@ class Store:
         """Add columns of ``table`` to the pairs; returns the column names added.
 
         ``table`` is keyed by pair (``chr``, ``start``, ``end``, ``TargetGeneEnsembl_ID``), by
-        element (``chr``, ``start``, ``end``) or by gene (``TargetGeneEnsembl_ID``). Pair and
-        element tables are matched by overlap, and the values of several overlapping rows are
-        combined with ``aggregate`` (``mean``, ``max``, ``min``, ``sum``); pairs without a match
-        get ``fill`` (default: missing). ``source`` (a path) is recorded with its checksum.
+        element (``chr``, ``start``, ``end``) or by gene (``TargetGeneEnsembl_ID``, one row per
+        gene). Its other columns are the values, unless ``columns`` names them. Pair and element
+        tables are matched by overlap, and the values of several overlapping rows are combined
+        with ``aggregate`` (``mean``, ``max``, ``min``, ``sum``); pairs without a match get
+        ``fill`` (default: left missing; :mod:`sce2g.evaluate` then uses 0 unless told
+        otherwise). ``source`` (a path) is recorded with its checksum. The table is saved in the
+        store under ``name``, replacing a table of the same name (see :meth:`remove_features`).
         """
         keys = [c for c in ("chr", "start", "end", GENE) if c in table]
         columns = list(columns or [c for c in table.columns if c not in keys])
         how = aggregate if isinstance(aggregate, Mapping) else dict.fromkeys(columns, aggregate)
         pairs = pd.read_parquet(self.root / "pairs.parquet", columns=["chr", "start", "end", GENE])
         if keys == [GENE]:
+            if table[GENE].duplicated().any():
+                raise ValueError("duplicate TargetGeneEnsembl_ID values: give one row per gene")
             rows = pd.Index(table[GENE]).get_indexer(pairs[GENE])
             values = pd.DataFrame(
                 {c: table[c].reset_index(drop=True).reindex(rows).to_numpy() for c in columns}
@@ -170,14 +176,25 @@ class Store:
         for column, value in fills.items():
             if value is not None:
                 values[column] = values[column].fillna(value)
-        values.to_parquet(self.root / "features" / f"added_{name}.parquet")
         provenance = self.provenance
+        if name in provenance.get("added", {}):
+            warnings.warn(f"replacing the added table {name!r}", stacklevel=2)
+        values.to_parquet(self.root / "features" / f"added_{name}.parquet")
         entry = {"key": kind, "columns": columns, "aggregate": how, "fill": fills}
         if source is not None:
             entry |= {"source": str(source), "sha256": _sha256(source)}
         provenance.setdefault("added", {})[name] = entry
         self._write_provenance(provenance)
         return columns
+
+    def remove_features(self, name: str) -> None:
+        """Remove a table added with :meth:`add_features`."""
+        provenance = self.provenance
+        if name not in provenance.get("added", {}):
+            raise KeyError(f"no added table {name!r}")
+        (self.root / "features" / f"added_{name}.parquet").unlink(missing_ok=True)
+        del provenance["added"][name]
+        self._write_provenance(provenance)
 
     def n_pairs(self) -> int:
         """Number of pairs."""

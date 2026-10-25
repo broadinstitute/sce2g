@@ -24,7 +24,8 @@ pixi run lint          # ruff and pre-commit hooks
 pixi run docs
 ```
 
-On a shared cluster run heavy work through the scheduler (e.g. `srun -c 4 --mem=16G`).
+On a shared cluster run heavy work through the scheduler (e.g. `srun -c 4 --mem=16G`). Do not name
+scratch scripts after standard-library modules (`inspect.py`, `io.py`, ...): they shadow them.
 
 ## Rules
 

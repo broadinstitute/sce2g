@@ -102,3 +102,16 @@ def test_unknown_column_is_explained(tmp_path):
 
 def test_registry_is_unchanged_by_store():
     assert "numTSSEnhGene" in predictors.REGISTRY
+
+
+def test_duplicate_gene_ids_are_rejected_and_tables_can_be_removed(tmp_path):
+    store = Store.create(tmp_path / "s", toy_inputs(), {})
+    with pytest.raises(ValueError, match="one row per gene"):
+        store.add_features(pd.DataFrame({GENE: ["ENSG1", "ENSG1"], "x": [1.0, 2.0]}), "dup")
+    store.add_features(pd.DataFrame({GENE: ["ENSG1"], "x": [1.0]}), "once")
+    with pytest.warns(UserWarning, match="replacing"):
+        store.add_features(pd.DataFrame({GENE: ["ENSG1"], "x": [2.0]}), "once")
+    store.remove_features("once")
+    assert "once" not in store.provenance["added"]
+    with pytest.raises(ValueError, match="no predictor or added table"):
+        store.features(["x"])

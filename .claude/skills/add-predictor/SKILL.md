@@ -10,18 +10,32 @@ Read `docs/predictors.md` and `AGENTS.md` first.
 ## 1. Understand the score
 
 - Load the user's file and find its key: pair (`chr`, `start`, `end`, gene), element (`chr`,
-  `start`, `end`) or gene. Genes must be Ensembl IDs without version (`TargetGeneEnsembl_ID`);
-  map symbols through the reference gene list (`sce2g.reference.load().genes`, columns `name`
-  and `Ensembl_ID`) and report how many could not be mapped.
-- Check the coordinates are hg38 and half-open, and report coverage: the fraction of a store's
-  pairs (and of CRISPR pairs) the score reaches.
-- Decide how overlapping rows combine (`aggregate`: max, mean, sum) and the value for pairs with
-  no score (`fill`); ask the user when it is not obvious.
+  `start`, `end`) or gene. Genes must be Ensembl IDs without version (`TargetGeneEnsembl_ID`).
+  Map symbols through the reference gene list:
+  `genes = sce2g.abc.io.read_genes(sce2g.reference.load().genes)` (columns `name`, `Ensembl_ID`),
+  and report how many symbols could not be mapped.
+- For gene-keyed tables, keep only `TargetGeneEnsembl_ID` and the value columns (drop the symbol
+  column) and one row per gene (deduplicate after mapping). For pair and element tables, check
+  the coordinates are hg38 and half-open (BED); this check does not apply to gene tables.
+- Check whether sce2g can already compute the score: compare it with what the reference and the
+  store have, e.g. gene length (`end - start` of the gene list), `distance`, `numTSSEnhGene`,
+  `ABC.Score` (Spearman correlation on shared pairs or genes). Report a near-perfect match.
+- Report coverage at three levels: the fraction of the store's pairs with a value; the fraction of
+  CRISPR rows whose gene has a value (`sce2g.train.with_gene_ids(crispr, genes)` maps the CRISPR
+  genes to IDs); and the number of CRISPR pairs that end up in the evaluation (those overlapping
+  the store's pairs, the same for every feature set).
+- Decide how overlapping rows combine (`aggregate`: max, mean, sum; irrelevant for gene keys) and
+  the value for pairs with no score (`fill`). Models fit `log(|x| + 0.01)`, so a fill of 0 is
+  extreme for positive scores such as lengths. Ask the user when it is not obvious; when you cannot
+  ask, use `max` for pair and element tables and the median of the score as fill, and say so in
+  the report.
 
 ## 2. Add it
 
 - Precomputed scores (a table): no code. Use `Store(path).add_features(table, name,
-  aggregate=..., fill=..., source=path)` on each cluster's feature store.
+  aggregate=..., fill=..., source=path)` on each cluster's feature store. This writes into the
+  store (a parquet file and a provenance entry); a table with the same name is replaced, and
+  `store.remove_features(name)` removes it. Tell the user what was written.
 - A score computed from the cluster's inputs (pairs, elements, TSS regions, gene classes, ARC
   table): copy `src/sce2g/predictors/_template.py` to a new module, fill the constants and
   `compute`, list it in `MODULES`, add a small test in `tests/test_predictors.py`, and run
@@ -62,7 +76,8 @@ The CRISPR benchmark is K562 data: the stores must be K562 (or cells matching th
 
 - AUPRC and precision at 70 % recall of each set with 95 % intervals, and the paired differences
   from the baseline with their intervals: an interval that excludes 0 is a real change.
-- The new column's coefficient, its coverage, and caveats (one dataset, K562 only, and how the
-  score was mapped).
+- The new column's coefficient (on `log(|x| + 0.01)`, so it describes the effect of a fold
+  change), its coverage, and caveats (one dataset, K562 only, how the score was mapped, and the
+  fill and aggregation used).
 - If the user wants to contribute it: a branch with the module, its test, the `MODULES` line and
   a short entry in `docs/predictors.md` and `docs/changelog.md`, plus the evaluation table.

@@ -57,7 +57,14 @@ store.add_features(scores, "my_tool", aggregate="max", fill=0, source="my_scores
 ```
 
 Pair and element tables are matched by overlap (half-open intervals), several overlapping rows
-combined with `aggregate`; the source file's checksum is recorded in the store's provenance.
+combined with `aggregate`; gene tables need one row per gene and only the ID and value columns.
+Pairs without a value get `fill` (left missing without one; the evaluation then uses 0 unless
+given another value). The table is saved in the store with the source file's checksum; adding a
+table with the same name replaces it, and `store.remove_features(name)` removes it.
+
+The models fit `log(|x| + 0.01)` of each feature, so a coefficient describes the effect of a fold
+change of the feature, and a fill value of 0 is far below any positive score (for lengths or
+counts, a typical value such as the median is often a better fill).
 
 ## Evaluate
 
@@ -93,7 +100,8 @@ sce2g evaluate -s results/K562/store --crispr EPCrisprBenchmark.tsv.gz \
     --set mine=numTSSEnhGene,normalized_atac_prom,numNearbyEnhancers,is_ubiquitous_uniform,numCandidateEnhGene,ABC.Score,my_score
 ```
 
-A feature matrix made elsewhere, one row per CRISPR pair, works too:
+`from_stores` takes `aggregate=` and `fill=` overrides per column. A feature matrix made
+elsewhere, one row per CRISPR pair, works too:
 `evaluate.evaluate(x.assign(Regulated=y, chr=chroms), {"mine": list(x.columns)})`.
 
 ## Feature stores are additive
