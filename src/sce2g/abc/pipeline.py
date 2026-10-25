@@ -511,6 +511,9 @@ class Run:
         pred = self.cache.get("predictions")
         if pred is not None:
             return pred
+        parquet = self.predictions("EnhancerPredictionsAllPutative.parquet")
+        if self.config.parquet and parquet.exists():
+            return pd.read_parquet(parquet)
         parts = [pd.read_csv(self.predictions("EnhancerPredictionsAllPutative.tsv.gz"), sep="\t")]
         parts.append(
             pd.read_csv(

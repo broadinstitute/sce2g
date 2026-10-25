@@ -32,7 +32,7 @@ All keys are optional except `biosamplesTable`.
 biosamplesTable: biosamples.tsv
 results_dir: results
 genome: hg38                     # the only supported build
-parquet: false                   # also write all pairs to EnhancerPredictionsAllPutative.parquet
+parquet: false                   # also write all pairs to EnhancerPredictionsAllPutative.parquet (read by the filter step)
 
 ref:                             # replace files of the reference directory
   chrom_sizes: ...

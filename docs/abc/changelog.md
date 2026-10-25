@@ -15,6 +15,8 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
 - hg19 is no longer supported.
 - QC distance metrics are NaN instead of raising when no pair passes the threshold.
 - `sc.predict_groups` returns an empty table, with a warning, when `min_reads` skips every group.
+- With `parquet: true`, the filter step reads `EnhancerPredictionsAllPutative.parquet`
+  instead of the two gzipped tables; `abc-model filter` also reads `.parquet` files.
 
 ## 0.1.0 (2026-10-23)
 

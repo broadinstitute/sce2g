@@ -234,7 +234,11 @@ def filter_(predictions, threshold, score_column, no_self_promoters, out) -> Non
 
     from abcmodel import io, score
 
-    pred = pd.concat([pd.read_csv(p, sep="\t") for p in predictions], ignore_index=True)
+    tables = [
+        pd.read_parquet(p) if p.endswith(".parquet") else pd.read_csv(p, sep="\t")
+        for p in predictions
+    ]
+    pred = pd.concat(tables, ignore_index=True)
     kept = score.filter_predictions(
         pred, threshold, score_column=score_column, include_self_promoter=not no_self_promoters
     )
