@@ -18,7 +18,7 @@ def _tables(chroms):
     genes = pd.DataFrame(
         {
             "chr": np.repeat(chroms, 5),
-            "symbol": [f"g{i}" for i in range(5 * len(chroms))],
+            "name": [f"g{i}" for i in range(5 * len(chroms))],
             "Ensembl_ID": [f"ENSG{i}" for i in range(5 * len(chroms))],
             "tss": np.tile(np.arange(5) * 600_000, len(chroms)),
             "Expression": np.nan,
