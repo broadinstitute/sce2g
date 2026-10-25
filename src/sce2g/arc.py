@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 
@@ -24,17 +26,24 @@ def integrate(abc: np.ndarray, kendall: np.ndarray) -> np.ndarray:
     """ARC-E2G: ``exp(log ABC + Kendall · sd(log ABC) / sd(Kendall) / beta)``.
 
     ``1 / beta`` is the slope of standardized log ABC on standardized Kendall over pairs with a
-    positive ABC score and a Kendall correlation; other pairs keep their ABC score.
+    positive ABC score and a Kendall correlation; other pairs keep their ABC score. With fewer
+    than two such pairs, or constant ABC or Kendall, all pairs keep their ABC score.
     """
     abc = np.asarray(abc, dtype=np.float64)
     kendall = np.asarray(kendall, dtype=np.float64)
     use = ~np.isnan(abc) & (abc > 0) & ~np.isnan(kendall)
+    out = abc.copy()
+    if use.sum() < 2:
+        warnings.warn("fewer than two pairs with ABC and Kendall; ARC-E2G is ABC", stacklevel=2)
+        return out
     log_abc = np.log(abc[use])
+    if np.ptp(log_abc) == 0 or np.ptp(kendall[use]) == 0:
+        warnings.warn("constant ABC or Kendall; ARC-E2G is ABC", stacklevel=2)
+        return out
     sd_log_abc = np.std(log_abc, ddof=1)
     sd_kendall = np.std(kendall[use], ddof=1)
     slope = _slope(_standardize(kendall[use]), _standardize(log_abc))
-    out = abc.copy()
-    out[use] = np.exp(log_abc + kendall[use] * sd_log_abc / sd_kendall / (1 / slope))
+    out[use] = np.exp(log_abc + kendall[use] * sd_log_abc / sd_kendall * slope)
     return out
 
 

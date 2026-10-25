@@ -7,7 +7,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.compute as pc
 import scipy.sparse as sp
-from abcmodel import _intervals
+from abcmodel import _cpus, _intervals
 
 from sce2g import rna as _rna
 from sce2g.features import GENE
@@ -25,20 +25,19 @@ def pairs(peaks: pd.DataFrame, pred: pd.DataFrame) -> pd.DataFrame:
     gene, genes = pd.factorize(pred[GENE].to_numpy()[ie])
     gene_names = pred["TargetGene"].to_numpy()[ie]
     _, first = np.unique(ip.astype(np.int64) * len(genes) + gene, return_index=True)
-    names = pa.array(
-        (
-            peaks["chr"] + "-" + peaks["start"].astype(str) + "-" + peaks["end"].astype(str)
-        ).to_numpy(),
-        pa.string(),
+    names = (
+        peaks["chr"] + "-" + peaks["start"].astype(str) + "-" + peaks["end"].astype(str)
+    ).to_numpy(object)[ip[first]]
+    targets = np.asarray(genes, dtype=object)[gene[first]]
+    pair_name = pc.binary_join_element_wise(
+        pa.array(names, pa.string()), pa.array(targets, pa.string()), "_"
     )
-    peak_name = names.take(pa.array(ip[first]))
-    target = pa.array(genes, pa.string()).take(pa.array(gene[first]))
-    pair_name = pc.binary_join_element_wise(peak_name, target, "_")
     order = pc.sort_indices(pair_name).to_numpy()
     out = peaks.iloc[ip[first][order]].reset_index(drop=True)
     out["TargetGene"] = gene_names[first][order]
-    for col, values in ((GENE, target), ("PeakName", peak_name), ("PairName", pair_name)):
-        out[col] = values.take(order).to_numpy(zero_copy_only=False)
+    out[GENE] = targets[order]
+    out["PeakName"] = names[order]
+    out["PairName"] = pair_name.take(order).to_numpy(zero_copy_only=False)
     return out
 
 
@@ -49,16 +48,17 @@ def correlations(
     accessibility: sp.csc_matrix,
     peaks,
     *,
-    threads: int = 1,
+    threads: int | None = None,
 ) -> np.ndarray:
     """Kendall tau-b of each pair's gene expression and binary peak accessibility across cells.
 
     ``expression`` is genes by cells and ``accessibility`` peaks by cells, with the same cells.
-    Pairs whose gene or peak is missing get NaN.
+    Pairs whose gene or peak is missing get NaN. ``threads`` defaults to the available CPUs; the
+    first call in a process fixes it.
     """
     import os
 
-    os.environ.setdefault("RAYON_NUM_THREADS", str(max(1, threads)))
+    os.environ["RAYON_NUM_THREADS"] = str(threads or _cpus.available())
     from fast_kendall_sc import batch_kendall_tau
 
     gene_index = pd.Index(genes).get_indexer(pair_table[GENE])
@@ -79,7 +79,7 @@ def expression_pairs(
     accessibility: sp.csc_matrix,
     *,
     gene_ids: np.ndarray,
-    threads: int = 1,
+    threads: int | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Kendall correlations and expression metrics of the pairs, and the per-gene metrics.
 
@@ -94,8 +94,7 @@ def expression_pairs(
     ids = ids.to_numpy(object)[rows]
     metrics = metrics.iloc[rows].set_axis(pd.Index(ids, name=GENE))
     peak_names = pair_table["PeakName"].drop_duplicates().to_numpy()
-    in_data = pair_table[GENE].isin(ids) & pair_table["PeakName"].isin(peak_names)
-    out = pair_table[in_data].copy()
+    out = pair_table[pair_table[GENE].isin(ids)].copy()
     out["Kendall"] = correlations(
         out, normalized[rows], ids, accessibility, peak_names, threads=threads
     )

@@ -57,6 +57,23 @@ def test_kendall_pairs_dedup_and_order():
     out = kendall.pairs(peaks, pred)
     assert out["PairName"].tolist() == ["chr1-100-200_E2", "chr1-1000-10000_E1"]
     assert out["TargetGene"].tolist() == ["B", "A"]
+    assert out["PeakName"].tolist() == ["chr1-100-200", "chr1-1000-10000"]
+    assert out["TargetGeneEnsembl_ID"].tolist() == ["E2", "E1"]
+
+
+def test_kendall_threads_default_to_available_cpus(monkeypatch):
+    import os
+
+    import scipy.sparse as sp
+    from abcmodel import _cpus
+
+    table = pd.DataFrame({"TargetGeneEnsembl_ID": ["E1"], "PeakName": ["p"]})
+    x = sp.csc_matrix(np.array([[0.0, 0, 1, 1]]))
+    for threads, expected in ((None, str(_cpus.available())), (3, "3")):
+        monkeypatch.setenv("RAYON_NUM_THREADS", "1")
+        tau = kendall.correlations(table, x, ["E1"], x, ["p"], threads=threads)
+        assert os.environ["RAYON_NUM_THREADS"] == expected
+        np.testing.assert_allclose(tau, [1.0])
 
 
 def test_gtf_gene_names(tmp_path):

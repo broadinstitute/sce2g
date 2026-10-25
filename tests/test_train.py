@@ -83,3 +83,24 @@ def test_crispr_overlap_aggregates_and_fills():
     assert merged["name"].tolist() == ["x"]
     assert merged[["a", "b"]].to_numpy().tolist() == [[3.0, 2.0]]
     assert missing["name"].tolist() == ["y"]
+
+
+def test_fit_on_one_chromosome_needs_a_threshold():
+    data = table().assign(chr="chr1")
+    fit = train.fit(data, FEATURES)
+    assert fit.predictions["E2G.Score"].isna().all()
+    ref = train.qnorm_reference(fit.predictions["E2G.Score_full"], n=11)
+    with pytest.raises(ValueError, match="no held-out scores"):
+        fit.model("toy", qnorm_reference=ref)
+    assert fit.model("toy", qnorm_reference=ref, score_threshold=0.5).score_threshold == 0.5
+
+
+def test_cv_score_uses_the_full_model_without_a_cv_model():
+    data = table()
+    fit = train.fit(data, FEATURES)
+    fit.cv.pop("chr3")
+    m = fit.model("toy", qnorm_reference=pd.DataFrame(), score_threshold=0.5)
+    cv, full = m.cv_score(data), m.score(data)
+    chr3 = data["chr"].to_numpy() == "chr3"
+    np.testing.assert_allclose(cv[chr3], full[chr3], rtol=1e-12)
+    np.testing.assert_allclose(cv[~chr3], fit.predictions["E2G.Score"][~chr3], rtol=1e-12)

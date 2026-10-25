@@ -136,6 +136,11 @@ class Fit:
         """The fitted model; the threshold defaults to 70 % recall of the held-out scores."""
         if score_threshold is None:
             data = self.predictions[self.predictions["E2G.Score"].notna()]
+            if data.empty:
+                raise ValueError(
+                    "no held-out scores (pairs on one chromosome, or every fold skipped); "
+                    "give score_threshold"
+                )
             score_threshold = threshold_at_recall(data["Regulated"], data["E2G.Score"])
             if score_threshold is None:
                 raise ValueError("held-out scores never reach 70 % recall; give score_threshold")
@@ -155,7 +160,8 @@ def fit(data: pd.DataFrame, feature_table: pd.DataFrame, *, epsilon: float = 0.0
     """Logistic regression on ``log(|x| + epsilon)``, on all pairs and leaving out each chromosome.
 
     ``E2G.Score`` of each pair comes from the model trained without its chromosome and
-    ``E2G.Score_full`` from the model trained on all pairs.
+    ``E2G.Score_full`` from the model trained on all pairs. Pairs of chromosomes without a
+    held-out model (one chromosome, or one class without it) get NaN ``E2G.Score``.
     """
     data = data.reset_index(drop=True).copy()
     x = np.log(np.abs(data.loc[:, feature_table["feature"]].to_numpy(np.float64)) + epsilon)
@@ -163,6 +169,7 @@ def fit(data: pd.DataFrame, feature_table: pd.DataFrame, *, epsilon: float = 0.0
     coef, intercept = logistic_regression(x, y)
     data["E2G.Score_full"] = _model._probability(x, coef, intercept)
     chroms = data["chr"].to_numpy()
+    data["E2G.Score"] = np.nan
     cv, rows = {}, []
     if len(np.unique(chroms)) > 1:
         for chrom in np.unique(chroms):

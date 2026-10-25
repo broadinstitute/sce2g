@@ -17,6 +17,18 @@ Breaking changes; results differ from 0.1 and legacy scE2G.
 - Reference files and models are no longer part of the package; they are read from a
   reference directory (`$SCE2G_DATA`, see {doc}`install`). Gene bodies and TSS regions come
   from abc-model's reference directory. Requires abc-model 0.2 (genes by Ensembl ID).
+- Kendall correlations use `threads` CPUs, by default all available ones (they ran on one).
+- `predict.groups` gives each group only its own RNA cells when `rna` is a `Counts` object or a
+  file (it gave every group the whole matrix); a file is read once.
+- 10x `.h5` files and matrix directories keep only `Gene Expression` features (Cell Ranger ARC
+  matrices also hold `Peaks`).
+- ARC-E2G is the ABC score, with a warning, when fewer than two pairs have an ABC score and a
+  Kendall correlation or either is constant (it raised an error or gave NaN).
+- `E2G.Score.cv` of chromosomes without a held-out model (e.g. chrY) is the full model's score
+  (it raised KeyError).
+- `train.fit` on one chromosome, or with every fold skipped, leaves `E2G.Score` NaN, and
+  `Fit.model` asks for `score_threshold` (it raised KeyError).
+- `sce2g train` reads only the model features and the pair columns of the feature tables.
 - The pixi environment has snapatac2, with its MACS3 requirement overridden to MACS3 3.1.
 
 ## 0.1.0 (2026-10-23)
