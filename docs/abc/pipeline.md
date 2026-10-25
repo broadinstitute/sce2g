@@ -49,7 +49,7 @@ params_macs:
   pval: 0.1
   genome_size: hs
   threads: 8
-  executable: macs3              # or macs2 for legacy peaks
+  executable: macs3              # or macs2 for legacy peaks (not for fragment files)
 
 params_candidate:
   peakExtendFromSummit: 250

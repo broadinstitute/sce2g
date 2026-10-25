@@ -329,7 +329,7 @@ class Run:
         if not self._todo(self.candidates_file):
             return
         table = regions.candidates(
-            io.read_narrowpeak(self.sorted_peaks_file),
+            io.read_peaks(self.sorted_peaks_file),
             self.signals[self.sample.accessibility],
             self.chrom_sizes,
             exclusion_list=self.config.exclusion_list,
@@ -487,7 +487,7 @@ class Run:
         metrics, tables = qc.prediction_metrics(filtered, chrom_order)
         cand = io.read_bed(self.candidates_file, ["chr", "start", "end"])
         if self.sorted_peaks_file.exists():
-            metrics |= qc.region_metrics(io.read_narrowpeak(self.sorted_peaks_file), cand)
+            metrics |= qc.region_metrics(io.read_peaks(self.sorted_peaks_file), cand)
         metrics |= qc.count_metrics(enh, gene_table, ["DHS", "H3K27ac", "ATAC"])
         qc.write_summary(metrics, summary)
         for name, table in tables.items():

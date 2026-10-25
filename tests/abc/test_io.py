@@ -11,6 +11,16 @@ def test_read_bed_skips_track_and_comments(tmp_path):
     assert df["start"].tolist() == [1, 3]
 
 
+def test_read_empty_narrowpeak(tmp_path):
+    path = tmp_path / "x.narrowPeak"
+    path.write_text("")
+    df = io.read_narrowpeak(path)
+    assert df.empty
+    assert df.columns.tolist() == io.NARROWPEAK
+    assert df["start"].dtype == "int64"
+    assert io.read_bed(path).columns.tolist() == io.BED3
+
+
 def test_read_genes_requires_ensembl(tmp_path):
     path = tmp_path / "genes.bed"
     path.write_text("chr1\t1\t5\tA\t0\t+\tNOPE\tprotein_coding\n")

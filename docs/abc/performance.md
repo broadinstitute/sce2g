@@ -26,6 +26,8 @@ the reads in memory.
   that are not plain BGZF-compressed BAM are read with pysam.
 - **Peak calling** is MACS3's own: threads to read the input and worker processes to call peaks,
   up to `threads` (`params_macs`, `--threads`).
+  Fragments are passed to MACS3 in memory as the reads of ABC's tagAlign conversion (a + read
+  at each start, a - read at each end), without writing or parsing text.
 - **Tables** are formatted by numba kernels and gzip-compressed by ISA-L, both on threads, with
   the same text as pandas `to_csv`. A float is written from `round(x * 1e6)` when that is its
   exact rounding to 6 decimals, and by Python otherwise (about 1 value in 10,000).
