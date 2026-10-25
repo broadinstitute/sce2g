@@ -154,25 +154,30 @@ def run(
         chromosomes = set(targets["chr"].unique()) & set(elements["chr"].unique())
         if not include_chry:
             chromosomes.discard("chrY")
-    tables = []
+    ie, ig, bounds, n = [], [], {}, 0
     for chrom in sorted(chromosomes):
-        chrom_elements = elements[elements["chr"] == chrom]
-        chrom_genes = targets[targets["chr"] == chrom]
-        ie, ig, mid = _pair_index(chrom_elements, chrom_genes, window)
-        pred = _annotate(_pair_table(chrom_elements, chrom_genes, ie, ig, mid), tss_slop)
-        pred = _add_contact(
-            pred,
-            _score.gene_groups(chrom_genes)[ig],
-            chrom,
-            hic,
-            gamma=gamma,
-            scale=scale,
-            gamma_reference=gamma_reference,
-            scale_hic_using_powerlaw=scale_hic_using_powerlaw,
-            pseudocount_distance=pseudocount_distance,
-        )
-        tables.append(pred)
-    out = pd.concat(tables, ignore_index=True)
+        rows_e = np.flatnonzero(elements["chr"].to_numpy() == chrom)
+        rows_g = np.flatnonzero(targets["chr"].to_numpy() == chrom)
+        e, g, _ = _pair_index(elements.iloc[rows_e], targets.iloc[rows_g], window)
+        ie.append(rows_e[e])
+        ig.append(rows_g[g])
+        bounds[chrom] = slice(n, n + len(e))
+        n += len(e)
+    ie = np.concatenate([np.empty(0, np.int64), *ie])
+    ig = np.concatenate([np.empty(0, np.int64), *ig])
+    mid = (elements["start"].to_numpy() + elements["end"].to_numpy()) / 2
+    out = _annotate(_pair_table(elements, targets, ie, ig, mid), tss_slop)
+    out = _add_contact(
+        out,
+        _score.gene_groups(targets)[ig],
+        bounds,
+        hic,
+        gamma=gamma,
+        scale=scale,
+        gamma_reference=gamma_reference,
+        scale_hic_using_powerlaw=scale_hic_using_powerlaw,
+        pseudocount_distance=pseudocount_distance,
+    )
     out["CellType"] = cell_type
     if hic is not None:
         out["hic_contact_squared"] = out["hic_contact"] ** 2
@@ -192,7 +197,7 @@ def _annotate(pred: pd.DataFrame, tss_slop: int) -> pd.DataFrame:
 def _add_contact(
     pred: pd.DataFrame,
     groups: np.ndarray,
-    chrom: str,
+    bounds: dict[str, slice],
     hic: _contact.HiC | None,
     *,
     gamma: float,
@@ -211,7 +216,10 @@ def _add_contact(
         mid = (pred["start"].to_numpy() + pred["end"].to_numpy()) / 2
         enh_bin = np.floor(mid / res).astype(np.int64)
         tss_bin = np.floor(pred["TargetGeneTSS"].to_numpy() / res).astype(np.int64)
-        contact = hic.contacts(chrom, np.minimum(enh_bin, tss_bin), np.maximum(enh_bin, tss_bin))
+        bin1, bin2 = np.minimum(enh_bin, tss_bin), np.maximum(enh_bin, tss_bin)
+        contact = np.empty(len(pred))
+        for chrom, rows in bounds.items():
+            contact[rows] = hic.contacts(chrom, bin1[rows], bin2[rows])
         contact = _powerlaw_fallback(pred, contact, gamma, scale, res)
         pred["hic_contact"] = np.nan_to_num(contact, nan=0.0)
         if scale_hic_using_powerlaw:

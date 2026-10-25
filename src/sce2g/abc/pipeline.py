@@ -379,6 +379,7 @@ class Run:
         windows = activity.tss_windows(gene_table, 500, self.chrom_sizes)
         io.write_bed(windows, self.neighborhoods("GeneList.TSS1kb.bed"))
         self.cache["enhancers"], self.cache["genes"] = enh, gene_table
+        self._signals = None  # later steps do not read signals
 
     def step_predictions(self) -> None:
         """Score all element-gene pairs."""
