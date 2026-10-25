@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from sce2g import features
+from sce2g.predictors import num_tss_enh_gene
 
 
 def pairs():
@@ -39,12 +40,12 @@ def tss(*positions):
 )
 def test_num_tss_enh_gene_anchors(anchor, expected):
     regions = tss(150, 700, 1000, 2100)
-    assert features.num_tss_enh_gene(pairs(), regions, anchor=anchor).tolist() == expected
+    assert num_tss_enh_gene.count(pairs(), regions, anchor=anchor).tolist() == expected
 
 
 def test_num_tss_enh_gene_rejects_unknown_anchor():
     with pytest.raises(ValueError, match="anchor"):
-        features.num_tss_enh_gene(pairs(), tss(1000), anchor="center")
+        num_tss_enh_gene.count(pairs(), tss(1000), anchor="center")
 
 
 def test_self_genic_is_overlap_with_own_gene():

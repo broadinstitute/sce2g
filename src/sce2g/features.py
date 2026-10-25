@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 
 from sce2g import _intervals as _gene_intervals
-from sce2g.abc import _intervals
 
 GENE = "TargetGeneEnsembl_ID"
 CORE = [
@@ -54,63 +53,6 @@ def input_columns(feature_table: pd.DataFrame) -> list[str]:
     return list(dict.fromkeys(c for c in cols if c))
 
 
-def num_candidate_enh_gene(pred: pd.DataFrame) -> np.ndarray:
-    """Rank of each element among the elements of its gene, counted outward from the TSS.
-
-    Elements whose midpoint is at the TSS get 0.
-    """
-    gene, _ = pd.factorize(pred[GENE])
-    mid = ((pred["start"] + pred["end"]) / 2).astype("int").to_numpy()
-    tss = pred["TargetGeneTSS"].to_numpy()
-    order = np.lexsort((mid, gene))
-    g, m, t = gene[order], mid[order], tss[order]
-    first = np.r_[True, g[1:] != g[:-1]]
-    group = np.cumsum(first) - 1
-    starts = np.flatnonzero(first)
-    down = (m > t).astype(np.int64)
-    up = (m < t).astype(np.int64)
-    down_rank = np.cumsum(down)
-    down_rank -= np.r_[0, down_rank][starts][group]
-    up_rank = np.cumsum(up[::-1])[::-1]
-    up_rank -= np.r_[up_rank, 0][np.r_[starts[1:], len(g)]][group]
-    out = np.zeros(len(g), np.int64)
-    out[order] = np.where(down == 1, down_rank, np.where(up == 1, up_rank, 0))
-    return out
-
-
-ANCHORS = ("far", "near", "midpoint", "start", "end")
-
-
-def num_tss_enh_gene(
-    pred: pd.DataFrame, tss_regions: pd.DataFrame, *, anchor: str = "midpoint"
-) -> np.ndarray:
-    """Number of TSS regions overlapping the span between each element and its gene's TSS.
-
-    ``anchor`` is the element position the span starts from: ``"midpoint"``, ``"near"`` (the
-    element edge closer to the TSS), ``"start"``, ``"end"`` or ``"far"`` (legacy: the edge farther
-    from the TSS, so TSS regions within the element count too).
-    """
-    if anchor not in ANCHORS:
-        raise ValueError(f"anchor must be one of {ANCHORS}, not {anchor!r}")
-    starts, ends = pred["start"].to_numpy(), pred["end"].to_numpy()
-    mid = ((pred["start"] + pred["end"]) / 2).astype("int").to_numpy()
-    tss = pred["TargetGeneTSS"].to_numpy()
-    upstream_gene = tss < mid
-    if anchor == "far":
-        start = np.where(upstream_gene, tss, starts)
-        end = np.where(upstream_gene, ends, (mid + pred["distance"].to_numpy()).astype("int"))
-    else:
-        position = {
-            "near": np.where(upstream_gene, starts, ends),
-            "midpoint": mid,
-            "start": starts,
-            "end": ends,
-        }[anchor]
-        start, end = np.minimum(position, tss), np.maximum(position, tss)
-    spans = pd.DataFrame({"chr": pred["chr"].to_numpy(), "start": start, "end": end})
-    return _count(spans, tss_regions)
-
-
 def self_genic(pred: pd.DataFrame, genes: pd.DataFrame) -> np.ndarray:
     """Whether each genic element overlaps the body of its own target gene.
 
@@ -126,32 +68,19 @@ def self_genic(pred: pd.DataFrame, genes: pd.DataFrame) -> np.ndarray:
     )
 
 
-def nearby_elements(
-    elements: pd.DataFrame,
-    pred: pd.DataFrame,
-    chrom_sizes: Mapping[str, int],
-    *,
-    distance: int = 5000,
+def table(
+    inputs,
+    feature_table: pd.DataFrame,
+    params: Mapping[str, object] | None = None,
 ) -> pd.DataFrame:
-    """Number and summed ``activity_base`` of other elements within ``distance`` of each midpoint.
+    """Pairs with the core columns and the features of ``feature_table``, from the predictors.
 
-    Elements with no others nearby are left out.
+    ``inputs`` is a :class:`sce2g.predictors.Inputs`; ``params`` are passed to the predictors
+    (e.g. ``anchor`` of ``numTSSEnhGene``).
     """
-    mid = ((elements["start"] + elements["end"]) / 2).apply(np.int64).to_numpy()
-    windows = pd.DataFrame({"chr": elements["chr"].to_numpy(), "start": mid, "end": mid})
-    windows = _intervals.slop(windows, distance, chrom_sizes)
-    others = pred[["chr", "start", "end", "name", "activity_base"]].drop_duplicates()
-    others = others.reset_index(drop=True)
-    ia, ib = _intervals.overlap_pairs(windows, others)
-    names = elements["name"].to_numpy()[ia]
-    keep = names != others["name"].to_numpy()[ib]
-    hits = pd.DataFrame(
-        {"name": names[keep], "activity": others["activity_base"].to_numpy()[ib][keep]}
+    return final_features(
+        _inputs_table(inputs, input_columns(feature_table), params), feature_table
     )
-    grouped = hits.groupby("name")["activity"]
-    return pd.DataFrame(
-        {"numNearbyEnhancers": grouped.size(), "sumNearbyEnhancers": grouped.sum()}
-    ).reset_index()
 
 
 def activity_only(
@@ -164,38 +93,29 @@ def activity_only(
     gene_classes: pd.DataFrame | None = None,
     tss_anchor: str = "midpoint",
 ) -> pd.DataFrame:
-    """ABC pairs with the core columns and the ABC-derived inputs of ``feature_table``.
+    """Pairs with the core columns and the inputs of ``feature_table`` that need no RNA."""
+    from sce2g import predictors
 
-    ``gene_classes`` are keyed by ``TargetGeneEnsembl_ID`` (see :func:`gene_classes_by_id`);
-    ``tss_anchor`` is passed to :func:`num_tss_enh_gene`.
-    """
-    inputs = input_columns(feature_table)
-    pred = pred.assign(
-        **{
-            "ABC.Numerator": pred["ABC.Score.Numerator"],
-            "ABC.Denominator": pred["ABC.Score"] / pred["ABC.Score.Numerator"],
-        }
+    inputs = predictors.Inputs(
+        pred, elements=elements, tss=tss_regions, chrom_sizes=chrom_sizes,
+        gene_classes=gene_classes,
+    )  # fmt: skip
+    cols = [
+        c for c in input_columns(feature_table)
+        if c in predictors.REGISTRY and "arc" not in predictors.REGISTRY[c].NEEDS
+    ]  # fmt: skip
+    return _inputs_table(inputs, cols, {"anchor": tss_anchor})
+
+
+def _inputs_table(inputs, columns, params) -> pd.DataFrame:
+    from sce2g import predictors
+
+    pairs = inputs.pairs.reset_index(drop=True)
+    core = [c for c in CORE if c in pairs and c not in columns]
+    computed = predictors.compute(
+        predictors.Inputs(**{**inputs.__dict__, "pairs": pairs}), columns, params
     )
-    core = [c for c in CORE if c in pred and c not in inputs]
-    out = pred[core + [c for c in inputs if c in pred]].copy()
-    if "numCandidateEnhGene" in inputs:
-        out["numCandidateEnhGene"] = num_candidate_enh_gene(pred)
-    if "numTSSEnhGene" in inputs:
-        out["numTSSEnhGene"] = num_tss_enh_gene(pred, tss_regions, anchor=tss_anchor)
-    nearby = [c for c in ("numNearbyEnhancers", "sumNearbyEnhancers") if c in inputs]
-    if nearby:
-        counts = nearby_elements(elements, pred, chrom_sizes)
-        out = _left_join(out, counts, "name", nearby)
-        if "numNearbyEnhancers" in nearby:
-            values = out["numNearbyEnhancers"].to_numpy(np.float64)
-            missing = np.isnan(values)
-            out["numNearbyEnhancers"] = pd.arrays.IntegerArray(
-                np.where(missing, 0, values).astype(np.int64), missing
-            )
-    if gene_classes is not None:
-        cols = [c for c in gene_classes.columns if c in inputs and c not in ("TargetGene", GENE)]
-        out = _left_join(out, gene_classes, GENE, cols)
-    return out
+    return pd.concat([pairs[core], computed], axis=1)
 
 
 def add_external(
@@ -262,33 +182,6 @@ def final_features(df: pd.DataFrame, feature_table: pd.DataFrame) -> pd.DataFram
         else:
             fills[row.feature] = float(row.fill_value)
     return out.fillna(fills)
-
-
-def _left_join(df: pd.DataFrame, table: pd.DataFrame, key: str, cols) -> pd.DataFrame:
-    """``df.merge(table[[key, *cols]], on=key, how="left")``."""
-    if not table[key].is_unique:
-        return df.merge(table[[key, *cols]], on=key, how="left")
-    rows = pd.Index(table[key]).get_indexer(df[key])
-    out = df.reset_index(drop=True)
-    for col in cols:
-        out[col] = table[col].reset_index(drop=True).reindex(rows).to_numpy()
-    return out
-
-
-def _count(spans: pd.DataFrame, regions: pd.DataFrame) -> np.ndarray:
-    """Number of ``regions`` overlapping each span."""
-    out = np.zeros(len(spans), np.int64)
-    by_chrom = dict(_intervals.by_chrom(regions))
-    for chrom, idx in _intervals.by_chrom(spans):
-        if chrom in by_chrom:
-            sub = regions.iloc[by_chrom[chrom]]
-            starts, ends = _intervals._padded(
-                spans["start"].to_numpy()[idx], spans["end"].to_numpy()[idx]
-            )
-            out[idx] = _intervals.count_overlaps(
-                np.sort(sub["start"].to_numpy()), np.sort(sub["end"].to_numpy()), starts, ends
-            )
-    return out
 
 
 def _overlap_by_gene(a: pd.DataFrame, b: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:

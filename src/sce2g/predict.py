@@ -9,16 +9,12 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from sce2g import arc, elements, features, kendall, matrix, model, rna
+from sce2g import arc, elements, features, kendall, matrix, model, predictors, rna
 from sce2g import reference as _reference
 from sce2g.abc import io
 from sce2g.abc import signal as _signal
 
 DEFAULT_MODELS = ("multiome_powerlaw_v3", "scATAC_powerlaw_v3")
-EXTERNAL_AGGREGATE = {
-    "mean_log_normalized_rna": "mean", "RnaPseudobulkTPM": "mean", "RnaDetectedPercent": "mean",
-    "Kendall": "max", "ARC.E2G.Score": "mean",
-}  # fmt: skip
 
 
 @dataclass
@@ -91,7 +87,7 @@ def cluster(
         Also compute held-out-chromosome scores (``E2G.Score.cv``).
     tss_anchor
         Element position that ``numTSSEnhGene`` counts from (see
-        :func:`sce2g.features.num_tss_enh_gene`).
+        :func:`sce2g.predictors.num_tss_enh_gene.count`).
     score_column
         Score that pairs are thresholded on (legacy ``final_score_col``).
     workdir, threads
@@ -119,11 +115,11 @@ def cluster(
     )  # fmt: skip
     pred = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
     table = features.combine_feature_tables([m.feature_table for m in loaded])
-    activity = features.activity_only(
-        pred, table, tss_regions=tss, elements=abc.enhancers, chrom_sizes=sizes,
-        gene_classes=gene_classes, tss_anchor=tss_anchor,
+    inputs = predictors.Inputs(
+        pred.reset_index(drop=True), elements=abc.enhancers, tss=tss, chrom_sizes=sizes,
+        gene_classes=gene_classes,
     )  # fmt: skip
-    result = Result(abc, activity, {}, {}, fragment_count=len(fragments))
+    result = Result(abc, pd.DataFrame(), {}, {}, fragment_count=len(fragments))
     if any(features.uses_rna(m.features) for m in loaded):
         counts = rna_counts_of(rna_counts)
         cells = list(counts.cells)
@@ -145,9 +141,8 @@ def cluster(
         abc_column = "ABC.Score" if hic is not None else "powerlaw.Score"
         result.arc = arc.arc_predictions(pred, result.kendall, abc_column)
         result.cells = cells
-        columns = {c: c for c in EXTERNAL_AGGREGATE}
-        activity = features.add_external(activity, result.arc, columns, EXTERNAL_AGGREGATE)
-    result.features = features.final_features(activity, table)
+        inputs.arc = result.arc
+    result.features = features.table(inputs, table, {"anchor": tss_anchor})
     for m in loaded:
         scored = model.predict(result.features, m, cv=cv)
         result.predictions[m.name] = scored

@@ -3,8 +3,9 @@ import gzip
 import numpy as np
 import pandas as pd
 
-from sce2g import _intervals, features, kendall, rna
+from sce2g import _intervals, kendall, rna
 from sce2g.abc import _intervals as abc_intervals
+from sce2g.predictors import num_candidate_enh_gene
 
 
 def random_pairs(n, seed):
@@ -40,7 +41,7 @@ def test_num_candidate_enh_gene_counts_outward_from_tss():
             "TargetGeneTSS": [1000, 1000, 1000, 1000, 3000, 3000],
         }
     )
-    assert features.num_candidate_enh_gene(pred).tolist() == [2, 1, 0, 1, 1, 1]
+    assert num_candidate_enh_gene.rank(pred).tolist() == [2, 1, 0, 1, 1, 1]
 
 
 def test_kendall_pairs_dedup_and_order():
