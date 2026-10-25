@@ -215,14 +215,11 @@ def predict(
     )
     Path(outdir).mkdir(parents=True, exist_ok=True)
     expressed = pred["TargetGeneIsExpressed"].to_numpy(bool)
-    io.write_table(
-        pred[expressed], Path(outdir) / "EnhancerPredictionsAllPutative.tsv.gz", na_rep="NaN"
-    )
-    io.write_table(
-        pred[~expressed],
-        Path(outdir) / "EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz",
-        na_rep="NaN",
-    )
+    outputs = {
+        Path(outdir) / "EnhancerPredictionsAllPutative.tsv.gz": expressed,
+        Path(outdir) / "EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz": ~expressed,
+    }
+    io.write_tables(pred, outputs, na_rep="NaN")
 
 
 @main.command("filter")
