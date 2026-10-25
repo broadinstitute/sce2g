@@ -30,6 +30,21 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
 - `signal.load_all` and `activity.load_signals` read a file listed twice only once and take a
   `cache` of sources already loaded; the pipeline reads a fragment file once for peaks and
   signal.
+- QC distance metrics are NaN instead of raising when no pair passes the threshold.
+- `sc.predict_groups` returns an empty table, with a warning, when `min_reads` skips every group.
+- With `parquet: true`, the filter step reads `EnhancerPredictionsAllPutative.parquet`
+  instead of the two gzipped tables; `abc-model filter` also reads `.parquet` files.
+- `contact.HiC` has a `cache` option that keeps each chromosome in memory once read;
+  `sc.predict_groups` uses it, so Hi-C is read and normalized once per run instead of once per
+  group (about 3.3 GB for a genome-wide 5 kb ENCODE map).
+- A chromosome with no pixels, or missing from the `.hic` file, has no Hi-C contacts (with a
+  warning when missing) and falls back to the powerlaw, with both backends. The hictkpy backend
+  raised IndexError, and both raised KeyError for a missing chromosome.
+- `predict.run` builds the pair table once for all chromosomes instead of concatenating
+  per-chromosome tables (peak memory 1.1x instead of 1.6x the table), and returns an empty table
+  when no chromosome has both genes and elements.
+- `sc.link_matrix` returns a sparse table (`Sparse[float64, 0.0]` columns) instead of a dense
+  element-by-gene table.
 
 ## 0.1.0 (2026-10-23)
 

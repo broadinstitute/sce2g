@@ -1,5 +1,6 @@
 import gzip
 
+import pandas as pd
 import pytest
 from click.testing import CliRunner
 
@@ -103,12 +104,22 @@ def test_step_commands_chain(tmp_path, mini):
         ],
     )
     assert result.exit_code == 0, result.output
+    for name, expressed in [
+        ("EnhancerPredictionsAllPutative.tsv.gz", True),
+        ("EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz", False),
+    ]:
+        pred = pd.read_csv(tmp_path / "pred" / name, sep="\t")
+        assert (pred["TargetGeneIsExpressed"] == expressed).all()
+    parquet = tmp_path / "pred.parquet"
+    pd.read_csv(tmp_path / "pred" / "EnhancerPredictionsAllPutative.tsv.gz", sep="\t").to_parquet(
+        parquet
+    )
     out = tmp_path / "hits.tsv"
     result = run(
         main,
         [
             "filter",
-            str(tmp_path / "pred" / "EnhancerPredictionsAllPutative.tsv.gz"),
+            str(parquet),
             "--threshold",
             "0.017",
             "-o",

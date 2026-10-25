@@ -33,7 +33,8 @@ regions = abc.sc.parse_regions(merged["Peaks"])
 pred = abc.sc.predict_groups("fragments.tsv.gz", groups, candidate_regions=regions)
 ```
 
-Element–gene scores of one group as a table, e.g. to compare with gene expression:
+Element–gene scores of one group as a sparse table (pandas sparse columns; `links.sparse.to_coo()`
+gives a SciPy matrix), e.g. to compare with gene expression:
 
 ```python
 links = abc.sc.link_matrix(pred, group="0")

@@ -58,7 +58,7 @@ def test_load_legacy_config(tmp_path, ref):
     assert config.chrom_sizes.endswith("chrom_sizes.tsv")
 
 
-def test_run_mini_from_legacy_peaks(tmp_path, mini):
+def _legacy_peaks_config(tmp_path, mini, **kwargs):
     legacy = mini.parent / "legacy" / "mini_dhs"
     peaks = tmp_path / "legacy.narrowPeak"
     peaks.write_bytes(gzip.decompress((legacy / "macs2_peaks.narrowPeak.gz").read_bytes()))
@@ -73,9 +73,14 @@ def test_run_mini_from_legacy_peaks(tmp_path, mini):
         "peaks": peaks,
     }
     pd.DataFrame([row]).to_csv(path, sep="\t", index=False)
-    config = pipeline.Config(
-        biosamples=pipeline.read_biosamples(path), results_dir=str(tmp_path / "results")
+    return pipeline.Config(
+        biosamples=pipeline.read_biosamples(path), results_dir=str(tmp_path / "results"), **kwargs
     )
+
+
+def test_run_mini_from_legacy_peaks(tmp_path, mini):
+    legacy = mini.parent / "legacy" / "mini_dhs"
+    config = _legacy_peaks_config(tmp_path, mini)
     run = pipeline.Run(config, config.biosamples[0])
     run.run()
     for out in (
@@ -112,6 +117,19 @@ def test_bed_peaks(tmp_path, mini):
     run = pipeline.Run(config, config.biosamples[0])
     run.run(["peaks", "candidates"])
     assert len(io.read_bed(run.candidates_file)) > 0
+
+
+def test_filter_reads_parquet(tmp_path, mini):
+    config = _legacy_peaks_config(tmp_path, mini, parquet=True)
+    first = pipeline.Run(config, config.biosamples[0])
+    first.run(["peaks", "candidates", "neighborhoods", "predictions", "filter"])
+    expected = first.predictions(f"EnhancerPredictionsFull_{first.label}.tsv").read_text()
+    for path in first.root.glob("Predictions/*"):
+        if path.suffix != ".parquet":
+            path.unlink()
+    second = pipeline.Run(config, config.biosamples[0])
+    second.run(["filter"])
+    assert second.predictions(f"EnhancerPredictionsFull_{second.label}.tsv").read_text() == expected
 
 
 @pytest.mark.slow

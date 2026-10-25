@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -66,3 +67,67 @@ def test_parse_regions():
     assert out.values.tolist() == [["chr1", 100, 600], ["chrX", 5, 10]]
     with pytest.raises(ValueError, match="chr1:100-600"):
         sc.parse_regions(["chr1-100"])
+
+
+def test_predict_groups_all_skipped(mini, groups):
+    regions = pd.DataFrame({"chr": ["chr22"], "start": [19_500_000], "end": [19_500_500]})
+    pred = sc.predict_groups(
+        mini / "fragments.tsv.gz",
+        groups,
+        genes=mini / "genes.bed",
+        tss=mini / "tss.bed",
+        candidate_regions=regions,
+        min_reads=10**12,
+    )
+    assert pred.empty
+
+
+def test_predict_groups_reads_hic_once(monkeypatch, mini, groups):
+    from abcmodel import contact
+
+    calls = []
+
+    def chunks(self, chrom, rows):
+        calls.append(chrom)
+        rows.resize(10_000)
+        keys = contact._bin_key(np.arange(3900, 4100), np.arange(3900, 4100) + 1)
+        values = np.ones(len(keys))
+        rows.add(keys >> 32, keys & 0xFFFFFFFF, values)
+        yield keys, values
+
+    monkeypatch.setattr(contact.HiC, "_chunks", chunks)
+    regions = pd.DataFrame({"chr": "chr22", "start": range(19_500_000, 20_500_000, 2_000)}).assign(
+        end=lambda d: d["start"] + 500
+    )
+    pred = sc.predict_groups(
+        mini / "fragments.tsv.gz",
+        groups,
+        genes=mini / "genes.bed",
+        tss=mini / "tss.bed",
+        candidate_regions=regions,
+        hic=contact.HiC("/data/x.hic"),
+        keep_all=True,
+    )
+    assert set(pred["group"]) == {"g1", "g2"}
+    assert calls == ["chr22"]
+
+
+def test_link_matrix():
+    pred = pd.DataFrame(
+        {
+            "chr": ["chr1", "chr1", "chr1", "chr2"],
+            "start": [10, 10, 10, 5],
+            "end": [20, 20, 20, 9],
+            "TargetGeneEnsembl_ID": ["B", "B", "A", "A"],
+            "ABC.Score": [0.1, 0.3, 0.2, 0.4],
+        }
+    )
+    links = sc.link_matrix(pred)
+    expected = pd.DataFrame(
+        [[0.2, 0.3], [0.4, 0.0]], index=["chr1:10-20", "chr2:5-9"], columns=["A", "B"]
+    )
+    pd.testing.assert_frame_equal(
+        links.sparse.to_dense(), expected, check_names=False, check_index_type=False
+    )
+    assert (links.dtypes == pd.SparseDtype(float, 0.0)).all()
+    assert links.sparse.density == 0.75

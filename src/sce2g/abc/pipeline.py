@@ -382,6 +382,7 @@ class Run:
         windows = activity.tss_windows(gene_table, 500, self.chrom_sizes)
         io.write_bed(windows, self.neighborhoods("GeneList.TSS1kb.bed"))
         self.cache["enhancers"], self.cache["genes"] = enh, gene_table
+        self._signals = None  # later steps do not read signals
 
     def step_predictions(self) -> None:
         """Score all element-gene pairs."""
@@ -514,6 +515,9 @@ class Run:
         pred = self.cache.get("predictions")
         if pred is not None:
             return pred
+        parquet = self.predictions("EnhancerPredictionsAllPutative.parquet")
+        if self.config.parquet and parquet.exists():
+            return pd.read_parquet(parquet)
         parts = [pd.read_csv(self.predictions("EnhancerPredictionsAllPutative.tsv.gz"), sep="\t")]
         parts.append(
             pd.read_csv(

@@ -6,6 +6,7 @@ ATAC signal.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Mapping
 from pathlib import Path
@@ -68,7 +69,8 @@ def predict_groups(
         fragments split into reads as in ABC's scATAC-seq tagAlign conversion, all in one
         process.
     hic
-        Hi-C contacts; without it, contact is the powerlaw.
+        Hi-C contacts; without it, contact is the powerlaw. Each chromosome is read once and
+        kept in memory for all groups.
     threshold
         Score threshold; defaults to the recommended threshold for ATAC without H3K27ac.
     n_strongest
@@ -94,6 +96,8 @@ def predict_groups(
     kind = "hic" if hic is not None else "powerlaw"
     cutoff = threshold if threshold is not None else score.default_threshold("ATAC", False, kind)
     ubiquitous = io.read_gene_list(ref.ubiquitous_genes)
+    if hic is not None:
+        hic = dataclasses.replace(hic, cache=True)
     frags = _signal.Fragments.read(fragments)
     codes, labels = frags.group_codes(groups)
     group_peaks = dict(group_peaks or {})
@@ -135,23 +139,31 @@ def predict_groups(
         if not keep_all:
             pred = score.filter_predictions(pred, cutoff)
         tables.append(pred.assign(group=str(group)))
+    if not tables:
+        log.warning("no group has at least %d reads", min_reads)
+        return pd.DataFrame()
     return pd.concat(tables, ignore_index=True)
 
 
 def link_matrix(
     pred: pd.DataFrame, *, score_column: str = "ABC.Score", group: str | None = None
 ) -> pd.DataFrame:
-    """Element-by-gene (Ensembl ID) table of scores (0 where there is no prediction)."""
+    """Sparse element-by-gene (Ensembl ID) table of scores (0 where there is no prediction)."""
+    from scipy import sparse
+
     if group is not None:
         pred = pred[pred["group"] == group]
     element = pred["chr"] + ":" + pred["start"].astype(str) + "-" + pred["end"].astype(str)
-    return (
-        pred.assign(element=element)
-        .pivot_table(
-            index="element", columns="TargetGeneEnsembl_ID", values=score_column, aggfunc="max"
-        )
-        .fillna(0.0)
+    rows, elements = pd.factorize(element, sort=True)
+    cols, genes = pd.factorize(pred["TargetGeneEnsembl_ID"], sort=True)
+    scores = pd.DataFrame({"row": rows, "col": cols, "score": pred[score_column].to_numpy()})
+    keep = (rows >= 0) & (cols >= 0) & scores["score"].notna().to_numpy()
+    best = scores[keep].groupby(["row", "col"])["score"].max().reset_index()
+    matrix = sparse.csc_matrix(
+        (best["score"], (best["row"], best["col"])), shape=(len(elements), len(genes))
     )
+    out = pd.DataFrame.sparse.from_spmatrix(matrix, index=elements, columns=genes).fillna(0.0)
+    return out.rename_axis(index="element", columns="TargetGeneEnsembl_ID")
 
 
 def write_tracks(

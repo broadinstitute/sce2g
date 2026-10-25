@@ -215,14 +215,11 @@ def predict(
     )
     Path(outdir).mkdir(parents=True, exist_ok=True)
     expressed = pred["TargetGeneIsExpressed"].to_numpy(bool)
-    io.write_table(
-        pred[expressed], Path(outdir) / "EnhancerPredictionsAllPutative.tsv.gz", na_rep="NaN"
-    )
-    io.write_table(
-        pred[~expressed],
-        Path(outdir) / "EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz",
-        na_rep="NaN",
-    )
+    outputs = {
+        Path(outdir) / "EnhancerPredictionsAllPutative.tsv.gz": expressed,
+        Path(outdir) / "EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz": ~expressed,
+    }
+    io.write_tables(pred, outputs, na_rep="NaN")
 
 
 @main.command("filter")
@@ -237,7 +234,11 @@ def filter_(predictions, threshold, score_column, no_self_promoters, out) -> Non
 
     from abcmodel import io, score
 
-    pred = pd.concat([pd.read_csv(p, sep="\t") for p in predictions], ignore_index=True)
+    tables = [
+        pd.read_parquet(p) if p.endswith(".parquet") else pd.read_csv(p, sep="\t")
+        for p in predictions
+    ]
+    pred = pd.concat(tables, ignore_index=True)
     kept = score.filter_predictions(
         pred, threshold, score_column=score_column, include_self_promoter=not no_self_promoters
     )

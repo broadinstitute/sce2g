@@ -1,6 +1,7 @@
 from collections import defaultdict
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from abcmodel import contact
@@ -80,3 +81,49 @@ def test_backend_selection():
     assert contact.HiC("/data/x.hic", backend="hicstraw").backend == "hicstraw"
     with pytest.raises(ValueError, match="backend"):
         contact.HiC("/data/x.hic", backend="cooler")
+
+
+def _stub_chunks(hic, blocks):
+    calls = []
+
+    def chunks(chrom, rows):
+        calls.append(chrom)
+        rows.resize(10)
+        for keys, values in blocks:
+            rows.add(keys >> 32, keys & 0xFFFFFFFF, values)
+            yield keys, values
+
+    hic._chunks = chunks
+    return calls
+
+
+def test_contacts_without_pixels():
+    hic = contact.HiC("/data/x.hic")
+    empty = np.array([], np.int64), np.array([])
+    _stub_chunks(hic, [empty])
+    assert np.isnan(hic.contacts("chr1", np.array([1, 2]), np.array([3, 4]))).all()
+
+
+@pytest.mark.parametrize("cache", [False, True])
+def test_contacts_cache(cache):
+    hic = contact.HiC("/data/x.hic", cache=cache)
+    keys = contact._bin_key(np.array([1, 1]), np.array([1, 3]))
+    calls = _stub_chunks(hic, [(keys, np.array([2.0, 4.0]))])
+    for _ in range(2):
+        out = hic.contacts("chr1", np.array([1, 1, 2]), np.array([3, 1, 2]))
+        np.testing.assert_array_equal(out, [4 / 5, 2 / 5, np.nan])
+    assert len(calls) == (1 if cache else 2)
+
+
+@pytest.mark.parametrize("backend", ["hictkpy", "hicstraw"])
+def test_contacts_missing_chromosome(tmp_path, backend):
+    hictkpy = pytest.importorskip("hictkpy")
+    pytest.importorskip(backend)
+    path = str(tmp_path / "x.hic")
+    writer = hictkpy.hic.FileWriter(path, {"chr1": 100_000}, 5000)
+    writer.add_pixels(
+        pd.DataFrame({"bin1_id": [0, 0, 1], "bin2_id": [0, 1, 1], "count": [3.0, 2.0, 4.0]})
+    )
+    writer.finalize()
+    hic = contact.HiC(path, backend=backend)
+    assert np.isnan(hic.contacts("chr2", np.array([0]), np.array([1]))).all()
