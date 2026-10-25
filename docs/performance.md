@@ -29,8 +29,9 @@ so it does not use the threads.
 
 ## Where the time goes
 
-- **Fragments** are read once per cluster (pyarrow) and kept in memory for ABC, the accessibility
-  matrix and, with {func}`sce2g.predict.groups`, for every group of a fragment file.
+- **Fragments** are read once (abc-model's {class}`abcmodel.signal.Fragments`: chromosomes and
+  barcodes as integer codes) and kept in memory for ABC, MACS3 (reads passed in memory), the
+  accessibility matrix and, with {func}`sce2g.predict.groups`, every group of a fragment file.
 - **Intervals** of the same chromosome and gene are overlapped with integer keys: chromosome and
   gene codes move each group to its own coordinate range, and one sorted sweep finds all overlaps.
 - **Kendall correlations** are computed by `fast_kendall_sc` (Rust, sparse, threads).
