@@ -1,7 +1,8 @@
 # Differences from the legacy pipeline
 
-`abc-model` reproduces the legacy [ABC pipeline](https://github.com/broadinstitute/ABC-Enhancer-Gene-Prediction)
-at commit `92ac503`. This page lists every intended difference.
+`abc-model` 0.1 (the `legacy` branch) reproduces the legacy
+[ABC pipeline](https://github.com/broadinstitute/ABC-Enhancer-Gene-Prediction) at commit `92ac503`.
+This page lists every intended difference of 0.1; later changes are in the {doc}`changelog`.
 
 ## Validation
 

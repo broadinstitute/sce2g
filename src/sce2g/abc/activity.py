@@ -62,29 +62,14 @@ def quantify(regions: pd.DataFrame, signals: Signals) -> pd.DataFrame:
     return out
 
 
-def prepare_genes(
-    genes: pd.DataFrame,
-    chrom_sizes: Mapping[str, int],
-    *,
-    name_fields: Sequence[str] = ("symbol",),
-    primary: str = "symbol",
-) -> pd.DataFrame:
-    """Keep genes inside ``chrom_sizes``, sort them, split names and add the TSS.
+def prepare_genes(genes: pd.DataFrame, chrom_sizes: Mapping[str, int]) -> pd.DataFrame:
+    """Keep genes inside ``chrom_sizes``, sort them and add the TSS.
 
-    The ``name`` column holds ``;``-separated identifiers named by ``name_fields``; ``primary``
-    becomes the gene name. Genes are identified by ``Ensembl_ID`` (version removed), which must
-    be unique. The TSS is ``start`` on + strand, ``end`` on -.
+    Genes are identified by ``Ensembl_ID`` (version removed), which must be unique; ``name`` is
+    the gene symbol. The TSS is ``start`` on + strand, ``end`` on -.
     """
-    if primary not in name_fields:
-        raise ValueError(f"primary identifier {primary!r} is not in {list(name_fields)}")
     genes = genes[_intervals.in_bounds(genes, chrom_sizes)]
     genes = _intervals.sort(genes, chrom_sizes).drop_duplicates(ignore_index=True)
-    names = genes["name"].astype(str).str.split(";", expand=True)
-    if names.shape[1] != len(name_fields):
-        raise ValueError(f"gene names have {names.shape[1]} fields, expected {len(name_fields)}")
-    names.columns = list(name_fields)
-    genes = pd.concat([genes, names], axis=1)
-    genes["name"] = genes[primary]
     genes["Ensembl_ID"] = genes["Ensembl_ID"].astype(str).str.replace(r"\.\d+$", "", regex=True)
     genes["tss"] = genes["start"].where(genes["strand"] != "-", genes["end"])
     duplicated = genes["Ensembl_ID"][genes["Ensembl_ID"].duplicated()]
@@ -254,7 +239,7 @@ def normalize(elements: pd.DataFrame, reference: pd.DataFrame | io.PathLike | No
     if not isinstance(reference, pd.DataFrame):
         reference = pd.read_csv(reference, sep="\t")
     reference = reference.copy()
-    is_promoter = out["class"].isin(["promoter", "tss"]).to_numpy()
+    is_promoter = (out["class"] == "promoter").to_numpy()
     for assay in assays:
         col = f"{assay}.RPM"
         if col not in reference and assay == "ATAC":
@@ -316,7 +301,7 @@ def _by_gene(genes: pd.DataFrame, table: pd.Series) -> np.ndarray:
     by_id = by_id[~by_id.index.duplicated()]
     values = genes["Ensembl_ID"].map(by_id).astype(float)
     missing = values.isna() & ~genes["Ensembl_ID"].isin(by_id.index)
-    values[missing] = genes.loc[missing, "symbol"].map(table).astype(float)
+    values[missing] = genes.loc[missing, "name"].map(table).astype(float)
     return values.to_numpy()
 
 
@@ -334,7 +319,7 @@ def _row_mean(df: pd.DataFrame, cols: Sequence[str]) -> np.ndarray:
 def _overlapping_symbols(elements: pd.DataFrame, features: pd.DataFrame, genes: pd.DataFrame):
     """Sorted, comma-separated symbols of the features overlapping each element."""
     ie, ig = _intervals.overlap_pairs(elements, features)
-    pairs = sorted(set(zip(ie.tolist(), genes["symbol"].to_numpy()[ig].tolist(), strict=True)))
+    pairs = sorted(set(zip(ie.tolist(), genes["name"].to_numpy()[ig].tolist(), strict=True)))
     out = np.full(len(elements), "", dtype=object)
     for element, group in itertools.groupby(pairs, key=operator.itemgetter(0)):
         out[element] = ",".join(symbol for _, symbol in group)

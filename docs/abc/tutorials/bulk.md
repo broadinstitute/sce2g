@@ -8,14 +8,16 @@ kernelspec:
 # Bulk ABC on chr22
 
 This tutorial runs ABC on K562 DNase-seq and H3K27ac ChIP-seq reads from chromosome 22, with the
-powerlaw as contact.
+powerlaw as contact. The example reads and the reference files come from the reference directory
+(see {doc}`../install`); genes, promoters and peaks are restricted to chr22 through the chromosome
+sizes.
 
 ```{code-cell} python
 import abcmodel as abc
 
 data = abc.datasets.k562_chr22()
 ref = abc.reference.load("hg38")
-sizes = abc.io.read_chrom_sizes(ref.chrom_sizes)
+sizes = {"chr22": abc.io.read_chrom_sizes(ref.chrom_sizes)["chr22"]}  # chr22 only
 ```
 
 ## Candidate elements
@@ -28,14 +30,14 @@ import tempfile
 signals = abc.activity.load_signals({"DHS": [data.dhs], "H3K27ac": [data.h3k27ac]})
 with tempfile.TemporaryDirectory() as tmp:
     peaks = abc.peaks.call([data.dhs], tmp)
-regions = abc.regions.candidates(peaks, signals["DHS"], sizes, exclusion_list=ref.exclusion_list, include=data.tss)
+regions = abc.regions.candidates(peaks, signals["DHS"], sizes, exclusion_list=ref.exclusion_list, include=ref.tss)
 regions.head()
 ```
 
 ## Activity
 
 ```{code-cell} python
-genes = abc.activity.prepare_genes(abc.io.read_genes(data.genes), sizes)
+genes = abc.activity.prepare_genes(abc.io.read_genes(ref.genes), sizes)
 gene_table = abc.activity.genes(genes, signals, sizes, accessibility="DHS")
 elements = abc.activity.enhancers(regions, signals, genes, sizes, accessibility="DHS", qnorm=ref.qnorm)
 elements[["chr", "start", "end", "class", "activity_base"]].head()

@@ -32,15 +32,15 @@ import abcmodel as abc
 
 data = abc.datasets.k562_chr22()
 ref = abc.reference.load("hg38")
-sizes = abc.io.read_chrom_sizes(ref.chrom_sizes)
+sizes = {"chr22": abc.io.read_chrom_sizes(ref.chrom_sizes)["chr22"]}  # chr22 only
 
 signals = abc.activity.load_signals({"DHS": [data.dhs], "H3K27ac": [data.h3k27ac]})
 peaks = abc.peaks.call([data.dhs], "peaks")
 regions = abc.regions.candidates(
-    peaks, signals["DHS"], sizes, exclusion_list=ref.exclusion_list, include=data.tss
+    peaks, signals["DHS"], sizes, exclusion_list=ref.exclusion_list, include=ref.tss
 )
 
-genes = abc.activity.prepare_genes(abc.io.read_genes(data.genes), sizes)
+genes = abc.activity.prepare_genes(abc.io.read_genes(ref.genes), sizes)
 gene_table = abc.activity.genes(genes, signals, sizes, accessibility="DHS")
 elements = abc.activity.enhancers(
     regions, signals, genes, sizes, accessibility="DHS", qnorm=ref.qnorm

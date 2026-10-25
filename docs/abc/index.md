@@ -11,8 +11,9 @@ where $A$ is the activity of an element (chromatin accessibility and H3K27ac) an
 frequency with the gene promoter (Hi-C or a powerlaw of distance).
 
 `abc-model` is a Python rewrite of the [ABC pipeline](https://github.com/broadinstitute/ABC-Enhancer-Gene-Prediction).
-It runs from the command line or from a notebook, alongside scanpy and SnapATAC2, and reproduces the
-legacy outputs (see {doc}`legacy-differences`).
+It runs from the command line or from a notebook, alongside scanpy and SnapATAC2. Version 0.1 (the
+`legacy` branch) reproduces the legacy outputs (see {doc}`legacy-differences`); later versions have
+breaking changes and their results differ (see {doc}`changelog`).
 
 ```{toctree}
 :maxdepth: 2

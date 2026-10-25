@@ -359,6 +359,7 @@ def run(sample: Sample, *, shims: bool = True) -> Result:
     gene_table, pred, overlap, filtered, stats = (
         restore_ids(t) for t in (gene_table, pred, overlap, filtered, stats)
     )
+    gene_table = gene_table.assign(symbol=gene_table["name"])  # legacy GeneList column
     return Result(cand, enh, gene_table, pred, overlap, filtered, stats)
 
 

@@ -171,3 +171,15 @@ def test_legacy_blocklist_key(tmp_path, ref):
             f'biosamplesTable: "{tmp_path}/samples.tsv"\nref:\n  {key}: "{excluded}"\n'
         )
         assert pipeline.load_config(tmp_path / "config.yaml").exclusion_list == str(excluded)
+
+
+def test_unused_reference_files_are_not_required(tmp_path, monkeypatch):
+    monkeypatch.setenv("ABCMODEL_DATA", str(tmp_path))
+    given = {k: k for k in ("chrom_sizes", "exclusion_list", "genes", "tss", "ubiquitous_genes")}
+    config = pipeline.Config(biosamples=[], use_qnorm=False, threshold=0.02, **given)
+    assert config.qnorm is None
+    assert config.thresholds is None
+    with pytest.raises(FileNotFoundError, match="qnorm"):
+        pipeline.Config(biosamples=[], threshold=0.02, **given)
+    with pytest.raises(FileNotFoundError, match="abc_thresholds"):
+        pipeline.Config(biosamples=[], use_qnorm=False, **given)

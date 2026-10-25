@@ -38,6 +38,10 @@ def predict_groups(
     genome: str = "hg38",
     genes: pd.DataFrame | io.PathLike | None = None,
     tss: pd.DataFrame | io.PathLike | None = None,
+    chrom_sizes: io.PathLike | None = None,
+    exclusion_list: pd.DataFrame | io.PathLike | None = None,
+    qnorm: pd.DataFrame | io.PathLike | None = None,
+    ubiquitous_genes: io.PathLike | None = None,
     candidate_regions: pd.DataFrame | None = None,
     group_peaks: Mapping[str, pd.DataFrame] | None = None,
     hic: contact.HiC | None = None,
@@ -58,9 +62,12 @@ def predict_groups(
     flavor
         Counting flavor, see :func:`abcmodel.signal.read_fragments`.
     genome
-        Packaged reference used for chromosome sizes, exclusion list and defaults.
+        Genome of the reference files used for arguments left as ``None``.
     genes, tss
-        Gene annotation and promoter regions; default to the packaged reference.
+        Gene annotation and promoter regions.
+    chrom_sizes, exclusion_list, qnorm, ubiquitous_genes
+        Chromosome sizes, regions excluded from candidates, quantile-normalization reference and
+        ubiquitously expressed genes.
     candidate_regions
         Shared candidate regions for all groups. Without them, candidate regions are built per
         group from peaks.
@@ -89,13 +96,13 @@ def predict_groups(
     if flavor not in _signal.FLAVORS:
         raise ValueError(f"flavor must be one of {_signal.FLAVORS}, not {flavor!r}")
     ref = reference.load(genome)
-    sizes = io.read_chrom_sizes(ref.chrom_sizes)
+    sizes = io.read_chrom_sizes(chrom_sizes or ref.chrom_sizes)
     gene_table = genes if isinstance(genes, pd.DataFrame) else io.read_genes(genes or ref.genes)
     gene_table = activity.prepare_genes(gene_table, sizes)
     include = tss if tss is not None else ref.tss
     kind = "hic" if hic is not None else "powerlaw"
     cutoff = threshold if threshold is not None else score.default_threshold("ATAC", False, kind)
-    ubiquitous = io.read_gene_list(ref.ubiquitous_genes)
+    ubiquitous = io.read_gene_list(ubiquitous_genes or ref.ubiquitous_genes)
     if hic is not None:
         hic = dataclasses.replace(hic, cache=True)
     frags = _signal.Fragments.read(fragments)
@@ -124,7 +131,7 @@ def predict_groups(
                 group_peaks[group],
                 [source],
                 sizes,
-                exclusion_list=ref.exclusion_list,
+                exclusion_list=ref.exclusion_list if exclusion_list is None else exclusion_list,
                 include=include,
                 n_strongest=n_strongest,
             )
@@ -133,7 +140,12 @@ def predict_groups(
             gene_table, signals, sizes, accessibility="ATAC", ubiquitous=ubiquitous
         )
         enh = activity.enhancers(
-            cand, signals, gene_table, sizes, accessibility="ATAC", qnorm=ref.qnorm
+            cand,
+            signals,
+            gene_table,
+            sizes,
+            accessibility="ATAC",
+            qnorm=ref.qnorm if qnorm is None else qnorm,
         )
         pred = predict.run(enh, genes_q, accessibility="ATAC", hic=hic, cell_type=str(group))
         if not keep_all:
@@ -173,18 +185,20 @@ def write_tracks(
     *,
     flavor: str = "abc",
     genome: str = "hg38",
+    chrom_sizes: io.PathLike | None = None,
     cpm: bool = True,
 ) -> dict[str, Path]:
     """Write one bigWig coverage track per group (requires ``figwig``).
 
     Coverage counts the reads of ``flavor`` (``"abc"`` reads, ``"fragment"`` or
-    ``"insertion"``) over each base, scaled to counts per million with ``cpm``.
+    ``"insertion"``) over each base, scaled to counts per million with ``cpm``. Chromosome sizes
+    default to the reference file of ``genome``.
     """
     from figwig import BigWigWriter
 
     if flavor not in ("abc", "fragment", "insertion"):
         raise ValueError("tracks support the 'abc', 'fragment' and 'insertion' flavors")
-    sizes = io.read_chrom_sizes(reference.load(genome).chrom_sizes)
+    sizes = io.read_chrom_sizes(chrom_sizes or reference.load(genome).chrom_sizes)
     frags = _signal.Fragments.read(fragments)
     codes, labels = frags.group_codes(groups)
     outdir = Path(outdir)
