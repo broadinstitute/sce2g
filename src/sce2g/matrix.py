@@ -15,19 +15,22 @@ from abcmodel import signal as _signal
 def accessibility(fragments, peaks: pd.DataFrame, cells: Sequence[str]) -> sp.csc_matrix:
     """Binary peaks by cells matrix: 1 where a fragment of the cell overlaps the peak.
 
-    ``fragments`` is a fragment file path or :class:`sce2g.elements.Fragments`; ``peaks`` has
+    ``fragments`` is a fragment file path or :class:`abcmodel.signal.Fragments`; ``peaks`` has
     ``chr``, ``start`` and ``end``.
     """
-    cells = np.asarray(cells, dtype=object)
-    if hasattr(fragments, "barcodes"):
-        chroms, starts, ends = fragments.chroms, fragments.starts, fragments.ends
-        codes = pd.Index(cells).get_indexer(fragments.barcodes)
-    else:
-        groups = pd.Series(cells, index=cells)
-        chroms, starts, ends, codes, _ = _signal._read_fragment_table(fragments, groups)
+    if not isinstance(fragments, _signal.Fragments):
+        fragments = _signal.Fragments.read(fragments)
+    codes = pd.Index(cells).get_indexer(fragments.barcodes)[fragments.barcode_codes]
     keep = codes >= 0
-    frags = pd.DataFrame({"chr": chroms[keep], "start": starts[keep], "end": ends[keep]})
-    ip, ifrag = _intervals.overlap_pairs(peaks.reset_index(drop=True), frags)
+    frags = pd.DataFrame(
+        {"chr": fragments.chrom_codes[keep], "start": fragments.starts[keep],
+         "end": fragments.ends[keep]}
+    )  # fmt: skip
+    peaks = pd.DataFrame(
+        {"chr": pd.Index(fragments.chroms).get_indexer(peaks["chr"]),
+         "start": peaks["start"].to_numpy(), "end": peaks["end"].to_numpy()}
+    )  # fmt: skip
+    ip, ifrag = _intervals.overlap_pairs(peaks, frags)
     cell = codes[keep][ifrag]
     out = sp.csc_matrix(
         (np.ones(len(ip)), (ip, cell)), shape=(len(peaks), len(cells)), dtype=np.float64

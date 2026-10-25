@@ -93,7 +93,7 @@ def chr22_hic_clusters() -> dict[str, Cluster]:
 
 _LEGACY_CHROM = re.compile(r"chr[1-9]|chr1[0-9]|chr2[0-2]|chrX|chrY")
 _SLOP = _intervals.slop
-_FRAGMENT_SOURCE = sig._fragment_source
+_SOURCE = sig._source
 _READ_GENE_LIST = io.read_gene_list
 _PREDICT = abc_predict.run
 
@@ -135,11 +135,11 @@ def legacy_slop(df, width, chrom_sizes):
     return out
 
 
-def legacy_fragment_source(name, chroms, starts, ends, flavor):
+def legacy_source(name, fragments, flavor):
     """tagAlign library size: lines whose text matches the legacy chromosome pattern."""
-    source = _FRAGMENT_SOURCE("tagAlign.sort.gz", chroms, starts, ends, flavor)
-    matches = np.array([bool(_LEGACY_CHROM.search(c)) for c in chroms])
-    source.total = float(2 * matches.sum())
+    source = _SOURCE("tagAlign.sort.gz", fragments, flavor)
+    matches = np.array([bool(_LEGACY_CHROM.search(c)) for c in fragments.chroms], dtype=bool)
+    source.total = float(2 * np.count_nonzero(matches[fragments.chrom_codes]))
     return source
 
 
@@ -175,7 +175,7 @@ def shims() -> ExitStack:
     for patch in [
         mock.patch.object(regions, "strongest", legacy_strongest),
         mock.patch.object(_intervals, "slop", legacy_slop),
-        mock.patch.object(sig, "_fragment_source", legacy_fragment_source),
+        mock.patch.object(sig, "_source", legacy_source),
         mock.patch.object(io, "read_gene_list", legacy_read_gene_list),
         mock.patch.object(abc_predict, "run", legacy_predict),
         mock.patch.object(features, "self_genic", legacy_self_genic),
@@ -209,11 +209,11 @@ def legacy_max_kendall(pred, kendall_table):
 
 def run_abc(cluster: Cluster, *, legacy: bool = True) -> elements.ABC:
     sizes = io.read_chrom_sizes(reference.load("hg38").chrom_sizes)
-    chroms, starts, ends, _ = elements.read_fragments(cluster.fragments, sizes)
+    fragments = elements.read_fragments(cluster.fragments, sizes)
     peaks = io.read_narrowpeak(cluster.file("Peaks/macs2_peaks.narrowPeak.sorted"))
     with shims() if legacy else ExitStack():
         return elements.abc(
-            chroms, starts, ends, name=cluster.name, genes=io.read_genes(GENES),
+            fragments, name=cluster.name, genes=io.read_genes(GENES),
             tss=io.read_bed(TSS), chrom_sizes=sizes, cluster_peaks=peaks, hic=_hic(cluster),
         )  # fmt: skip
 

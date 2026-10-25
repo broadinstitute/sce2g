@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from abcmodel import io
 from abcmodel import reference as abc_reference
+from abcmodel import signal as _signal
 
 from sce2g import arc, elements, features, kendall, matrix, model, rna
 from sce2g import reference as _reference
@@ -62,7 +63,7 @@ def cluster(
     Parameters
     ----------
     fragments
-        Fragment file of the cluster's cells, or :class:`sce2g.elements.Fragments`.
+        Fragment file of the cluster's cells, or :class:`abcmodel.signal.Fragments`.
     rna_counts
         RNA counts of the cluster (AnnData, :class:`sce2g.rna.Counts` or a file), for models that
         use Kendall correlations and ARC-E2G. Without them, those models are skipped.
@@ -109,9 +110,8 @@ def cluster(
             raise ValueError("all models need RNA counts")
     if not isinstance(fragments, elements.Fragments):
         fragments = elements.read_fragments(fragments, sizes)
-    chroms, starts, ends, barcodes = fragments
     abc = elements.abc(
-        chroms, starts, ends, name=name, genes=genes, tss=tss, chrom_sizes=sizes,
+        fragments, name=name, genes=genes, tss=tss, chrom_sizes=sizes,
         cluster_peaks=peaks, hic=hic, workdir=workdir, threads=threads,
     )  # fmt: skip
     pred = abc.pred[abc.pred["TargetGeneIsExpressed"].astype(bool)]
@@ -120,12 +120,13 @@ def cluster(
         pred, table, tss_regions=tss, elements=abc.enhancers, chrom_sizes=sizes,
         gene_classes=gene_classes, tss_anchor=tss_anchor,
     )  # fmt: skip
-    result = Result(abc, activity, {}, {}, fragment_count=len(chroms))
+    result = Result(abc, activity, {}, {}, fragment_count=len(fragments))
     if any(_uses_rna(m) for m in loaded):
         counts = rna_counts_of(rna_counts)
         cells = list(counts.cells)
         if not rna_cells_only:
-            present = set(barcodes)
+            seen = np.bincount(fragments.barcode_codes, minlength=len(fragments.barcodes)) > 0
+            present = set(fragments.barcodes[seen])
             cells = [c for c in cells if c in present]
         cells = matrix.select_cells(cells, max_cells)
         pairs = kendall.pairs(abc.peaks, pred)
@@ -184,15 +185,17 @@ def groups(
     sizes = chrom_sizes or io.read_chrom_sizes(abc_reference.load("hg38").chrom_sizes)
     if not isinstance(fragments, elements.Fragments):
         fragments = elements.read_fragments(fragments, sizes)
-    unlabeled = ~pd.Index(pd.unique(fragments.barcodes)).isin(fragment_groups.index)
-    if unlabeled.any():
+    codes, labels = fragments.group_codes(fragment_groups)
+    unlabeled = np.unique(fragments.barcode_codes[codes < 0]).size
+    if unlabeled:
         warnings.warn(
-            f"{int(unlabeled.sum())} barcodes of the fragment file have no group and are left "
+            f"{unlabeled} barcodes of the fragment file have no group and are left "
             "out of ABC; give their groups in fragment_groups",
             stacklevel=2,
         )
-    for name in names or list(pd.unique(fragment_groups)):
-        atac_cells = fragment_groups.index[fragment_groups.to_numpy() == name]
+    rows = dict(zip(labels, _signal._split(codes, len(labels)), strict=True))
+    del codes
+    for name in names or labels:
         counts = None
         if rna is not None:
             rna_cells = cell_groups.index[cell_groups.to_numpy() == name]
@@ -203,7 +206,7 @@ def groups(
         yield (
             name,
             cluster(
-                fragments.cells(atac_cells), rna_counts=counts, name=name, chrom_sizes=sizes,
+                fragments.take(rows[name]), rna_counts=counts, name=name, chrom_sizes=sizes,
                 **kwargs,
             ),
         )  # fmt: skip

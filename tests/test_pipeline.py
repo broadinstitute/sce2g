@@ -87,7 +87,8 @@ def test_groups_use_all_fragments_for_abc_and_rna_cells_for_kendall(monkeypatch)
     from sce2g import elements, predict
 
     frags = elements.Fragments(
-        np.array(["chr1"] * 4, dtype=object), np.array([0, 10, 20, 30]), np.array([5, 15, 25, 35]),
+        "f", np.zeros(5, np.int32), np.array(["chr1"], dtype=object), np.arange(0, 50, 10),
+        np.arange(5, 55, 10), np.array([0, 1, 2, 3, 0], np.int32),
         np.array(["a", "b", "c", "d"], dtype=object),
     )  # fmt: skip
     adata = ad.AnnData(
@@ -97,7 +98,7 @@ def test_groups_use_all_fragments_for_abc_and_rna_cells_for_kendall(monkeypatch)
 
     def fake_cluster(fragments, *, rna_counts=None, name, **kwargs):
         cells = [] if rna_counts is None else sorted(rna_counts.cells)
-        seen[name] = (sorted(set(fragments.barcodes)), cells)
+        seen[name] = (fragments.barcodes[fragments.barcode_codes].tolist(), cells)
         return name
 
     monkeypatch.setattr(predict, "cluster", fake_cluster)
@@ -106,7 +107,7 @@ def test_groups_use_all_fragments_for_abc_and_rna_cells_for_kendall(monkeypatch)
         predict.groups(frags, "g", rna=adata, fragment_groups=atac, chrom_sizes={"chr1": 100})
     )
     assert set(out) == {"T", "B"}
-    assert seen["T"] == (["a", "b", "c"], ["a", "b"])
+    assert seen["T"] == (["a", "b", "c", "a"], ["a", "b"])
     assert seen["B"] == (["d"], [])
     with pytest.warns(UserWarning, match="2 barcodes"):
         list(predict.groups(frags, "g", rna=adata, chrom_sizes={"chr1": 100}))

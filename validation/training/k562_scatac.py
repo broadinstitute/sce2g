@@ -56,25 +56,25 @@ def main(outdir, crispr_path, *fragment_files):
     report = {}
     sizes = io.read_chrom_sizes(abc_reference.load("hg38").chrom_sizes)
     t = time.perf_counter()
-    parts = []
-    for i, path in enumerate(fragment_files):
-        f = elements.read_fragments(path, sizes)
-        parts.append(
-            elements.Fragments(
-                f.chroms,
-                f.starts,
-                f.ends,
-                np.char.add(f"r{i}_", f.barcodes.astype(str)).astype(object),
-            )
-        )
+    parts = [elements.read_fragments(path, sizes) for path in fragment_files]
+    chroms = pd.Index(pd.unique(np.concatenate([p.chroms for p in parts])))
+    offsets = np.cumsum([0] + [len(p.barcodes) for p in parts])
     frags = elements.Fragments(
-        *(
-            np.concatenate([getattr(p, a) for p in parts])
-            for a in ("chroms", "starts", "ends", "barcodes")
-        )
+        "pooled",
+        np.concatenate(
+            [chroms.get_indexer(p.chroms).astype(np.int32)[p.chrom_codes] for p in parts]
+        ),
+        chroms.to_numpy(dtype=object),
+        np.concatenate([p.starts for p in parts]),
+        np.concatenate([p.ends for p in parts]),
+        np.concatenate(
+            [p.barcode_codes + np.int32(o) for p, o in zip(parts, offsets[:-1], strict=True)]
+        ),
+        np.concatenate([f"r{i}_" + p.barcodes.astype(object) for i, p in enumerate(parts)]),
     )
+    del parts
     report["fragments"] = len(frags)
-    report["cells"] = len(pd.unique(frags.barcodes))
+    report["cells"] = int(np.count_nonzero(np.bincount(frags.barcode_codes)))
     report["read_s"] = time.perf_counter() - t
     log(f"read {report['fragments']} fragments, {report['cells']} barcodes")
     t = time.perf_counter()

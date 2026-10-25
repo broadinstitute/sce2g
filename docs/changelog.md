@@ -17,6 +17,10 @@ Breaking changes; results differ from 0.1 and legacy scE2G.
 - Reference files and models are no longer part of the package; they are read from a
   reference directory (`$SCE2G_DATA`, see {doc}`install`). Gene bodies and TSS regions come
   from abc-model's reference directory. Requires abc-model 0.2 (genes by Ensembl ID).
+- Fragments are abc-model's `abcmodel.signal.Fragments` (integer chromosome and barcode codes;
+  `sce2g.elements.Fragments` is the same class); `#` header lines of Cell Ranger fragment files
+  are skipped. `elements.abc` takes a `Fragments` instead of three arrays, MACS3 gets the reads
+  in memory, and `ABC.reads` is gone.
 - The pixi environment has snapatac2, with its MACS3 requirement overridden to MACS3 3.1.
 
 ## 0.1.0 (2026-10-23)
