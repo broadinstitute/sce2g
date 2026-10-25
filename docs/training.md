@@ -1,10 +1,10 @@
 # Training
 
 `sce2g train` fits a model on CRISPR-tested element-gene pairs (the EPCrisprBenchmark K562 table
-of legacy scE2G) from the `genomewide_features.tsv.gz` of one or more clusters:
+of legacy scE2G) from the `genomewide_features.parquet` of one or more clusters:
 
 ```bash
-sce2g train -f results/K562/genomewide_features.tsv.gz -t feature_table.tsv \
+sce2g train -f results/K562/genomewide_features.parquet -t feature_table.tsv \
     --crispr EPCrisprBenchmark_ensemble_data_GRCh38.intGENCODEv43.tsv.gz -n my_model -o models
 ```
 

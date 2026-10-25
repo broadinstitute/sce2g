@@ -39,9 +39,13 @@ class Model:
         """Load a model by name (see :func:`available`) or from a model directory."""
         path = Path(model)
         if not (path / "model.json").exists():
-            path = reference.load().models / str(model)
+            models = reference.load().root / "models"
+            path = models / str(model)
             if not (path / "model.json").exists():
-                raise ValueError(f"unknown model {model!r}; available: {', '.join(available())}")
+                raise ValueError(
+                    f"unknown model {model!r}: not a model directory nor a model in {models}; "
+                    f"available: {', '.join(available()) or 'none'}"
+                )
         spec = json.loads((path / "model.json").read_text())
         return cls(
             name=spec["name"],

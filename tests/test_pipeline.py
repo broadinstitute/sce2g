@@ -125,3 +125,27 @@ def test_read_table_columns(tmp_path):
     for name in ("t.parquet", "t.tsv.gz"):
         io.write_table(df, tmp_path / name)
         pd.testing.assert_frame_equal(io.read_table(tmp_path / name, ["a", "b"]), df[["a", "b"]])
+
+
+def test_read_clusters_rejects_unsupported_hic_type(tmp_path):
+    table = tmp_path / "clusters.tsv"
+    table.write_text("cluster\tatac_frag_file\tHiC_file\tHiC_type\na\tf.tsv.gz\tc.bedpe\tbedpe\n")
+    with pytest.raises(ValueError, match="HiC_type 'bedpe'"):
+        io.read_clusters(table)
+    table.write_text("cluster\tatac_frag_file\tHiC_file\tHiC_type\na\tf.tsv.gz\tc.hic\thic\n")
+    assert io.read_clusters(table)[0].hic == tmp_path / "c.hic"
+
+
+def test_run_cluster_thresholds_on_score_column(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from sce2g import model, pipeline, predict
+
+    seen = {}
+    monkeypatch.setattr(model.Model, "load", lambda m: SimpleNamespace(name=m))
+    monkeypatch.setattr(predict, "cluster", lambda *a, **kw: seen.update(kw))
+    monkeypatch.setattr(pipeline, "write", lambda *a: None)
+    spec = io.ClusterSpec("a", tmp_path / "f.tsv.gz")
+    config = pipeline.Config([spec], results_dir=tmp_path, score_column="E2G.Score.cv.qnorm")
+    pipeline.run_cluster(config, spec)
+    assert seen["score_column"] == "E2G.Score.cv.qnorm"

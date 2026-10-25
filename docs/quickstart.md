@@ -24,7 +24,9 @@ Relative paths are read from the config file's folder (`--root` to change it). A
 whose last component is a model of the reference directory (`sce2g models`) uses that model; other folders are
 read as model directories. Reference files of the legacy config (`genes`, `gene_TSS500`,
 `gene_annotations`) are optional: the files of the reference directory are used by default
-(see {doc}`install`).
+(see {doc}`install`). `final_score_col` (default `E2G.Score.qnorm`) is the score that pairs are
+thresholded on and that the statistics and IGV tracks use. `HiC_file` must be a `.hic` file
+(`HiC_type` empty or `hic`).
 
 One cluster without a table:
 

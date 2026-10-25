@@ -110,6 +110,7 @@ def run_cluster(config: Config, spec: io.ClusterSpec, *, force: bool = False) ->
         max_cells=config.max_cells,
         rna_cells_only=config.rna_filtered,
         hic=hic,
+        score_column=config.score_column,
         threads=config.threads,
     )
     log.info("%s: predicted in %.1f s", spec.name, time.perf_counter() - start)

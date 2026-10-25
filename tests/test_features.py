@@ -131,3 +131,18 @@ def test_10x_readers_keep_gene_expression_only(tmp_path):
         assert list(counts.genes) == ["A", "C"]
         assert list(counts.gene_ids) == ["E1", "E3"]
         assert counts.matrix.toarray().tolist() == [[1, 0], [3, 4]]
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["ABC.Score", "normalizedATAC_enh"], False),
+        (["ABC.Score", "RNA_pseudobulkTPM"], True),
+        (["Kendall"], True),
+    ],
+)
+def test_uses_rna_also_adds_rna_features(names, expected):
+    table = pd.DataFrame({"feature": names})
+    assert features.uses_rna(names) is expected
+    combined = features.combine_feature_tables([table])
+    assert ("RNA_meanLogNorm" in combined["feature"].to_numpy()) is expected

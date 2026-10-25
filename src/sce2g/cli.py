@@ -51,7 +51,11 @@ def run(config_file, root, cluster, force, threads) -> None:
 @click.option("-n", "--name", required=True, help="Cluster name.")
 @click.option("-o", "--outdir", required=True, type=click.Path())
 @click.option(
-    "-m", "--model", "models", multiple=True, help="Packaged model names or model directories."
+    "-m",
+    "--model",
+    "models",
+    multiple=True,
+    help="Model names (`sce2g models`) or model directories.",
 )
 @click.option("--max-cells", default=20_000, show_default=True)
 @click.option("--threads", type=int)
