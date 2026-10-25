@@ -3,7 +3,7 @@ import gzip
 import pandas as pd
 import pytest
 
-from abcmodel import pipeline
+from abcmodel import io, pipeline
 from tests.golden.compare import read_text
 
 HEADER = "biosample\tDHS\tATAC\tH3K27ac\tdefault_accessibility_feature\tHiC_file\tHiC_type\tHiC_resolution\talt_TSS\talt_genes\n"
@@ -90,6 +90,28 @@ def test_run_mini_from_legacy_peaks(tmp_path, mini):
     merged = new.merge(old[[*keys, "ABC.Score"]].astype({"start": int, "end": int}), on=keys)
     assert len(merged) == len(old)
     assert (merged["ABC.Score_x"].map("{:.6f}".format) == merged["ABC.Score_y"]).all()
+
+
+def test_bed_peaks(tmp_path, mini):
+    legacy = mini.parent / "legacy" / "mini_dhs" / "macs2_peaks.narrowPeak.gz"
+    peaks = tmp_path / "peaks.bed"
+    io.write_bed(io.read_narrowpeak(legacy)[io.BED3], peaks)
+    path = tmp_path / "biosamples.tsv"
+    row = {
+        "biosample": "bed",
+        "DHS": mini / "dhs.bam",
+        "default_accessibility_feature": "DHS",
+        "alt_TSS": mini / "tss.bed",
+        "alt_genes": mini / "genes.bed",
+        "peaks": peaks,
+    }
+    pd.DataFrame([row]).to_csv(path, sep="\t", index=False)
+    config = pipeline.Config(
+        biosamples=pipeline.read_biosamples(path), results_dir=str(tmp_path / "results")
+    )
+    run = pipeline.Run(config, config.biosamples[0])
+    run.run(["peaks", "candidates"])
+    assert len(io.read_bed(run.candidates_file)) > 0
 
 
 @pytest.mark.slow

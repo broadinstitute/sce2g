@@ -13,6 +13,13 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
   list (20,532 genes, unique Ensembl IDs) instead of the legacy RefSeq list, in which some
   genes share an Ensembl ID.
 - hg19 is no longer supported.
+- Peaks on fragment files (bulk and `sc.predict_groups`) are called by MACS3 on the reads in
+  memory instead of a tagAlign text file; the peaks are identical, and the genome-wide K562
+  snATAC replicate (225 million fragments) no longer spends 19 min writing and parsing reads.
+  Fragment files need MACS3: `executable: macs2` is rejected for them.
+- Empty narrowPeak and BED files (MACS3 found no peaks) are read as empty tables.
+- Group labels containing `/` no longer break single-cell peak calling.
+- A plain BED file in the biosample `peaks` column no longer crashes the candidates and QC steps.
 
 ## 0.1.0 (2026-10-23)
 

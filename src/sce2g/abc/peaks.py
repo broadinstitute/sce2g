@@ -109,8 +109,9 @@ def call_fragments(
 ) -> pd.DataFrame:
     """Call peaks on fragments split into two reads each, as in ABC's scATAC-seq tagAlign files.
 
-    Read 1 is ``[start, mid)`` on the + strand and read 2 ``[mid + 1, end)`` on the - strand.
-    Other arguments are passed to :func:`call`.
+    Read 1 is ``[start, mid)`` on the + strand and read 2 ``[mid + 1, end)`` on the - strand, so
+    MACS3 sees a cut at each fragment end. Other arguments are passed to
+    :func:`call_fragment_groups`.
     """
     return call_fragment_groups({name: (chroms, starts, ends)}, workdir=workdir, **kwargs)[name]
 
@@ -127,66 +128,92 @@ def call_fragment_groups(
     """Call peaks for several groups of fragments, as :func:`call_fragments`.
 
     ``groups`` maps each name to the chromosomes, starts and ends of its fragments. MACS3 calls
-    all groups in one process.
+    all groups in one process, on reads passed in memory.
     """
+    if executable != "macs3":
+        raise ValueError("fragments need MACS3; call other programs with peaks.call on tagAlign")
+    extra = ["--threads", str(threads)] if threads else []
     with tempfile.TemporaryDirectory(dir=workdir or os.environ.get("TMPDIR")) as tmp:
-        jobs = {}
+        batch, reads = [], []
         for i, (name, (chroms, starts, ends)) in enumerate(groups.items()):
-            path = Path(tmp) / f"{i}.tagAlign.bed"
-            _write_reads(path, chroms, starts, ends)
-            jobs[name] = ([path], Path(tmp) / str(i))
-            jobs[name][1].mkdir()
-        if executable != "macs3":
-            return {
-                name: call(files, outdir, name=str(name), pvalue=pvalue, genome_size=genome_size,
-                           executable=executable)
-                for name, (files, outdir) in jobs.items()
-            }  # fmt: skip
-        extra = ["--threads", str(threads)] if threads else []
-        batch = [
-            callpeak_args(files, outdir, name=str(name), pvalue=pvalue, genome_size=genome_size)
-            + extra
-            for name, (files, outdir) in jobs.items()
-        ]
-        _run_macs3(batch)
+            outdir = Path(tmp) / str(i)
+            outdir.mkdir()
+            args = callpeak_args(
+                ["reads"], outdir, name=str(name), pvalue=pvalue, genome_size=genome_size
+            )
+            batch.append(args + extra)
+            codes, labels = pd.factorize(chroms)
+            reads.append((codes, np.array(labels, dtype=str), starts, ends))
+        _run_macs3(batch, reads)
         return {
-            name: io.read_narrowpeak(outdir / f"{name}_peaks.narrowPeak")
-            for name, (_, outdir) in jobs.items()
+            name: io.read_narrowpeak(Path(tmp) / str(i) / "peaks.narrowPeak")
+            for i, name in enumerate(groups)
         }
 
 
-def _write_reads(path: Path, chroms: np.ndarray, starts: np.ndarray, ends: np.ndarray) -> None:
+def _tag_size(starts: np.ndarray, ends: np.ndarray) -> int:
+    """MACS3's tag size of the tagAlign: mean length of the first 10 of its first 10,000 reads."""
+    starts, ends = starts[:10_000], ends[:10_000]
     mid = (starts + ends) // 2
-    reads = pd.DataFrame(
-        {
-            "chr": np.concatenate([chroms, chroms]),
-            "start": np.concatenate([starts, mid + 1]),
-            "end": np.concatenate([mid, ends]),
-            "name": "N",
-            "score": 1000,
-            "strand": np.repeat(["+", "-"], len(starts)),
-        }
-    )
-    reads.to_csv(path, sep="\t", header=False, index=False)
+    lengths = np.concatenate([mid - starts, ends - mid - 1])[:10_000]
+    lengths = lengths[lengths > 0][:10]
+    return int(lengths.sum() / len(lengths)) if len(lengths) else -1
 
 
-def _run_macs3(batch: list[list[str]]) -> None:
-    """Run ``macs3`` with each argument list, in a child Python process if other threads run."""
+def _callpeak_reads(options, codes, labels, starts, ends) -> None:
+    """MACS3 ``callpeak`` on fragment end reads, writing only ``<outdir>/peaks.narrowPeak``."""
+    from MACS3.Signal.FixWidthTrack import FWTrack
+    from MACS3.Signal.PeakDetect import PeakDetect
+
+    # as the BED parser: chromosomes in input order, no chromosome lengths
+    track = FWTrack(buffer_size=options.buffer_size, execution_policy=options.execution_policy)
+    order = np.argsort(codes, kind="stable")
+    bounds = np.cumsum(np.bincount(codes, minlength=len(labels)))[:-1]
+    for chrom, rows in zip(labels, np.split(order, bounds), strict=True):
+        plus = starts[rows].astype(np.int32)
+        minus = ends[rows].astype(np.int32)
+        track.add_loc_arrays(chrom.encode(), plus, minus)
+    del order
+    track.finalize()
+    options.PE_MODE = False
+    options.tsize = _tag_size(starts, ends)
+    options.d = options.extsize
+    options.scanwindow = 2 * options.d
+    detect = PeakDetect(treat=track, control=None, opt=options)
+    detect.call_peaks()
+    detect.peaks.filter_fc(fc_low=options.fecutoff)
+    with open(Path(options.outdir) / "peaks.narrowPeak", "w") as f:
+        detect.peaks.write_to_narrowPeak(
+            f, name=options.name.encode(), score_column="pscore", trackline=options.trackline
+        )
+
+
+def _run_macs3(batch: list[list[str]], reads: list[tuple] | None = None) -> None:
+    """Run ``macs3`` with each argument list, in a child Python process if other threads run.
+
+    With ``reads``, job ``i`` calls peaks on the arrays ``reads[i]`` instead of its files.
+    """
     if threading.active_count() > 1:
         # MACS3 runs peak calling in forked workers only from a process with one Python thread.
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-            json.dump(batch, f)
-        try:
-            subprocess.run([sys.executable, "-m", "abcmodel.peaks", f.name], check=True)
-        finally:
-            os.unlink(f.name)
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as tmp:
+            Path(tmp, "batch.json").write_text(json.dumps(batch))
+            for i, (codes, labels, starts, ends) in enumerate(reads or []):
+                np.savez(
+                    Path(tmp, f"{i}.npz"), codes=codes, labels=labels, starts=starts, ends=ends
+                )
+            subprocess.run([sys.executable, "-m", "abcmodel.peaks", tmp], check=True)
         return
     cli = runpy.run_path(_macs3_script(), run_name="macs3_cli")
     from MACS3.Commands.callpeak_cmd import run
+    from MACS3.Utilities.OptValidator import opt_validate_callpeak
 
-    for args in batch:
+    for i, args in enumerate(batch):
         log.info("running macs3 %s", " ".join(args))
-        run(cli["prepare_argparser"]().parse_args(args))
+        options = cli["prepare_argparser"]().parse_args(args)
+        if reads is None:
+            run(options)
+        else:
+            _callpeak_reads(opt_validate_callpeak(options), *reads[i])
 
 
 def _macs3_script() -> str:
@@ -201,5 +228,9 @@ def _macs3_script() -> str:
 
 
 if __name__ == "__main__":
-    with open(sys.argv[1]) as f:
-        _run_macs3(json.load(f))
+    tmp = Path(sys.argv[1])
+    batch = json.loads((tmp / "batch.json").read_text())
+    files = [tmp / f"{i}.npz" for i in range(len(batch))]
+    keys = ["codes", "labels", "starts", "ends"]
+    reads = [[np.load(f)[k] for k in keys] for f in files if f.exists()]
+    _run_macs3(batch, reads or None)

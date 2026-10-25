@@ -43,14 +43,17 @@ def read_bed(path: PathLike, names: Sequence[str] | None = None) -> pd.DataFrame
         Column names. By default ``chr``, ``start``, ``end``, ``name``, ``score``, ``strand``
         and ``col<i>`` for further columns.
     """
-    df = pd.read_csv(
-        path,
-        sep="\t",
-        header=None,
-        comment="#",
-        skiprows=_header_lines(path),
-        dtype={0: str},
-    )
+    try:
+        df = pd.read_csv(
+            path,
+            sep="\t",
+            header=None,
+            comment="#",
+            skiprows=_header_lines(path),
+            dtype={0: str},
+        )
+    except pd.errors.EmptyDataError:
+        df = pd.DataFrame(columns=range(len(names or BED3)))
     if names is None:
         default = [*BED3, "name", "score", "strand"]
         names = default[: df.shape[1]] + [f"col{i}" for i in range(len(default), df.shape[1])]
