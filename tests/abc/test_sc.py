@@ -66,3 +66,16 @@ def test_parse_regions():
     assert out.values.tolist() == [["chr1", 100, 600], ["chrX", 5, 10]]
     with pytest.raises(ValueError, match="chr1:100-600"):
         sc.parse_regions(["chr1-100"])
+
+
+def test_predict_groups_all_skipped(mini, groups):
+    regions = pd.DataFrame({"chr": ["chr22"], "start": [19_500_000], "end": [19_500_500]})
+    pred = sc.predict_groups(
+        mini / "fragments.tsv.gz",
+        groups,
+        genes=mini / "genes.bed",
+        tss=mini / "tss.bed",
+        candidate_regions=regions,
+        min_reads=10**12,
+    )
+    assert pred.empty

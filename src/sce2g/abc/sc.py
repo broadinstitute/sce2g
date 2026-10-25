@@ -133,6 +133,9 @@ def predict_groups(
         if not keep_all:
             pred = score.filter_predictions(pred, cutoff)
         tables.append(pred.assign(group=str(group)))
+    if not tables:
+        log.warning("no group has at least %d reads", min_reads)
+        return pd.DataFrame()
     return pd.concat(tables, ignore_index=True)
 
 
