@@ -14,6 +14,7 @@ DEFAULT_SCALE = 5.9594510043736655
 REFERENCE_GAMMA = 0.87
 
 log = logging.getLogger(__name__)
+_STRAW_RECORD = np.dtype([("x", np.int64), ("y", np.int64), ("v", np.float64)])
 
 
 def powerlaw(distance, gamma: float, scale: float, min_distance: float = 5000):
@@ -156,8 +157,9 @@ class HiC:
             records = matrix.getRecords(start, end, 0, size)
             if not records:
                 continue
-            arr = np.array([(r.binX, r.binY, r.counts) for r in records], dtype=np.float64)
-            x, y, v = arr[:, 0].astype(np.int64), arr[:, 1].astype(np.int64), arr[:, 2]
+            rec = ((r.binX, r.binY, r.counts) for r in records)
+            arr = np.fromiter(rec, _STRAW_RECORD, len(records))
+            x, y, v = arr["x"], arr["y"], arr["v"]
             rows.add(x // res, y // res, np.where((x < start) | (y > end), v / 2, v))
             keys = _bin_key(x // res, y // res)
             order = np.argsort(keys, kind="stable")
