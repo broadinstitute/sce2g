@@ -10,7 +10,6 @@ VERSION = 2
 AGGREGATE = dict.fromkeys(COLUMNS, "mean")
 FILL = dict.fromkeys(COLUMNS, 0)
 PARAMS = {}
-CACHE = False  # read from the stored inputs; caching would only copy them
 
 
 def compute(inputs) -> pd.DataFrame:

@@ -22,19 +22,14 @@ def main(verbose: bool) -> None:
 
 @main.command()
 @click.option("-c", "--config", "config_file", required=True, type=click.Path(exists=True))
-@click.option(
-    "--root",
-    type=click.Path(exists=True),
-    help="Base of relative paths (default: the config's folder).",
-)
-@click.option("-k", "--cluster", multiple=True, help="Cluster(s) to run (default: all).")
+@click.option("-k", "--cluster", multiple=True, help="Sample(s) to run (default: all).")
 @click.option("--force", is_flag=True, help="Recompute existing outputs.")
 @click.option("--threads", type=int)
-def run(config_file, root, cluster, force, threads) -> None:
-    """Run all clusters of a legacy scE2G config and cluster table."""
+def run(config_file, cluster, force, threads) -> None:
+    """Run all samples (cell clusters) of a config file."""
     from sce2g import pipeline
 
-    config = pipeline.load_config(config_file, root)
+    config = pipeline.load_config(config_file)
     if threads:
         config.threads = threads
     pipeline.run(config, list(cluster) or None, force=force)
@@ -157,7 +152,7 @@ _add_abc()
     multiple=True,
     required=True,
     type=click.Path(exists=True),
-    help="Feature store of a cluster (repeat for several).",
+    help="Results folder of a cluster (repeat for several).",
 )
 @click.option(
     "--crispr", required=True, type=click.Path(exists=True), help="CRISPR benchmark table."
@@ -191,3 +186,43 @@ def evaluate_(stores, crispr, sets, bootstrap, out) -> None:
         table.to_csv(out, sep="\t", index=False)
     else:
         click.echo(table.drop(columns="coefficients").to_string(index=False))
+
+
+@main.command("export")
+@click.argument("results", type=click.Path(exists=True, file_okay=False))
+@click.argument("table")
+@click.option("-m", "--model", help="Model, for predictions and features.")
+@click.option("--threshold", type=float, help="Score threshold, for gene-stats.")
+@click.option("--score-column", help="Score column (default: abc_score).")
+@click.option("-o", "--out", required=True, type=click.Path(), help=".parquet, .tsv.gz or .bed.gz")
+def export_(results, table, model, threshold, score_column, out) -> None:
+    """Write a table derived from a results folder.
+
+    TABLE is predictions, features, gene-stats, variant-overlap, elements-bed or genes-bed.
+    """
+    from sce2g import export, io
+    from sce2g.abc import io as abc_io
+
+    df = export.table(results, table, model=model, threshold=threshold, score_column=score_column)
+    if table.endswith("-bed"):
+        abc_io.write_bed(df, out)
+    else:
+        io.write_table(df, out)
+
+
+@main.command("convert-config")
+@click.argument("legacy_config", type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--root",
+    type=click.Path(exists=True, file_okay=False),
+    help="Base of the legacy relative paths (default: the legacy config's folder).",
+)
+@click.option("-o", "--out", required=True, type=click.Path(), help="New config.yaml.")
+def convert_config(legacy_config, root, out) -> None:
+    """Convert a legacy scE2G or ABC config and its sample table.
+
+    Writes the new config and, next to it, ``samples.tsv``; paths become absolute.
+    """
+    from sce2g import legacy
+
+    legacy.convert_config(legacy_config, out, root=root)

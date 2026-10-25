@@ -79,10 +79,10 @@ def test_genes_from_gtf(tmp_path):
 
 def test_pipeline_gencode(tmp_path, ref):
     gtf = write_gtf(tmp_path / "test.gtf.gz")
-    (tmp_path / "samples.tsv").write_text("biosample\tDHS\nx\ta.bam\n")
+    (tmp_path / "samples.tsv").write_text("sample\tdhs\nx\ta.bam\n")
     (tmp_path / "config.yaml").write_text(
-        f'biosamplesTable: "{tmp_path}/samples.tsv"\nresults_dir: "{tmp_path}/results"\n'
-        f'ref:\n  gencode: "{gtf}"\n  gene_types: [protein_coding]\n'
+        "samples: samples.tsv\nresults_dir: results\n"
+        f'reference:\n  gencode: "{gtf}"\n  gene_types: [protein_coding]\n'
     )
     config = pipeline.load_config(tmp_path / "config.yaml")
     pipeline.prepare_gencode(config)

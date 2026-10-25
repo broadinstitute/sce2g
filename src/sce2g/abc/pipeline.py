@@ -1,13 +1,14 @@
 """End-to-end runs from a config file.
 
 The config and biosample table use the legacy ABC format (``config.yaml`` and
-``config_biosamples.tsv``), and outputs keep the legacy layout and file names.
+``config_biosamples.tsv``); outputs are described in :mod:`sce2g.outputs`.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -16,13 +17,14 @@ import numpy as np
 import pandas as pd
 
 import sce2g
-from sce2g import reference
+from sce2g import io as sce2g_io
+from sce2g import outputs, reference
 from sce2g.abc import activity, contact, io, peaks, predict, qc, regions, score
 from sce2g.abc import signal as _signal
 
 log = logging.getLogger(__name__)
 
-STEPS = ("peaks", "candidates", "neighborhoods", "predictions", "filter", "qc")
+STEPS = ("peaks", "elements", "pairs", "links", "qc")
 DEFAULT_THRESHOLD = 0.02
 
 
@@ -80,7 +82,6 @@ class Config:
     threshold: float | None = None
     include_self_promoter: bool = True
     only_expressed_genes: bool = False
-    parquet: bool = False
 
     def __post_init__(self):
         ref = reference.load(self.genome)
@@ -122,103 +123,124 @@ class Config:
             )
             return DEFAULT_THRESHOLD
 
-    def prediction_label(self, threshold: float) -> str:
-        """Label of thresholded output files, e.g. ``threshold0.02_self_promoter``."""
-        flags = []
-        if self.include_self_promoter:
-            flags.append("self_promoter")
-        if self.only_expressed_genes:
-            flags.append("only_expr_genes")
-        return f"threshold{threshold!r}" + ("_" + "__".join(flags) if flags else "")
+
+SAMPLE_COLUMNS = {"sample", "dhs", "atac", "h3k27ac", "hic", "hic_resolution", "tss", "genes",
+                  "expression", "peaks"}  # fmt: skip
+SECTIONS = {
+    "reference": {"chrom_sizes", "exclusion_list", "genes", "tss", "gencode", "gene_types",
+                  "ubiquitous_genes", "qnorm", "abc_thresholds"},
+    "peaks": {"pvalue", "genome_size", "executable", "extend", "n_strongest"},
+    "activity": {"use_qnorm"},
+    "contact": {"gamma", "scale", "pseudocount_distance", "scale_hic_using_powerlaw",
+                "include_chry"},
+    "links": {"score_column", "threshold", "include_self_promoter", "only_expressed_genes"},
+}  # fmt: skip
 
 
 def read_biosamples(path: io.PathLike) -> list[Biosample]:
-    """Read and validate a biosample table."""
+    """Read and validate a sample table; relative paths are taken from its folder.
+
+    Columns: ``sample``, ``dhs`` or ``atac`` (comma-separated files), and optionally ``h3k27ac``,
+    ``hic`` (a ``.hic`` file or URL), ``hic_resolution`` (5000), ``tss``, ``genes``,
+    ``expression`` and ``peaks``.
+    """
+    root = Path(path).parent
     table = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
-    if table["biosample"].duplicated().any():
-        raise ValueError(f"{path}: biosample names must be unique")
+    unknown = set(table.columns) - SAMPLE_COLUMNS
+    if unknown:
+        raise ValueError(f"{path}: unknown columns {sorted(unknown)}")
+    if table["sample"].duplicated().any():
+        raise ValueError(f"{path}: sample names must be unique")
+
+    def files(value) -> list[str]:
+        return [v if "://" in v else str(root / v) for v in _split(value)]
+
+    def file(value) -> str | None:
+        return (files(value) or [None])[0]
+
     out = []
     for row in table.to_dict("records"):
-        name = row["biosample"]
-        dhs, atac = _split(row.get("DHS")), _split(row.get("ATAC"))
+        name = row["sample"]
+        dhs, atac = files(row.get("dhs")), files(row.get("atac"))
         if bool(dhs) == bool(atac):
-            raise ValueError(f"{name}: give exactly one of DHS or ATAC")
-        accessibility = row.get("default_accessibility_feature") or ("DHS" if dhs else "ATAC")
-        if accessibility != ("DHS" if dhs else "ATAC"):
-            raise ValueError(
-                f"{name}: default_accessibility_feature does not match the files given"
-            )
+            raise ValueError(f"{name}: give exactly one of dhs or atac")
+        accessibility = "DHS" if dhs else "ATAC"
         signal = {accessibility: dhs or atac}
-        if _split(row.get("H3K27ac")):
-            signal["H3K27ac"] = _split(row.get("H3K27ac"))
-        hic_file = row.get("HiC_file") or None
-        hic_type = row.get("HiC_type") or None
-        resolution = int(row.get("HiC_resolution") or 5000)
-        if hic_file:
-            if hic_type != "hic":
-                raise ValueError(f"{name}: only HiC_type 'hic' (.hic files) is supported")
-            if resolution != 5000:
-                raise ValueError(f"{name}: only 5 kb Hi-C resolution is supported")
+        if files(row.get("h3k27ac")):
+            signal["H3K27ac"] = files(row.get("h3k27ac"))
+        resolution = int(row.get("hic_resolution") or 5000)
+        if row.get("hic") and resolution != 5000:
+            raise ValueError(f"{name}: only 5 kb Hi-C resolution is supported")
         out.append(
             Biosample(
                 name=name,
                 accessibility=accessibility,
                 signal=signal,
-                hic_file=hic_file,
-                hic_type=hic_type if hic_file else None,
+                hic_file=file(row.get("hic")),
+                hic_type="hic" if row.get("hic") else None,
                 hic_resolution=resolution,
-                tss=row.get("alt_TSS") or None,
-                genes=row.get("alt_genes") or None,
-                expression=_split(row.get("expression")),
-                peaks=row.get("peaks") or None,
+                tss=file(row.get("tss")),
+                genes=file(row.get("genes")),
+                expression=files(row.get("expression")),
+                peaks=file(row.get("peaks")),
             )
         )
     return out
 
 
 def load_config(path: io.PathLike) -> Config:
-    """Read a legacy-style ``config.yaml``."""
+    """Read a ``config.yaml``; relative paths are taken from its folder.
+
+    Keys: ``samples`` (see :func:`read_biosamples`), ``results_dir``, ``threads`` and the sections
+    ``reference``, ``peaks``, ``activity``, ``contact`` and ``links`` (see the pipeline
+    documentation). Legacy ABC configs are converted with ``sce2g convert-config``.
+    """
     import yaml
 
+    root = Path(path).parent
     with open(path) as f:
         raw = yaml.safe_load(f) or {}
-    ref = raw.get("ref", {})
-    macs = raw.get("params_macs", {})
-    cand = raw.get("params_candidate", {})
-    neigh = raw.get("params_neighborhoods", {})
-    pred = raw.get("params_predict", {})
-    filt = raw.get("params_filter_predictions", {})
-    flags = pred.get("flags", "--scale_hic_using_powerlaw") or ""
+    unknown = set(raw) - {"samples", "results_dir", "threads", *SECTIONS}
+    for section, keys in SECTIONS.items():
+        unknown |= {f"{section}.{k}" for k in set(raw.get(section) or {}) - keys}
+    if unknown:
+        raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
+    ref, macs, act, con, links = (raw.get(s) or {} for s in SECTIONS)
+
+    def file(value) -> str | None:
+        return None if value is None else str(root / value)
+
+    gencode = ref.get("gencode")
+    if gencode is not None and not str(gencode).isdigit() and "://" not in str(gencode):
+        gencode = file(gencode)
     return Config(
-        biosamples=read_biosamples(raw["biosamplesTable"]),
-        results_dir=raw.get("results_dir", "results"),
-        genome=raw.get("genome", "hg38"),
-        chrom_sizes=ref.get("chrom_sizes"),
-        exclusion_list=ref.get("regions_exclusion_list") or ref.get("regions_blocklist"),
-        genes=ref.get("genes"),
-        tss=ref.get("genome_tss"),
-        gencode=None if ref.get("gencode") is None else str(ref["gencode"]),
+        biosamples=read_biosamples(root / raw["samples"]),
+        results_dir=str(root / raw.get("results_dir", "results")),
+        chrom_sizes=file(ref.get("chrom_sizes")),
+        exclusion_list=file(ref.get("exclusion_list")),
+        genes=file(ref.get("genes")),
+        tss=file(ref.get("tss")),
+        gencode=None if gencode is None else str(gencode),
         gene_types=tuple(ref.get("gene_types", reference.GENE_TYPES)),
-        ubiquitous_genes=ref.get("ubiquitous_genes"),
-        qnorm=ref.get("qnorm"),
-        use_qnorm=neigh.get("use_qnorm", True),
-        thresholds=ref.get("abc_thresholds"),
-        macs_pvalue=macs.get("pval", 0.1),
+        ubiquitous_genes=file(ref.get("ubiquitous_genes")),
+        qnorm=file(ref.get("qnorm")),
+        use_qnorm=act.get("use_qnorm", True),
+        thresholds=file(ref.get("abc_thresholds")),
+        macs_pvalue=macs.get("pvalue", 0.1),
         macs_genome_size=str(macs.get("genome_size", "hs")),
         macs_executable=macs.get("executable", "macs3"),
-        threads=macs.get("threads"),
-        peak_extend=cand.get("peakExtendFromSummit", 250),
-        n_strongest_peaks=cand.get("nStrongestPeaks", 150_000),
-        gamma=pred.get("hic_gamma", contact.DEFAULT_GAMMA),
-        scale=pred.get("hic_scale", contact.DEFAULT_SCALE),
-        pseudocount_distance=pred.get("hic_pseudocount_distance", 5000),
-        scale_hic_using_powerlaw="--scale_hic_using_powerlaw" in flags,
-        include_chry=pred.get("include_chrY", "--include_chrY" in flags),
-        score_column=filt.get("score_column", "abc_score"),
-        threshold=filt.get("threshold"),
-        include_self_promoter=filt.get("include_self_promoter", True),
-        only_expressed_genes=filt.get("only_expressed_genes", False),
-        parquet=raw.get("parquet", False),
+        threads=raw.get("threads"),
+        peak_extend=macs.get("extend", 250),
+        n_strongest_peaks=macs.get("n_strongest", 150_000),
+        gamma=con.get("gamma", contact.DEFAULT_GAMMA),
+        scale=con.get("scale", contact.DEFAULT_SCALE),
+        pseudocount_distance=con.get("pseudocount_distance", 5000),
+        scale_hic_using_powerlaw=con.get("scale_hic_using_powerlaw", True),
+        include_chry=con.get("include_chry", False),
+        score_column=links.get("score_column", "abc_score"),
+        threshold=links.get("threshold"),
+        include_self_promoter=links.get("include_self_promoter", True),
+        only_expressed_genes=links.get("only_expressed_genes", False),
     )
 
 
@@ -232,39 +254,14 @@ class Run:
         self.root = Path(config.results_dir) / biosample.name
         self.chrom_sizes = io.read_chrom_sizes(config.chrom_sizes)
         self.threshold = config.threshold_for(biosample)
-        self.label = config.prediction_label(self.threshold)
         self._signals = None
         self._loaded: dict[str, _signal.Source] = {}
         self._genes = None
         self.cache: dict[str, pd.DataFrame] = {}
 
-    # paths
-    @property
-    def peaks_file(self) -> Path:
-        """MACS narrowPeak output."""
-        return self.root / "Peaks" / "macs2_peaks.narrowPeak"
-
-    @property
-    def sorted_peaks_file(self) -> Path:
-        """Peaks within the genome, sorted."""
-        return self.root / "Peaks" / "macs2_peaks.narrowPeak.sorted"
-
-    @property
-    def candidates_file(self) -> Path:
-        """Candidate regions."""
-        return self.root / "Peaks" / "macs2_peaks.narrowPeak.sorted.candidateRegions.bed"
-
-    def neighborhoods(self, name: str) -> Path:
-        """File in the ``Neighborhoods`` directory."""
-        return self.root / "Neighborhoods" / name
-
-    def predictions(self, name: str) -> Path:
-        """File in the ``Predictions`` directory."""
-        return self.root / "Predictions" / name
-
-    def metrics(self, name: str) -> Path:
-        """File in the ``Metrics`` directory."""
-        return self.root / "Metrics" / name
+    def file(self, name: str) -> Path:
+        """Output file ``name`` (see :mod:`sce2g.outputs`)."""
+        return self.root / name
 
     # inputs
     @property
@@ -282,8 +279,19 @@ class Run:
             self._genes = activity.prepare_genes(table, self.chrom_sizes)
         return self._genes
 
-    def _todo(self, *paths: Path) -> bool:
-        return self.force or not all(p.exists() for p in paths)
+    def table(self, name: str) -> pd.DataFrame:
+        """Output table ``name`` (``peaks``, ``elements``, ``genes``, ``pairs``, ``links``)."""
+        if name not in self.cache:
+            if name == "peaks":
+                self.cache[name] = io.read_peaks(self.file("peaks.narrowPeak.gz"))
+            elif name == "links":
+                self.cache[name] = pd.read_csv(self.file("links.tsv.gz"), sep="\t")
+            else:
+                self.cache[name] = pd.read_parquet(self.file(f"{name}.parquet"))
+        return self.cache[name]
+
+    def _todo(self, *names: str) -> bool:
+        return self.force or not all(self.file(n).exists() for n in names)
 
     # steps
     def run(self, steps: Sequence[str] = STEPS) -> None:
@@ -295,16 +303,14 @@ class Run:
             if step in steps:
                 log.info("%s: %s", self.sample.name, step)
                 getattr(self, f"step_{step}")()
-        self.write_parameters()
+        self.write_provenance()
 
     def step_peaks(self) -> None:
-        """Call peaks on the accessibility files."""
-        if not self._todo(self.peaks_file, self.sorted_peaks_file):
+        """Call peaks on the accessibility files (or read the given ones)."""
+        if not self._todo("peaks.narrowPeak.gz"):
             return
-        self.peaks_file.parent.mkdir(parents=True, exist_ok=True)
         if self.sample.peaks:
             table = io.read_peaks(self.sample.peaks)
-            io.write_bed(table, self.peaks_file)
         else:
             accessibility = self.sample.signal[self.sample.accessibility]
             if any(str(f).endswith((".bw", ".bigWig", ".bigwig")) for f in accessibility):
@@ -324,41 +330,28 @@ class Run:
                 frags = _signal.Fragments.read(accessibility[0], barcodes=False)
                 chroms = pd.Categorical.from_codes(frags.chrom_codes, frags.chroms)
                 table = peaks.call_fragments(chroms, frags.starts, frags.ends, **options)
-                io.write_bed(table, self.peaks_file)
                 self._loaded[str(accessibility[0])] = _signal.read_fragments(frags)["all"]
             else:
-                table = peaks.call(accessibility, self.peaks_file.parent, **options)
-        io.write_bed(regions.prepare_peaks(table, self.chrom_sizes), self.sorted_peaks_file)
+                with tempfile.TemporaryDirectory(dir=self.root) as workdir:
+                    table = peaks.call(accessibility, workdir, **options)
+        table = regions.prepare_peaks(table, self.chrom_sizes)
+        outputs.write_peaks(table, self.root)
+        self.cache["peaks"] = table
 
-    def step_candidates(self) -> None:
-        """Make candidate regions."""
-        if not self._todo(self.candidates_file):
+    def step_elements(self) -> None:
+        """Candidate elements and genes, with their signal and activity."""
+        if not self._todo("elements.parquet", "genes.parquet"):
             return
-        table = regions.candidates(
-            io.read_peaks(self.sorted_peaks_file),
-            self.signals[self.sample.accessibility],
+        sample = self.sample
+        cand = regions.candidates(
+            self.table("peaks"),
+            self.signals[sample.accessibility],
             self.chrom_sizes,
             exclusion_list=self.config.exclusion_list,
-            include=self.sample.tss or self.config.tss,
+            include=sample.tss or self.config.tss,
             n_strongest=self.config.n_strongest_peaks,
             extend=self.config.peak_extend,
         )
-        io.write_bed(table, self.candidates_file)
-        self.cache["candidates"] = table
-
-    def step_neighborhoods(self) -> None:
-        """Quantify elements and genes."""
-        enh_file, gene_file = (
-            self.neighborhoods("EnhancerList.txt"),
-            self.neighborhoods("GeneList.txt"),
-        )
-        if not self._todo(enh_file, gene_file):
-            return
-        enh_file.parent.mkdir(parents=True, exist_ok=True)
-        cand = self.cache.get("candidates")
-        if cand is None:
-            cand = io.read_bed(self.candidates_file, ["chr", "start", "end"])
-        sample = self.sample
         gene_table = activity.genes(
             self.genes,
             self.signals,
@@ -375,35 +368,15 @@ class Run:
             accessibility=sample.accessibility,
             qnorm=self.config.qnorm if self.config.use_qnorm else None,
         )
-        io.write_table(enh, enh_file)
-        io.write_bed(
-            enh[["chr", "start", "end", "element_id"]], self.neighborhoods("EnhancerList.bed")
-        )
-        io.write_table(gene_table, gene_file)
-        io.write_bed(
-            gene_table[["chr", "start", "end", "gene_name", "strand"]].assign(score=0)[
-                ["chr", "start", "end", "gene_name", "score", "strand"]
-            ],
-            self.neighborhoods("GeneList.bed"),
-        )
-        windows = activity.tss_windows(gene_table, 500, self.chrom_sizes)
-        io.write_bed(windows, self.neighborhoods("GeneList.TSS1kb.bed"))
-        self.cache["enhancers"], self.cache["genes"] = enh, gene_table
+        enh.to_parquet(self.file("elements.parquet"), compression="zstd")
+        gene_table.to_parquet(self.file("genes.parquet"), compression="zstd")
+        self.cache["elements"], self.cache["genes"] = enh, gene_table
         self._signals = None  # later steps do not read signals
 
-    def step_predictions(self) -> None:
+    def step_pairs(self) -> None:
         """Score all element-gene pairs."""
-        expressed_file = self.predictions("EnhancerPredictionsAllPutative.tsv.gz")
-        other_file = self.predictions("EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz")
-        if not self._todo(expressed_file, other_file):
+        if not self._todo("pairs.parquet"):
             return
-        expressed_file.parent.mkdir(parents=True, exist_ok=True)
-        enh = self.cache.get("enhancers")
-        if enh is None:
-            enh = pd.read_csv(self.neighborhoods("EnhancerList.txt"), sep="\t")
-        gene_table = self.cache.get("genes")
-        if gene_table is None:
-            gene_table = pd.read_csv(self.neighborhoods("GeneList.txt"), sep="\t")
         sample = self.sample
         hic = (
             contact.HiC(sample.hic_file, resolution=sample.hic_resolution)
@@ -411,8 +384,8 @@ class Run:
             else None
         )
         pred = predict.run(
-            enh,
-            gene_table,
+            self.table("elements"),
+            self.table("genes"),
             accessibility=sample.accessibility,
             hic=hic,
             gamma=self.config.gamma,
@@ -421,125 +394,46 @@ class Run:
             pseudocount_distance=self.config.pseudocount_distance,
             include_chry=self.config.include_chry,
         )
-        is_expressed = pred["gene_is_expressed"].to_numpy(bool)
-        io.write_tables(
-            pred, {expressed_file: is_expressed, other_file: ~is_expressed}, na_rep="NaN"
-        )
-        if self.config.parquet:
-            pred.to_parquet(self.predictions("EnhancerPredictionsAllPutative.parquet"))
-        overlap = score.variant_overlap(
-            pred, self.chrom_sizes, score_column=self.config.score_column
-        )
-        io.write_table(
-            overlap,
-            self.predictions("EnhancerPredictionsAllPutative.ForVariantOverlap.shrunk150bp.tsv.gz"),
-        )
-        self.cache["predictions"] = pred
+        pred = outputs.pairs(pred)
+        pred.to_parquet(self.file("pairs.parquet"), compression="zstd")
+        self.cache["pairs"] = pred
 
-    def step_filter(self) -> None:
-        """Threshold the predictions."""
-        full = self.predictions(f"EnhancerPredictionsFull_{self.label}.tsv")
-        if not self._todo(full):
+    def step_links(self) -> None:
+        """Threshold the pairs."""
+        if not self._todo("links.tsv.gz"):
             return
-        pred = self._all_predictions()
         cfg = self.config
-        filtered = score.filter_predictions(
-            pred,
+        links = score.filter_predictions(
+            self.table("pairs"),
             self.threshold,
             score_column=cfg.score_column,
             include_self_promoter=cfg.include_self_promoter,
             only_expressed_genes=cfg.only_expressed_genes,
         )
-        io.write_table(filtered, full)
-        slim = [
-            "chr",
-            "start",
-            "end",
-            "element_id",
-            "gene_name",
-            "gene_tss",
-            cfg.score_column,
-        ]
-        io.write_table(filtered[slim], self.predictions(f"EnhancerPredictions_{self.label}.tsv"))
-        bedpe = score.to_bedpe(filtered, cfg.score_column)
-        bedpe.to_csv(
-            self.predictions(f"EnhancerPredictionsFull_{self.label}.bedpe.gz"),
-            sep="\t",
-            header=False,
-            index=False,
-            compression={"method": "gzip", "compresslevel": 2},
-        )
-        stats = score.gene_stats(pred, self.threshold, cfg.score_column)
-        stats.to_csv(
-            self.predictions(f"GenePredictionStats_{self.label}.tsv"), sep="\t", index=False
-        )
-        self.cache["filtered"] = filtered
+        bedpe = score.to_bedpe(links, cfg.score_column)
+        outputs.write_links(links, bedpe, self.file("links"), threads=cfg.threads)
+        self.cache["links"] = links
 
     def step_qc(self) -> None:
-        """Write QC metrics and plots."""
-        summary = self.metrics(f"QCSummary_{self.label}.tsv")
-        if not self._todo(summary):
+        """Write QC metrics."""
+        if not self._todo("qc.tsv.gz"):
             return
-        summary.parent.mkdir(parents=True, exist_ok=True)
-        filtered = self.cache.get("filtered")
-        if filtered is None:
-            filtered = pd.read_csv(
-                self.predictions(f"EnhancerPredictionsFull_{self.label}.tsv"), sep="\t"
-            )
-        enh = self.cache.get("enhancers")
-        if enh is None:
-            enh = pd.read_csv(self.neighborhoods("EnhancerList.txt"), sep="\t")
-        gene_table = self.cache.get("genes")
-        if gene_table is None:
-            gene_table = pd.read_csv(self.neighborhoods("GeneList.txt"), sep="\t")
-        chrom_order = list(self.chrom_sizes)
-        metrics, tables = qc.prediction_metrics(filtered, chrom_order)
-        cand = io.read_bed(self.candidates_file, ["chr", "start", "end"])
-        if self.sorted_peaks_file.exists():
-            metrics |= qc.region_metrics(io.read_peaks(self.sorted_peaks_file), cand)
-        metrics |= qc.count_metrics(enh, gene_table, ["DHS", "H3K27ac", "ATAC"])
-        qc.write_summary(metrics, summary)
-        for name, table in tables.items():
-            suffix = ".txt" if name == "EnhancerGenePairsPerChrom" else ".tsv"
-            table.to_csv(self.metrics(f"{name}{suffix}"), sep="\t")
-        try:
-            from sce2g.abc import pl
+        assays = ["DHS", "H3K27ac", "ATAC"]
+        metrics = {"biosample": self.sample.name, "threshold": self.threshold}
+        metrics |= qc.region_metrics(self.table("peaks"), self.table("elements"))
+        metrics |= qc.count_metrics(self.table("elements"), self.table("genes"), assays)
+        metrics |= qc.link_metrics(self.table("links"), list(self.chrom_sizes))
+        sce2g_io.write_table(pd.DataFrame([metrics]), self.file("qc.tsv.gz"))
 
-            pl.qc_report(
-                filtered,
-                cand,
-                chrom_order,
-                self.metrics(f"QCPlots_{self.label}.pdf"),
-                gamma=self.config.gamma,
-                scale=self.config.scale,
-            )
-        except ImportError:
-            log.warning("matplotlib is not installed; skipping QC plots")
-
-    def _all_predictions(self) -> pd.DataFrame:
-        pred = self.cache.get("predictions")
-        if pred is not None:
-            return pred
-        parquet = self.predictions("EnhancerPredictionsAllPutative.parquet")
-        if self.config.parquet and parquet.exists():
-            return pd.read_parquet(parquet)
-        parts = [pd.read_csv(self.predictions("EnhancerPredictionsAllPutative.tsv.gz"), sep="\t")]
-        parts.append(
-            pd.read_csv(
-                self.predictions("EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz"), sep="\t"
-            )
-        )
-        return pd.concat(parts, ignore_index=True)
-
-    def write_parameters(self) -> None:
-        """Record versions and settings of the run."""
+    def write_provenance(self) -> None:
+        """Record versions and settings of the run in ``provenance.json``."""
         params = {
             "sce2g": sce2g.__version__,
             "biosample": asdict(self.sample),
             "config": {k: v for k, v in asdict(self.config).items() if k != "biosamples"},
             "threshold": self.threshold,
         }
-        with open(self.root / "parameters.json", "w") as f:
+        with open(self.file("provenance.json"), "w") as f:
             json.dump(params, f, indent=2, default=_json_default)
 
 

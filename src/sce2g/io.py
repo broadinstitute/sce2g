@@ -1,4 +1,4 @@
-"""Table writer and readers for the legacy config and cluster table."""
+"""Table writer and the sample table reader."""
 
 from __future__ import annotations
 
@@ -114,41 +114,40 @@ class ClusterSpec:
     models: list[str] = field(default_factory=list)
 
 
-def read_clusters(path: PathLike, root: PathLike | None = None) -> list[ClusterSpec]:
-    """Read a legacy cluster table; relative paths are taken from ``root`` (default: its folder).
+def read_samples(path: PathLike) -> list[ClusterSpec]:
+    """Read a sample table; relative paths are taken from its folder.
 
-    Model directories whose last path component names a model of the reference directory load
-    that model. Only ``.hic`` contact files (``HiC_type`` empty or ``hic``) are supported.
+    Columns: ``sample`` and ``fragments``, and optionally ``rna``, ``hic`` (a ``.hic`` file),
+    ``hic_resolution``, ``tss``, ``genes`` and ``models`` (comma-separated model names or
+    directories).
     """
-    from sce2g import model
-
-    known = set(model.available())
-    root = Path(root) if root is not None else Path(path).parent
+    root = Path(path).parent
     table = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
-    if table["cluster"].duplicated().any():
-        raise ValueError(f"{path}: cluster names must be unique")
+    unknown = set(table.columns) - {"sample", "fragments", *SAMPLE_COLUMNS}
+    if unknown:
+        raise ValueError(f"{path}: unknown columns {sorted(unknown)}")
+    if table["sample"].duplicated().any():
+        raise ValueError(f"{path}: sample names must be unique")
 
     def file(value: str | None) -> Path | None:
         return root / value if value else None
 
-    out = []
-    for row in table.to_dict("records"):
-        if row.get("HiC_file") and row.get("HiC_type", "hic") not in ("", "hic"):
-            raise ValueError(
-                f"{path}: cluster {row['cluster']}: HiC_type {row['HiC_type']!r} is not supported; "
-                "only 'hic' files are"
-            )
-        models = [m for m in row.get("model_dir", "").split(",") if m]
-        out.append(
-            ClusterSpec(
-                name=row["cluster"],
-                fragments=file(row["atac_frag_file"]),
-                rna=file(row.get("rna_matrix_file")),
-                hic=file(row.get("HiC_file")),
-                hic_resolution=int(row["HiC_resolution"]) if row.get("HiC_resolution") else None,
-                tss=file(row.get("alt_TSS")),
-                genes=file(row.get("alt_genes")),
-                models=[Path(m).name if Path(m).name in known else str(root / m) for m in models],
-            )
+    def model(value: str) -> str:
+        return str(root / value) if (root / value).is_dir() else value
+
+    return [
+        ClusterSpec(
+            name=row["sample"],
+            fragments=file(row["fragments"]),
+            rna=file(row.get("rna")),
+            hic=file(row.get("hic")),
+            hic_resolution=int(row["hic_resolution"]) if row.get("hic_resolution") else None,
+            tss=file(row.get("tss")),
+            genes=file(row.get("genes")),
+            models=[model(m) for m in row.get("models", "").split(",") if m],
         )
-    return out
+        for row in table.to_dict("records")
+    ]
+
+
+SAMPLE_COLUMNS = ("rna", "hic", "hic_resolution", "tss", "genes", "models")

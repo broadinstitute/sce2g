@@ -13,6 +13,7 @@ from sce2g import arc, elements, features, kendall, matrix, model, predictors, r
 from sce2g import reference as _reference
 from sce2g.abc import io
 from sce2g.abc import signal as _signal
+from sce2g.features import GENE
 from sce2g.store import Store
 
 DEFAULT_MODELS = ("multiome_powerlaw_v3", "scATAC_powerlaw_v3")
@@ -26,9 +27,9 @@ class Result:
     features: pd.DataFrame
     predictions: dict[str, pd.DataFrame]
     thresholded: dict[str, pd.DataFrame]
+    genes: pd.DataFrame | None = None
     kendall: pd.DataFrame | None = None
     arc: pd.DataFrame | None = None
-    gene_expression: pd.DataFrame | None = None
     cells: list[str] = field(default_factory=list)
     fragment_count: int = 0
     umi_count: int = 0
@@ -78,7 +79,7 @@ def cluster(
         GTF of the RNA matrix gene names, to find their Ensembl IDs when the matrix has none
         (default: the reference directory's GENCODE v43 name table).
     chrom_sizes
-        Chromosome sizes (default: abc-model's hg38).
+        Chromosome sizes (default: the reference directory's hg38).
     max_cells
         At most this many cells are used for Kendall correlations, drawn as legacy scE2G does.
     rna_cells_only
@@ -121,9 +122,11 @@ def cluster(
     )  # fmt: skip
     pred = abc.pred[abc.pred["gene_is_expressed"].astype(bool)]
     table = features.combine_feature_tables([m.feature_table for m in loaded])
+    classes = [c for c in predictors.gene_classes.COLUMNS if c in gene_classes]
+    gene_table = abc.genes.merge(gene_classes[[GENE, *classes]], on=GENE, how="left")
     inputs = predictors.Inputs(
         pred.reset_index(drop=True), elements=abc.enhancers, tss=tss, chrom_sizes=sizes,
-        gene_classes=gene_classes,
+        genes=gene_table,
     )  # fmt: skip
     result = Result(abc, pd.DataFrame(), {}, {}, fragment_count=len(fragments))
     if any(features.uses_rna(m.features) for m in loaded):
@@ -140,13 +143,18 @@ def cluster(
         names = rna.gene_names(gtf) if gtf is not None and counts.gene_ids is None else None
         ids = rna.gene_ids(counts, genes, names)
         used = counts.cells_subset(cells)
-        result.kendall, result.gene_expression = kendall.expression_pairs(
+        result.kendall, metrics = kendall.expression_pairs(
             pairs, used, access, gene_ids=ids, threads=threads
         )
+        metrics = metrics[list(predictors.expression.COLUMNS)].rename_axis(GENE).reset_index()
+        gene_table = gene_table.merge(metrics, on=GENE, how="left")
+        gene_table["gene_is_in_rna"] = gene_table["rna_tpm"].notna()
+        inputs.genes = gene_table
         result.umi_count = int(used.matrix.sum())
         result.arc = arc.arc_predictions(pred, result.kendall)
         result.cells = cells
         inputs.arc = result.arc
+    result.genes = gene_table
     params = {"anchor": tss_anchor}
     if store is None:
         result.features = features.table(inputs, table, params)

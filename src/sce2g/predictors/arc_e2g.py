@@ -10,7 +10,6 @@ VERSION = 2
 AGGREGATE = {"kendall": "max", "arc_e2g_score": "mean"}
 FILL = {"kendall": 0, "arc_e2g_score": 0}
 PARAMS = {}
-CACHE = False  # read from the stored inputs; caching would only copy them
 
 
 def compute(inputs) -> pd.DataFrame:

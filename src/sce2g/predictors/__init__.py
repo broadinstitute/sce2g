@@ -50,15 +50,16 @@ class Inputs:
     """What predictors are computed from, for one cluster.
 
     ``pairs`` are the element-gene pairs (one row each, with the ABC columns); ``elements`` the
-    candidate elements; ``tss`` the TSS regions; ``gene_classes`` keyed by Ensembl ID; ``arc``
-    the pairs with Kendall correlations, ARC-E2G scores and RNA metrics (RNA data only).
+    candidate elements; ``tss`` the TSS regions; ``genes`` the genes by ``gene_id``, with their
+    classes; ``arc`` the pairs with Kendall correlations, ARC-E2G scores and RNA metrics (RNA
+    data only).
     """
 
     pairs: pd.DataFrame
     elements: pd.DataFrame | None = None
     tss: pd.DataFrame | None = None
     chrom_sizes: Mapping[str, int] | None = None
-    gene_classes: pd.DataFrame | None = None
+    genes: pd.DataFrame | None = None
     arc: pd.DataFrame | None = None
 
 

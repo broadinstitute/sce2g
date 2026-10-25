@@ -27,7 +27,7 @@ def toy_inputs():
     classes = pd.DataFrame({GENE: ["ENSG1"], "gene_is_ubiquitous_uniform": [True]})
     return predictors.Inputs(
         pairs, elements=pairs[["chr", "start", "end", "element_id"]], tss=tss,
-        chrom_sizes={"chr1": 100_000}, gene_classes=classes,
+        chrom_sizes={"chr1": 100_000}, genes=classes,
     )  # fmt: skip
 
 
@@ -38,7 +38,7 @@ def test_predictor_contract(module):
     assert set(module.FILL) == set(module.COLUMNS)
     assert set(module.AGGREGATE.values()) <= {"max", "mean", "sum", "min"}
     assert isinstance(module.VERSION, int)
-    assert set(module.NEEDS) <= {"pairs", "elements", "tss", "chrom_sizes", "gene_classes", "arc"}
+    assert set(module.NEEDS) <= {"pairs", "elements", "tss", "chrom_sizes", "genes", "arc"}
     out = module.compute(toy_inputs(), **module.PARAMS)
     assert len(out) == 3
     assert set(out.columns) <= set(module.COLUMNS)

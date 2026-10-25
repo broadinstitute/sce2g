@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 COLUMNS = ("template_distance_kb",)  # the columns this predictor computes; unique names
-NEEDS = ("pairs",)  # Inputs fields it reads: pairs, elements, tss, chrom_sizes, gene_classes, arc
+NEEDS = ("pairs",)  # Inputs fields it reads: pairs, elements, tss, chrom_sizes, genes, arc
 VERSION = 1  # increase when the results change, so feature stores recompute them
 AGGREGATE = {"template_distance_kb": "mean"}  # how CRISPR overlaps combine several pairs
 FILL = {"template_distance_kb": 0}  # value for pairs without one (a number or "mean")

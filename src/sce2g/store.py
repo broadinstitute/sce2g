@@ -1,14 +1,15 @@
 """Feature store: a cluster's pairs, the inputs of the predictors and their columns, on disk.
 
-A store is a directory:
+A store is a results folder (see :mod:`sce2g.outputs`) with:
 
 - ``pairs.parquet``: the element-gene pairs (one row each) with the ABC columns;
-- ``inputs/``: the other inputs of the predictors (elements, TSS regions, gene classes, ARC table,
-  chromosome sizes), so new predictors run without recomputing peaks, ABC or Kendall;
+- ``elements.parquet``, ``genes.parquet`` and ``tss.parquet``: the candidate elements, the genes
+  (with their classes and, with RNA, their RNA metrics) and the TSS regions, so new predictors
+  run without recomputing peaks, ABC or Kendall;
 - ``features/<name>.parquet``: the columns of one predictor, or of one table added with
   :meth:`Store.add_features`, in the row order of ``pairs.parquet``;
-- ``provenance.json``: where the pairs come from, and the version and parameters of each predictor
-  (or the source file and checksum of each added table).
+- ``provenance.json``: where the pairs come from, the chromosome sizes, and the version and
+  parameters of each predictor (or the source file and checksum of each added table).
 
 Columns are recomputed only when missing or when their predictor's version or parameters change.
 """
@@ -25,11 +26,12 @@ import numpy as np
 import pandas as pd
 
 import sce2g
-from sce2g import features, predictors
+from sce2g import features, outputs, predictors
 from sce2g.abc import _intervals
 from sce2g.features import GENE
 
-TABLES = ("elements", "tss", "gene_classes", "arc")
+TABLES = ("elements", "genes", "tss")
+ARC = (predictors.arc_e2g, predictors.expression)  # computed when the store is made
 
 
 class Store:
@@ -41,28 +43,31 @@ class Store:
 
     @classmethod
     def create(cls, root, inputs: predictors.Inputs, source: Mapping[str, object]) -> Store:
-        """Write the pairs and inputs of a cluster; ``source`` describes where they come from."""
+        """Write the pairs and inputs of a cluster; ``source`` describes where they come from.
+
+        With RNA data (``inputs.arc``), the Kendall, ARC-E2G and RNA columns are computed and
+        saved too, as the ARC table itself is not kept.
+        """
         store = cls(root)
-        (store.root / "inputs").mkdir(parents=True, exist_ok=True)
-        (store.root / "features").mkdir(exist_ok=True)
-        inputs.pairs.reset_index(drop=True).to_parquet(store.root / "pairs.parquet")
+        (store.root / "features").mkdir(parents=True, exist_ok=True)
+        pairs = outputs.pairs(inputs.pairs.reset_index(drop=True))
+        pairs.to_parquet(store.root / "pairs.parquet", compression="zstd")
         for name in TABLES:
             table = getattr(inputs, name)
-            if name == "arc" and table is not None:
-                keep = [
-                    "element_id",
-                    GENE,
-                    *predictors.arc_e2g.COLUMNS,
-                    *predictors.expression.COLUMNS,
-                ]
-                table = table[[c for c in keep if c in table]]
             if table is not None:
-                table.reset_index(drop=True).to_parquet(store.root / "inputs" / f"{name}.parquet")
-        sizes = dict(inputs.chrom_sizes or {})
-        (store.root / "inputs" / "chrom_sizes.json").write_text(json.dumps(sizes) + "\n")
-        provenance = {"sce2g": sce2g.__version__, "source": dict(source), "features": {}}
+                path = store.root / f"{name}.parquet"
+                table.reset_index(drop=True).to_parquet(path, compression="zstd")
+        provenance = {
+            "sce2g": sce2g.__version__,
+            "source": dict(source),
+            "chrom_sizes": dict(inputs.chrom_sizes or {}),
+            "features": {},
+        }
         store._write_provenance(provenance)
-        store._inputs = inputs
+        store._inputs = predictors.Inputs(**{**inputs.__dict__, "pairs": pairs})
+        if inputs.arc is not None:
+            store.features([c for module in ARC for c in module.COLUMNS])
+        store._inputs.arc = None
         return store
 
     @property
@@ -76,9 +81,9 @@ class Store:
             tables = {
                 name: pd.read_parquet(path)
                 for name in TABLES
-                if (path := self.root / "inputs" / f"{name}.parquet").exists()
+                if (path := self.root / f"{name}.parquet").exists()
             }
-            sizes = json.loads((self.root / "inputs" / "chrom_sizes.json").read_text())
+            sizes = self.provenance["chrom_sizes"]
             pairs = pd.read_parquet(self.root / "pairs.parquet")
             self._inputs = predictors.Inputs(pairs, chrom_sizes=sizes, **tables)
         return self._inputs
@@ -110,7 +115,7 @@ class Store:
                 table = module.compute(self.inputs(), **used)
             elif not path.exists() or cached is None or {k: cached[k] for k in entry} != entry:
                 table = module.compute(self.inputs(), **used)
-                table.to_parquet(path)
+                table.to_parquet(path, compression="zstd")
                 provenance["features"][name] = {**entry, "columns": list(table.columns)}
                 self._write_provenance(provenance)
             else:
@@ -182,7 +187,7 @@ class Store:
         provenance = self.provenance
         if name in provenance.get("added", {}):
             warnings.warn(f"replacing the added table {name!r}", stacklevel=2)
-        values.to_parquet(self.root / "features" / f"added_{name}.parquet")
+        values.to_parquet(self.root / "features" / f"added_{name}.parquet", compression="zstd")
         entry = {"key": kind, "columns": columns, "aggregate": how, "fill": fills}
         if source is not None:
             entry |= {"source": str(source), "sha256": _sha256(source)}

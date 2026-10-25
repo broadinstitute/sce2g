@@ -1,4 +1,4 @@
-"""Per-cluster summaries: gene and element lists and prediction statistics."""
+"""Per-cluster prediction statistics."""
 
 from __future__ import annotations
 
@@ -6,37 +6,6 @@ import numpy as np
 import pandas as pd
 
 from sce2g.features import GENE
-
-RNA_METRICS = ["rna_mean_log_norm", "rna_tpm", "rna_pct_cells"]
-
-
-def expression_metrics(gene_expression: pd.DataFrame) -> pd.DataFrame:
-    """Per-gene RNA metrics, keyed by ``gene_id``."""
-    return gene_expression.rename_axis(GENE).reset_index()[[GENE, *RNA_METRICS]]
-
-
-def gene_list(
-    genes: pd.DataFrame, pred: pd.DataFrame, *, expression: pd.DataFrame | None = None
-) -> pd.DataFrame:
-    """ABC genes with their gene features and, with RNA, their RNA metrics.
-
-    ``expression`` is :func:`expression_metrics` of the cluster.
-    """
-    cols = [c for c in ("gene_is_ubiquitous_uniform", "promoter_is_p2") if c in pred]
-    out = genes.merge(pred[[GENE, *cols]].drop_duplicates(GENE), on=GENE, how="left")
-    if expression is not None:
-        out = out.merge(expression, on=GENE, how="left")
-        out["gene_is_in_rna"] = out["rna_tpm"].notna()
-    return out
-
-
-def element_list(elements: pd.DataFrame, pred: pd.DataFrame) -> pd.DataFrame:
-    """ABC elements with their prediction features."""
-    cols = [
-        c for c in ("n_nearby_elements", "nearby_activity", "element_atac_normalized") if c in pred
-    ]
-    found = pred[["chr", "start", "end", *cols]].drop_duplicates()
-    return elements.merge(found, on=["chr", "start", "end"], how="left")
 
 
 def stats(

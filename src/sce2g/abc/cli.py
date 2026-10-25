@@ -137,7 +137,7 @@ def quantify(
     ubiquitous_genes,
     outdir,
 ) -> None:
-    """Measure activity of elements and promoters (EnhancerList.txt, GeneList.txt)."""
+    """Measure activity of elements and promoters (elements.parquet, genes.parquet)."""
     from sce2g import reference
     from sce2g.abc import activity, io
 
@@ -165,13 +165,13 @@ def quantify(
         qnorm=None if no_qnorm else (qnorm or ref.qnorm),
     )
     Path(outdir).mkdir(parents=True, exist_ok=True)
-    io.write_table(enh, Path(outdir) / "EnhancerList.txt")
-    io.write_table(gene_table, Path(outdir) / "GeneList.txt")
+    enh.to_parquet(Path(outdir) / "elements.parquet", compression="zstd")
+    gene_table.to_parquet(Path(outdir) / "genes.parquet", compression="zstd")
 
 
 @main.command()
-@click.option("--enhancers", required=True, type=click.Path(exists=True), help="EnhancerList.txt")
-@click.option("--genes", required=True, type=click.Path(exists=True), help="GeneList.txt")
+@click.option("--elements", required=True, type=click.Path(exists=True), help="elements.parquet")
+@click.option("--genes", required=True, type=click.Path(exists=True), help="genes.parquet")
 @click.option("--accessibility", required=True, type=click.Choice(["DHS", "ATAC"]))
 @click.option("--hic", help=".hic file or URL; without it contact is the powerlaw.")
 @click.option("--hic-resolution", default=5000, show_default=True)
@@ -180,7 +180,7 @@ def quantify(
 @click.option("--include-chry", is_flag=True, help="Also score chrY.")
 @click.option("-o", "--outdir", required=True, type=click.Path())
 def predict(
-    enhancers,
+    elements,
     genes,
     accessibility,
     hic,
@@ -193,12 +193,13 @@ def predict(
     """Score all element-gene pairs within 5 Mb."""
     import pandas as pd
 
-    from sce2g.abc import contact, io
+    from sce2g import outputs
+    from sce2g.abc import contact
     from sce2g.abc import predict as _predict
 
     pred = _predict.run(
-        pd.read_csv(enhancers, sep="\t"),
-        pd.read_csv(genes, sep="\t"),
+        pd.read_parquet(elements),
+        pd.read_parquet(genes),
         accessibility=accessibility,
         hic=contact.HiC(hic, resolution=hic_resolution) if hic else None,
         gamma=gamma or contact.DEFAULT_GAMMA,
@@ -206,12 +207,7 @@ def predict(
         include_chry=include_chry,
     )
     Path(outdir).mkdir(parents=True, exist_ok=True)
-    expressed = pred["gene_is_expressed"].to_numpy(bool)
-    outputs = {
-        Path(outdir) / "EnhancerPredictionsAllPutative.tsv.gz": expressed,
-        Path(outdir) / "EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz": ~expressed,
-    }
-    io.write_tables(pred, outputs, na_rep="NaN")
+    outputs.pairs(pred).to_parquet(Path(outdir) / "pairs.parquet", compression="zstd")
 
 
 @main.command("filter")

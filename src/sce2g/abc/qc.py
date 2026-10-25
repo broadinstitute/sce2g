@@ -2,80 +2,66 @@
 
 from __future__ import annotations
 
-import csv
 from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
 
 
-def prediction_metrics(
-    pred: pd.DataFrame, chrom_order: Sequence[str]
-) -> tuple[dict[str, float], dict[str, pd.Series]]:
-    """Summary statistics of thresholded predictions, and the per-gene/element/chromosome counts."""
-    per_gene = pred.groupby("gene_id").size()
-    per_element = pred.groupby(["chr", "start", "end"]).size()
-    per_chrom = pred.groupby("chr").size()
+def link_metrics(links: pd.DataFrame, chrom_order: Sequence[str]) -> dict[str, float]:
+    """Summary statistics of thresholded pairs."""
+    per_gene = links.groupby("gene_id").size()
+    per_element = links.groupby(["chr", "start", "end"]).size()
+    per_chrom = links.groupby("chr").size()
     per_chrom = per_chrom.reindex([c for c in chrom_order if c in per_chrom.index])
-    distance = pred["distance"][pred["distance"] > 0].to_numpy()
+    distance = links["distance"][links["distance"] > 0].to_numpy()
     if not len(distance):
         distance = np.array([np.nan])
-    metrics = {
-        "MedianEnhPerGene": per_gene.median(),
-        "StdEnhPerGene": per_gene.std(),
-        "MedianGenePerEnh": per_element.median(),
-        "StdGenePerEnh": per_element.std(),
-        "MeanEnhPerGene": per_gene.mean(),
-        "MeanGenePerEnh": per_element.mean(),
-        "MedianEGDist": np.median(distance),
-        "MeanEGDist": np.mean(distance),
-        "StdEGDist": np.std(distance),
-        "NumEnhancersPerChrom": per_chrom.median(),
-        "MeanEnhancersPerChrom": per_chrom.mean(),
-        "NumEnhancers": len(pred[["chr", "start", "end"]].drop_duplicates()),
-        "EG10th": np.percentile(distance, 10),
-        "EG90th": np.percentile(distance, 90),
-    }
-    tables = {
-        "EnhancerPerGene": per_gene,
-        "GenesPerEnhancer": per_element,
-        "EnhancerGenePairsPerChrom": per_chrom,
-    }
-    return metrics, tables
-
-
-def region_metrics(peaks: pd.DataFrame, candidates: pd.DataFrame) -> dict[str, float]:
-    """Number and width statistics of peaks and candidate regions."""
-    peak_width = peaks["end"] - peaks["start"]
-    cand_width = candidates["end"] - candidates["start"]
     return {
-        "NumPeaks": len(peak_width),
-        "MedWidth": peak_width.median(),
-        "MeanWidth": peak_width.mean(),
-        "StdWidth": peak_width.std(),
-        "NumCandidate": len(cand_width),
-        "MedWidthCandidate": cand_width.median(),
-        "MeanWidthCandidate": cand_width.mean(),
-        "StdWidthCandidate": cand_width.std(),
+        "n_links": len(links),
+        "n_linked_elements": len(per_element),
+        "n_linked_genes": len(per_gene),
+        "mean_elements_per_gene": per_gene.mean(),
+        "median_elements_per_gene": per_gene.median(),
+        "sd_elements_per_gene": per_gene.std(),
+        "mean_genes_per_element": per_element.mean(),
+        "median_genes_per_element": per_element.median(),
+        "sd_genes_per_element": per_element.std(),
+        "mean_links_per_chrom": per_chrom.mean(),
+        "median_links_per_chrom": per_chrom.median(),
+        "mean_distance": np.mean(distance),
+        "median_distance": np.median(distance),
+        "sd_distance": np.std(distance),
+        "distance_10th_percentile": np.percentile(distance, 10),
+        "distance_90th_percentile": np.percentile(distance, 90),
+    }
+
+
+def region_metrics(peaks: pd.DataFrame, elements: pd.DataFrame) -> dict[str, float]:
+    """Number and width statistics of peaks and candidate elements."""
+    peak_width = peaks["end"] - peaks["start"]
+    width = elements["end"] - elements["start"]
+    return {
+        "n_peaks": len(peak_width),
+        "mean_peak_width": peak_width.mean(),
+        "median_peak_width": peak_width.median(),
+        "sd_peak_width": peak_width.std(),
+        "n_elements": len(width),
+        "mean_element_width": width.mean(),
+        "median_element_width": width.median(),
+        "sd_element_width": width.std(),
     }
 
 
 def count_metrics(
-    enhancers: pd.DataFrame, genes: pd.DataFrame, assays: Sequence[str]
+    elements: pd.DataFrame, genes: pd.DataFrame, assays: Sequence[str]
 ) -> dict[str, float]:
     """Total reads of each assay over elements, promoters and gene bodies."""
     out = {}
-    for assay in assays:
-        col = f"{assay.lower()}_reads"
-        if f"element_{col}" not in enhancers:
+    for assay in (a.lower() for a in assays):
+        if f"element_{assay}_reads" not in elements:
             continue
-        out[f"countsEnhancers_{assay}"] = enhancers[f"element_{col}"].sum()
-        out[f"countsGeneTSS_{assay}"] = genes[f"promoter_{col}"].sum()
-        out[f"countsGenes_{assay}"] = genes[f"gene_{col}"].sum()
+        out[f"element_{assay}_reads"] = elements[f"element_{assay}_reads"].sum()
+        out[f"promoter_{assay}_reads"] = genes[f"promoter_{assay}_reads"].sum()
+        out[f"gene_{assay}_reads"] = genes[f"gene_{assay}_reads"].sum()
     return out
-
-
-def write_summary(metrics: dict[str, float], path) -> None:
-    """Write metrics as a two-column table without header."""
-    with open(path, "w", newline="") as f:
-        csv.writer(f, delimiter="\t").writerows(metrics.items())

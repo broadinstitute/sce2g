@@ -95,7 +95,7 @@ def activity_only(
 
     inputs = predictors.Inputs(
         pred, elements=elements, tss=tss_regions, chrom_sizes=chrom_sizes,
-        gene_classes=gene_classes,
+        genes=gene_classes,
     )  # fmt: skip
     cols = [
         c for c in input_columns(feature_table)

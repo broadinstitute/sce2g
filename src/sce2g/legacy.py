@@ -201,3 +201,177 @@ def _feature(name: str) -> str:
     if new is None:
         raise ValueError(f"legacy feature {name!r} has no sce2g column")
     return new
+
+
+def convert_config(source: str | Path, target: str | Path, root: str | Path | None = None) -> Path:
+    """Write a legacy scE2G or ABC ``config.yaml`` and its sample table in the sce2g format.
+
+    Legacy relative paths are taken from ``root`` (default: the legacy config's folder); the new
+    files hold absolute paths. The sample table is written next to ``target`` as
+    ``samples.tsv``; model directories and a quantile-normalization reference in the legacy
+    format are converted into ``models/`` and ``qnorm.tsv`` there.
+    """
+    import yaml
+
+    source, target = Path(source), Path(target)
+    root = Path(root or source.parent).resolve()
+    with open(source) as f:
+        raw = yaml.safe_load(f) or {}
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if "cell_clusters" in raw:
+        config, samples = _sce2g_config(raw, root, target.parent)
+    elif "biosamplesTable" in raw:
+        config, samples = _abc_config(raw, root, target.parent)
+    else:
+        raise ValueError(f"{source}: neither a scE2G (cell_clusters) nor an ABC config")
+    samples.to_csv(target.parent / "samples.tsv", sep="\t", index=False)
+    with open(target, "w") as f:
+        yaml.safe_dump({"samples": "samples.tsv", **config}, f, sort_keys=False)
+    return target
+
+
+def _path(root: Path, value) -> str | None:
+    if value is None or value == "" or (isinstance(value, float) and pd.isna(value)):
+        return None
+    return ",".join(v if "://" in v else str(root / v) for v in str(value).split(",") if v)
+
+
+def _drop_none(d: dict) -> dict:
+    return {k: v for k, v in d.items() if v is not None and v != {}}
+
+
+def _sce2g_config(raw: dict, root: Path, out: Path) -> tuple[dict, pd.DataFrame]:
+    from sce2g import model
+
+    known = set(model.available())
+    table = pd.read_csv(root / raw["cell_clusters"], sep="\t", dtype=str, keep_default_na=False)
+
+    def models(value: str) -> str:
+        names = []
+        for m in (m for m in value.split(",") if m):
+            if Path(m).name in known:
+                names.append(Path(m).name)
+            else:
+                names.append(str(convert_model(root / m, out / "models" / Path(m).name)))
+        return ",".join(names)
+
+    def col(name: str) -> pd.Series:
+        return table[name] if name in table else pd.Series("", index=table.index)
+
+    def paths(name: str) -> pd.Series:
+        return col(name).map(lambda v: _path(root, v))
+
+    _check_hic(table)
+    samples = pd.DataFrame(
+        {
+            "sample": table["cluster"],
+            "fragments": paths("atac_frag_file"),
+            "rna": paths("rna_matrix_file"),
+            "hic": paths("HiC_file"),
+            "hic_resolution": col("HiC_resolution"),
+            "tss": paths("alt_TSS"),
+            "genes": paths("alt_genes"),
+            "models": col("model_dir").map(models),
+        }
+    )
+
+    def existing(key: str) -> str | None:
+        path = _path(root, raw.get(key))
+        return path if path and Path(path).exists() else None
+
+    reference = {
+        "genes": existing("genes"),
+        "tss": existing("gene_TSS500"),
+        "gtf": existing("gene_annotations"),
+    }
+    config = {
+        "results_dir": _path(root, raw.get("results_dir", "results")),
+        "threads": raw.get("threads"),
+        "max_cells": raw.get("max_cell_count"),
+        "rna_filtered": raw.get("RNA_matrix_filtered"),
+        "score_column": column(raw["final_score_col"]) if raw.get("final_score_col") else None,
+        "reference": _drop_none(reference),
+    }
+    return _drop_none(config), samples
+
+
+def _abc_config(raw: dict, root: Path, out: Path) -> tuple[dict, pd.DataFrame]:
+    table = pd.read_csv(root / raw["biosamplesTable"], sep="\t", dtype=str, keep_default_na=False)
+    columns = {
+        "biosample": "sample", "DHS": "dhs", "ATAC": "atac", "H3K27ac": "h3k27ac",
+        "HiC_file": "hic", "HiC_resolution": "hic_resolution", "alt_TSS": "tss",
+        "alt_genes": "genes", "expression": "expression", "peaks": "peaks",
+    }  # fmt: skip
+    _check_hic(table)
+    samples = table[[c for c in columns if c in table]].rename(columns=columns)
+    for col in samples.columns.drop(["sample", "hic_resolution"], errors="ignore"):
+        samples[col] = samples[col].map(lambda v: _path(root, v))
+    ref = raw.get("ref") or {}
+    macs = raw.get("params_macs") or {}
+    cand = raw.get("params_candidate") or {}
+    neigh = raw.get("params_neighborhoods") or {}
+    pred = raw.get("params_predict") or {}
+    filt = raw.get("params_filter_predictions") or {}
+    flags = pred.get("flags", "--scale_hic_using_powerlaw") or ""
+    qnorm = _path(root, ref.get("qnorm"))
+    if qnorm is not None:
+        qnorm = str(convert_table(qnorm, out / "qnorm.tsv", "qnorm"))
+    gencode = ref.get("gencode")
+    if gencode is not None and not str(gencode).isdigit():
+        gencode = _path(root, gencode)
+    config = {
+        "results_dir": _path(root, raw.get("results_dir", "results")),
+        "threads": macs.get("threads"),
+        "reference": _drop_none(
+            {
+                "chrom_sizes": _path(root, ref.get("chrom_sizes")),
+                "exclusion_list": _path(
+                    root, ref.get("regions_exclusion_list") or ref.get("regions_blocklist")
+                ),
+                "genes": _path(root, ref.get("genes")),
+                "tss": _path(root, ref.get("genome_tss")),
+                "gencode": gencode,
+                "gene_types": ref.get("gene_types"),
+                "ubiquitous_genes": _path(root, ref.get("ubiquitous_genes")),
+                "qnorm": qnorm,
+                "abc_thresholds": _path(root, ref.get("abc_thresholds")),
+            }
+        ),
+        "peaks": _drop_none(
+            {
+                "pvalue": macs.get("pval"),
+                "genome_size": macs.get("genome_size"),
+                "executable": macs.get("executable"),
+                "extend": cand.get("peakExtendFromSummit"),
+                "n_strongest": cand.get("nStrongestPeaks"),
+            }
+        ),
+        "activity": _drop_none({"use_qnorm": neigh.get("use_qnorm")}),
+        "contact": _drop_none(
+            {
+                "gamma": pred.get("hic_gamma"),
+                "scale": pred.get("hic_scale"),
+                "pseudocount_distance": pred.get("hic_pseudocount_distance"),
+                "scale_hic_using_powerlaw": "--scale_hic_using_powerlaw" in flags,
+                "include_chry": pred.get("include_chrY", "--include_chrY" in flags),
+            }
+        ),
+        "links": _drop_none(
+            {
+                "score_column": column(filt["score_column"]) if "score_column" in filt else None,
+                "threshold": filt.get("threshold"),
+                "include_self_promoter": filt.get("include_self_promoter"),
+                "only_expressed_genes": filt.get("only_expressed_genes"),
+            }
+        ),
+    }
+    return _drop_none(config), samples
+
+
+def _check_hic(table: pd.DataFrame) -> None:
+    if "HiC_type" in table:
+        other = table.loc[(table["HiC_file"] != "") & ~table["HiC_type"].isin(["", "hic"])]
+        if len(other):
+            raise ValueError(
+                f"HiC_type {other['HiC_type'].iloc[0]!r}: only .hic files are supported"
+            )

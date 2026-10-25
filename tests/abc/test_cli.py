@@ -93,10 +93,10 @@ def test_step_commands_chain(tmp_path, mini):
         main,
         [
             "predict",
-            "--enhancers",
-            str(tmp_path / "nb" / "EnhancerList.txt"),
+            "--elements",
+            str(tmp_path / "nb" / "elements.parquet"),
             "--genes",
-            str(tmp_path / "nb" / "GeneList.txt"),
+            str(tmp_path / "nb" / "genes.parquet"),
             "--accessibility",
             "DHS",
             "-o",
@@ -104,16 +104,8 @@ def test_step_commands_chain(tmp_path, mini):
         ],
     )
     assert result.exit_code == 0, result.output
-    for name, expressed in [
-        ("EnhancerPredictionsAllPutative.tsv.gz", True),
-        ("EnhancerPredictionsAllPutativeNonExpressedGenes.tsv.gz", False),
-    ]:
-        pred = pd.read_csv(tmp_path / "pred" / name, sep="\t")
-        assert (pred["gene_is_expressed"] == expressed).all()
-    parquet = tmp_path / "pred.parquet"
-    pd.read_csv(tmp_path / "pred" / "EnhancerPredictionsAllPutative.tsv.gz", sep="\t").to_parquet(
-        parquet
-    )
+    parquet = tmp_path / "pred" / "pairs.parquet"
+    assert pd.read_parquet(parquet)["gene_is_expressed"].any()
     out = tmp_path / "hits.tsv"
     result = run(
         main,
@@ -144,4 +136,4 @@ def test_quantify_without_reference_directory(tmp_path, mini, ref, monkeypatch):
     monkeypatch.setenv("SCE2G_DATA", str(tmp_path / "empty"))
     result = CliRunner().invoke(main, ["quantify", *map(str, options)])
     assert result.exit_code == 0, result.output
-    assert (tmp_path / "out" / "GeneList.txt").exists()
+    assert (tmp_path / "out" / "genes.parquet").exists()

@@ -5,23 +5,52 @@ import pytest
 from sce2g import io, qc
 
 
-def test_read_clusters_resolves_paths_and_models(tmp_path, monkeypatch):
-    from sce2g import model
-
-    monkeypatch.setattr(model, "available", lambda: ["multiome_powerlaw_v3", "scATAC_powerlaw_v3"])
+def test_read_samples_resolves_paths_and_models(tmp_path):
     (tmp_path / "my_model").mkdir()
-    table = tmp_path / "clusters.tsv"
+    table = tmp_path / "samples.tsv"
     table.write_text(
-        "cluster\trna_matrix_file\tatac_frag_file\tHiC_file\tmodel_dir\n"
-        "a\trna.h5ad\tfrags.tsv.gz\t\tmodels/multiome_powerlaw_v3,my_model\n"
-        "b\t\tfrags_b.tsv.gz\t\tmodels/scATAC_powerlaw_v3\n"
+        "sample\trna\tfragments\thic\tmodels\n"
+        "a\trna.h5ad\tfrags.tsv.gz\t\tmultiome_powerlaw_v3,my_model\n"
+        "b\t\tfrags_b.tsv.gz\t\tscATAC_powerlaw_v3\n"
     )
-    a, b = io.read_clusters(table)
+    a, b = io.read_samples(table)
     assert a.rna == tmp_path / "rna.h5ad"
     assert a.hic is None
     assert a.models == ["multiome_powerlaw_v3", str(tmp_path / "my_model")]
     assert b.rna is None
     assert b.models == ["scATAC_powerlaw_v3"]
+    table.write_text("sample\tatac_frag_file\na\tf.tsv.gz\n")
+    with pytest.raises(ValueError, match="unknown columns"):
+        io.read_samples(table)
+
+
+def test_convert_legacy_config(tmp_path, monkeypatch):
+    from sce2g import legacy, model, pipeline
+
+    monkeypatch.setattr(model, "available", lambda: ["multiome_powerlaw_v3", "scATAC_powerlaw_v3"])
+    old = tmp_path / "legacy"
+    old.mkdir()
+    (old / "clusters.tsv").write_text(
+        "cluster\trna_matrix_file\tatac_frag_file\tHiC_file\tHiC_type\tmodel_dir\n"
+        "a\trna.h5ad\tfrags.tsv.gz\t\t\tmodels/multiome_powerlaw_v3\n"
+    )
+    (old / "config.yaml").write_text(
+        "cell_clusters: clusters.tsv\nresults_dir: out\nmax_cell_count: 100\n"
+        "final_score_col: E2G.Score.qnorm\ngenes: missing.bed\nIGV_dir: igv\n"
+    )
+    config = pipeline.load_config(
+        legacy.convert_config(old / "config.yaml", tmp_path / "new" / "config.yaml")
+    )
+    assert config.results_dir == old / "out"
+    assert (config.max_cells, config.score_column, config.genes) == (100, "e2g_score_qnorm", None)
+    (spec,) = config.clusters
+    assert (spec.fragments, spec.rna) == (old / "frags.tsv.gz", old / "rna.h5ad")
+    assert spec.models == ["multiome_powerlaw_v3"]
+    (old / "clusters.tsv").write_text(
+        "cluster\tatac_frag_file\tHiC_file\tHiC_type\na\tf.tsv.gz\tc.bedpe\tbedpe\n"
+    )
+    with pytest.raises(ValueError, match="HiC_type 'bedpe'"):
+        legacy.convert_config(old / "config.yaml", tmp_path / "new" / "config.yaml")
 
 
 def test_write_table_chunks_round_trip(tmp_path, monkeypatch):
@@ -123,15 +152,6 @@ def test_read_table_columns(tmp_path):
     for name in ("t.parquet", "t.tsv.gz"):
         io.write_table(df, tmp_path / name)
         pd.testing.assert_frame_equal(io.read_table(tmp_path / name, ["a", "b"]), df[["a", "b"]])
-
-
-def test_read_clusters_rejects_unsupported_hic_type(tmp_path):
-    table = tmp_path / "clusters.tsv"
-    table.write_text("cluster\tatac_frag_file\tHiC_file\tHiC_type\na\tf.tsv.gz\tc.bedpe\tbedpe\n")
-    with pytest.raises(ValueError, match="HiC_type 'bedpe'"):
-        io.read_clusters(table)
-    table.write_text("cluster\tatac_frag_file\tHiC_file\tHiC_type\na\tf.tsv.gz\tc.hic\thic\n")
-    assert io.read_clusters(table)[0].hic == tmp_path / "c.hic"
 
 
 def test_run_cluster_thresholds_on_score_column(tmp_path, monkeypatch):

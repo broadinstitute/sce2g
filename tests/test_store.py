@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from sce2g import features, predictors
+from sce2g import features, outputs, predictors
 from sce2g.features import GENE
 from sce2g.predictors import n_tss_between
 from sce2g.store import Store
@@ -54,7 +54,8 @@ def test_table_matches_in_memory_features(tmp_path):
 def test_inputs_round_trip(tmp_path):
     Store.create(tmp_path / "s", toy_inputs(), {})
     loaded = Store(tmp_path / "s").inputs()
-    pd.testing.assert_frame_equal(loaded.pairs, toy_inputs().pairs)
+    pd.testing.assert_frame_equal(loaded.pairs, outputs.pairs(toy_inputs().pairs))
+    pd.testing.assert_frame_equal(loaded.genes, toy_inputs().genes)
     assert loaded.chrom_sizes == {"chr1": 100_000}
     assert loaded.arc is None
 
