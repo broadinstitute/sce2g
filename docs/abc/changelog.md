@@ -17,6 +17,12 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
 - `sc.predict_groups` returns an empty table, with a warning, when `min_reads` skips every group.
 - With `parquet: true`, the filter step reads `EnhancerPredictionsAllPutative.parquet`
   instead of the two gzipped tables; `abc-model filter` also reads `.parquet` files.
+- `contact.HiC` has a `cache` option that keeps each chromosome in memory once read;
+  `sc.predict_groups` uses it, so Hi-C is read and normalized once per run instead of once per
+  group (about 3.3 GB for a genome-wide 5 kb ENCODE map).
+- A chromosome with no pixels, or missing from the `.hic` file, has no Hi-C contacts (with a
+  warning when missing) and falls back to the powerlaw, with both backends. The hictkpy backend
+  raised IndexError, and both raised KeyError for a missing chromosome.
 
 ## 0.1.0 (2026-10-23)
 

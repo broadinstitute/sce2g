@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -79,3 +80,33 @@ def test_predict_groups_all_skipped(mini, groups):
         min_reads=10**12,
     )
     assert pred.empty
+
+
+def test_predict_groups_reads_hic_once(monkeypatch, mini, groups):
+    from abcmodel import contact
+
+    calls = []
+
+    def chunks(self, chrom, rows):
+        calls.append(chrom)
+        rows.resize(10_000)
+        keys = contact._bin_key(np.arange(3900, 4100), np.arange(3900, 4100) + 1)
+        values = np.ones(len(keys))
+        rows.add(keys >> 32, keys & 0xFFFFFFFF, values)
+        yield keys, values
+
+    monkeypatch.setattr(contact.HiC, "_chunks", chunks)
+    regions = pd.DataFrame({"chr": "chr22", "start": range(19_500_000, 20_500_000, 2_000)}).assign(
+        end=lambda d: d["start"] + 500
+    )
+    pred = sc.predict_groups(
+        mini / "fragments.tsv.gz",
+        groups,
+        genes=mini / "genes.bed",
+        tss=mini / "tss.bed",
+        candidate_regions=regions,
+        hic=contact.HiC("/data/x.hic"),
+        keep_all=True,
+    )
+    assert set(pred["group"]) == {"g1", "g2"}
+    assert calls == ["chr22"]

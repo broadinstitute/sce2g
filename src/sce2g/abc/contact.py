@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass
 
@@ -11,6 +12,8 @@ import pandas as pd
 DEFAULT_GAMMA = 1.024238616787792
 DEFAULT_SCALE = 5.9594510043736655
 REFERENCE_GAMMA = 0.87
+
+log = logging.getLogger(__name__)
 
 
 def powerlaw(distance, gamma: float, scale: float, min_distance: float = 5000):
@@ -37,6 +40,9 @@ class HiC:
     ``"auto"``: hictkpy for local files when installed, hicstraw otherwise. Both give the same
     normalized counts; the mean row sum can differ in the last bits because records are summed in
     a different order.
+
+    With ``cache``, each chromosome is read once and kept in memory, for repeated queries such as
+    one prediction per group of cells. A chromosome missing from the file has no contacts.
     """
 
     path: str
@@ -45,6 +51,7 @@ class HiC:
     rows_per_query: int = 8000
     tss_hic_contribution: float = 100.0
     backend: str = "auto"
+    cache: bool = False
 
     def __post_init__(self):
         self.path = str(self.path)
@@ -52,22 +59,22 @@ class HiC:
             raise ValueError("backend must be 'auto', 'hictkpy' or 'hicstraw'")
         if self.backend == "auto":
             self.backend = "hictkpy" if _local(self.path) and _has("hictkpy") else "hicstraw"
+        self._cached = {}
 
     def contacts(self, chrom: str, bin1: np.ndarray, bin2: np.ndarray) -> np.ndarray:
         """Normalized contact between bins ``bin1 <= bin2``; NaN where the matrix has no entry."""
         query = _bin_key(np.asarray(bin1, np.int64), np.asarray(bin2, np.int64))
         out = np.full(len(query), np.nan)
-        rows = _RowSums()
-        for keys, values in self._chunks(chrom, rows):
+        for keys, values in self._normalized(chrom):
             pos = np.minimum(np.searchsorted(keys, query), len(keys) - 1)
             found = keys[pos] == query
             out[found] = values[pos[found]]
-        return out / rows.mean()
+        return out
 
     def matrix(self, chrom: str, max_distance: float = np.inf) -> pd.DataFrame:
         """Normalized upper-triangle contacts (``bin1``, ``bin2``, ``contact``) within ``max_distance``."""
-        parts, rows = [], _RowSums()
-        for keys, values in self._chunks(chrom, rows):
+        parts = []
+        for keys, values in self._normalized(chrom):
             b1, b2 = keys >> 32, keys & 0xFFFFFFFF
             near = (b2 - b1) * self.resolution <= max_distance
             parts.append(
@@ -76,7 +83,6 @@ class HiC:
         if not parts:
             return pd.DataFrame(columns=["bin1", "bin2", "contact"])
         table = pd.concat(parts, ignore_index=True).drop_duplicates(["bin1", "bin2"])
-        table["contact"] /= rows.mean()
         return table.reset_index(drop=True)
 
     def chromosomes(self) -> dict[str, int]:
@@ -88,6 +94,18 @@ class HiC:
         import hicstraw
 
         return {c.name: c.length for c in hicstraw.HiCFile(self.path).getChromosomes()}
+
+    def _normalized(self, chrom: str) -> list[tuple[np.ndarray, np.ndarray]]:
+        """Non-empty blocks of sorted bin keys and normalized values, from the cache if kept."""
+        if chrom in self._cached:
+            return self._cached[chrom]
+        rows = _RowSums()
+        blocks = [(keys, values) for keys, values in self._chunks(chrom, rows) if len(keys)]
+        mean = rows.mean()
+        blocks = [(keys, values / mean) for keys, values in blocks]
+        if self.cache:
+            self._cached[chrom] = blocks
+        return blocks
 
     def _chunks(self, chrom: str, rows: _RowSums):
         """Yield sorted bin keys and diagonal-filled values per block of rows, updating ``rows``."""
@@ -103,6 +121,8 @@ class HiC:
         hic = hictkpy.File(self.path, res)
         sizes = hic.chromosomes()
         name = _match_chrom(chrom, sizes)
+        if name is None:
+            return
         offset = hic.bins().get_id(name, 0)
         weights = np.asarray(hic.weights(self.normalization), dtype=np.float64)
         pixels = hic.fetch(name, normalization="NONE", count_type="float").to_df()
@@ -125,6 +145,8 @@ class HiC:
         hic = hicstraw.HiCFile(self.path)
         sizes = {c.name: c.length for c in hic.getChromosomes()}
         name = _match_chrom(chrom, sizes)
+        if name is None:
+            return
         size, res = sizes[name], self.resolution
         matrix = hic.getMatrixZoomData(name, name, "observed", self.normalization, "BP", res)
         rows.resize(size // res + 2)
@@ -226,11 +248,12 @@ def _bin_key(bin1: np.ndarray, bin2: np.ndarray) -> np.ndarray:
     return bin1 * (1 << 32) + bin2
 
 
-def _match_chrom(chrom: str, sizes: dict[str, int]) -> str:
+def _match_chrom(chrom: str, sizes: dict[str, int]) -> str | None:
     for name in (chrom, chrom.removeprefix("chr"), f"chr{chrom}"):
         if name in sizes:
             return name
-    raise KeyError(f"{chrom} not found in Hi-C file")
+    log.warning("%s not found in Hi-C file", chrom)
+    return None
 
 
 def _fill_diagonal(keys: np.ndarray, values: np.ndarray, resolution: int, contribution: float):

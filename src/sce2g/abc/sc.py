@@ -6,6 +6,7 @@ ATAC signal.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Mapping
 from pathlib import Path
@@ -68,7 +69,8 @@ def predict_groups(
         fragments split into reads as in ABC's scATAC-seq tagAlign conversion, all in one
         process.
     hic
-        Hi-C contacts; without it, contact is the powerlaw.
+        Hi-C contacts; without it, contact is the powerlaw. Each chromosome is read once and
+        kept in memory for all groups.
     threshold
         Score threshold; defaults to the recommended threshold for ATAC without H3K27ac.
     n_strongest
@@ -94,6 +96,8 @@ def predict_groups(
     kind = "hic" if hic is not None else "powerlaw"
     cutoff = threshold if threshold is not None else score.default_threshold("ATAC", False, kind)
     ubiquitous = io.read_gene_list(ref.ubiquitous_genes)
+    if hic is not None:
+        hic = dataclasses.replace(hic, cache=True)
     chroms, starts, ends, codes, labels = _signal._read_fragment_table(fragments, groups)
     base = Path(fragments).name
     kept = {}
