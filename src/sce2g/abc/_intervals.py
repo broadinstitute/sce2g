@@ -121,9 +121,18 @@ def count_overlaps(
     ends: np.ndarray,
 ) -> np.ndarray:
     """Number of reads overlapping each region; read arrays must be sorted."""
+    starts, ends = like(starts, read_ends), like(ends, read_starts)
     return np.searchsorted(read_starts, ends, side="left") - np.searchsorted(
         read_ends, starts, side="right"
     )
+
+
+def like(values: np.ndarray, positions: np.ndarray) -> np.ndarray:
+    """``values`` clipped to the integer type of ``positions``, so searchsorted does not copy them."""
+    if not (np.issubdtype(values.dtype, np.integer) and np.issubdtype(positions.dtype, np.integer)):
+        return values
+    info = np.iinfo(positions.dtype)
+    return np.clip(values, info.min, info.max).astype(positions.dtype, copy=False)
 
 
 def _padded(starts: np.ndarray, ends: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

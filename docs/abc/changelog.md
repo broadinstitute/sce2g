@@ -20,6 +20,16 @@ Breaking changes; results differ from 0.1 and the legacy pipeline.
 - Empty narrowPeak and BED files (MACS3 found no peaks) are read as empty tables.
 - Group labels containing `/` no longer break single-cell peak calling.
 - A plain BED file in the biosample `peaks` column no longer crashes the candidates and QC steps.
+- Fragment files are read without one Python string per fragment: `signal.Fragments` holds
+  chromosomes and barcodes as integer codes plus their names, and int32 positions.
+  `read_fragments` and `count_fragments` also accept a `Fragments` object. Reading the 225
+  million fragments of a K562 snATAC-seq file into an `"abc"` source takes 45 s and 11 GB of
+  memory instead of 147 s and 61 GB.
+- Barcodes whose group is missing (NaN or None) are ignored instead of forming a group `"nan"`.
+- `PairedInsertions` stores its insertions sorted (new field `right_by_left`).
+- `signal.load_all` and `activity.load_signals` read a file listed twice only once and take a
+  `cache` of sources already loaded; the pipeline reads a fragment file once for peaks and
+  signal.
 
 ## 0.1.0 (2026-10-23)
 

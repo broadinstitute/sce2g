@@ -71,3 +71,92 @@ def test_without_groups(fragments):
 def test_unknown_flavor(fragments):
     with pytest.raises(ValueError, match="flavor"):
         signal.read_fragments(fragments[0], flavor="reads")
+
+
+def test_nan_groups_are_ignored(fragments):
+    path, frags = fragments
+    groups = pd.Series({"AAA": "c1", "CCC": np.nan, "GGG": None, "TTT": "c1"})
+    counts = signal.count_fragments(path, REGIONS, groups=groups, flavor="fragment")
+    assert list(counts.columns) == ["c1"]
+    sub = frags[frags["barcode"].isin(["AAA", "TTT"])]
+    np.testing.assert_array_equal(counts["c1"].to_numpy(), brute(sub, "fragment"))
+
+
+def test_categorical_groups(fragments):
+    path, _ = fragments
+    groups = GROUPS.astype("category")
+    expected = signal.count_fragments(path, REGIONS, groups=GROUPS)
+    pd.testing.assert_frame_equal(signal.count_fragments(path, REGIONS, groups=groups), expected)
+
+
+def test_read_codes_across_chunks(tmp_path, monkeypatch):
+    import pyarrow.csv as pacsv
+
+    rng = np.random.default_rng(1)
+    n = 2000
+    table = pd.DataFrame(
+        {
+            "chr": np.where(np.arange(n) < n // 2, "chr2", rng.choice(["chr1", "chrX"], n)),
+            "start": rng.integers(0, 10_000, n),
+            "barcode": rng.choice(["AAA", "CCC", "GGG"], n),
+        }
+    )
+    table.insert(2, "end", table["start"] + 50)
+    path = tmp_path / "fragments.tsv"
+    table.to_csv(path, sep="\t", header=False, index=False)
+    options = pacsv.ReadOptions
+    monkeypatch.setattr(pacsv, "ReadOptions", lambda **kw: options(**kw | {"block_size": 4096}))
+    frags = signal.Fragments.read(path)
+    assert frags.starts.dtype == np.int32
+    assert list(frags.chroms) == list(pd.unique(table["chr"]))
+    assert (frags.chroms[frags.chrom_codes] == table["chr"]).all()
+    assert (frags.barcodes[frags.barcode_codes] == table["barcode"]).all()
+    np.testing.assert_array_equal(frags.ends, table["end"])
+
+
+def test_positions_beyond_int32(tmp_path):
+    path = tmp_path / "fragments.tsv"
+    path.write_text("chr1\t3000000000\t3000000100\tAAA\t1\n")
+    frags = signal.Fragments.read(path, barcodes=False)
+    assert frags.starts.dtype == np.int64
+    assert frags.barcodes is None
+    assert frags.starts[0] == 3_000_000_000
+
+
+def test_abc_reads_near_int32_limit(tmp_path):
+    path = tmp_path / "fragments.tsv"
+    path.write_text("chr1\t2000000000\t2000000101\tAAA\t1\n")
+    reads = signal.read_fragments(path)["all"]
+    assert reads.starts["chr1"].dtype == np.int32
+    assert reads.starts["chr1"].tolist() == [2_000_000_000, 2_000_000_051]
+    assert reads.ends["chr1"].tolist() == [2_000_000_050, 2_000_000_101]
+
+
+@pytest.mark.parametrize("flavor", signal.FLAVORS)
+def test_unsorted_file_and_fragments_input(tmp_path, fragments, flavor):
+    _, frags = fragments
+    frags = frags.assign(chr=np.where(np.arange(len(frags)) % 3 == 0, "chr2", "chr1"))
+    shuffled = frags.sample(frac=1, random_state=0)
+    unsorted = tmp_path / "unsorted_fragments.tsv"
+    shuffled[["chr", "start", "end", "barcode"]].to_csv(
+        unsorted, sep="\t", header=False, index=False
+    )
+    regions = pd.concat([REGIONS, REGIONS.assign(chr="chr2")], ignore_index=True)
+    counts = signal.count_fragments(unsorted, regions, groups=GROUPS, flavor=flavor)
+    loaded = signal.Fragments.read(unsorted)
+    same = signal.count_fragments(loaded, regions, groups=GROUPS, flavor=flavor)
+    pd.testing.assert_frame_equal(counts, same)
+    for group, barcodes in (("c1", ["AAA", "CCC"]), ("c2", ["GGG"])):
+        sub = frags[frags["barcode"].isin(barcodes)]
+        for chrom, rows in ((c, regions["chr"] == c) for c in ("chr1", "chr2")):
+            expected = brute(sub[sub["chr"] == chrom], flavor)
+            np.testing.assert_array_equal(counts.loc[rows, group].to_numpy(), expected)
+
+
+def test_load_all_reads_each_file_once(monkeypatch):
+    calls = []
+    monkeypatch.setattr(signal, "load", lambda p: calls.append(p) or p)
+    cache = {"b.bam": "cached"}
+    out = signal.load_all({"DHS": ["a.bam", "b.bam"], "H3K27ac": ["a.bam"]}, cache)
+    assert calls == ["a.bam"]
+    assert out == {"DHS": ["a.bam", "cached"], "H3K27ac": ["a.bam"]}

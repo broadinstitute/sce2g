@@ -65,3 +65,11 @@ Counts for any regions, without running ABC:
 counts = abc.signal.count_fragments("fragments.tsv.gz", regions, groups=groups, flavor="insertion")
 counts.attrs["total"]  # library size of each group
 ```
+
+To read a fragment file once and reuse it, load it as {class}`abcmodel.signal.Fragments`
+(chromosomes and barcodes as integer codes) and pass it instead of the path:
+
+```python
+frags = abc.signal.Fragments.read("fragments.tsv.gz")
+counts = abc.signal.count_fragments(frags, regions, groups=groups, flavor="insertion")
+```

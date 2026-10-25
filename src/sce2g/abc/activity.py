@@ -18,12 +18,17 @@ NORMALIZED = {"DHS": "normalized_dhs", "ATAC": "normalized_atac", "H3K27ac": "no
 Signals = Mapping[str, Sequence[_signal.Source]]
 
 
-def load_signals(paths: Mapping[str, Sequence[io.PathLike]]) -> dict[str, list[_signal.Source]]:
-    """Load signal files per assay, ordered H3K27ac, ATAC, DHS, then other assays."""
+def load_signals(
+    paths: Mapping[str, Sequence[io.PathLike]], cache: dict[str, _signal.Source] | None = None
+) -> dict[str, list[_signal.Source]]:
+    """Load signal files per assay, ordered H3K27ac, ATAC, DHS, then other assays.
+
+    ``cache`` holds sources already loaded, see :func:`abcmodel.signal.load_all`.
+    """
     order = ["H3K27ac", "ATAC", "DHS"]
     ordered = {a: paths[a] for a in order if paths.get(a)}
     ordered.update({a: f for a, f in paths.items() if a not in order and f})
-    return _signal.load_all(ordered)
+    return _signal.load_all(ordered, cache)
 
 
 def quantify(regions: pd.DataFrame, signals: Signals) -> pd.DataFrame:
