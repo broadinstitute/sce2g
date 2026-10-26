@@ -57,6 +57,7 @@ ELEMENTS = {
     "activity_base": "element_activity",
     "activity_base_no_qnorm": None,
     "cellType": None,
+    "CellType": None,
 }
 GENES = {
     "name": "gene_name",
@@ -67,6 +68,7 @@ GENES = {
     "Expression.quantile": "gene_expression_quantile",
     "is_ue": "gene_is_ubiquitous",
     "cellType": None,
+    "CellType": None,
     "PromoterActivityQuantile": "promoter_activity_quantile",
     "isExpressed": "gene_is_expressed",
     "symbol": None,
@@ -158,7 +160,9 @@ def rename(df: pd.DataFrame, table: str = "pairs") -> pd.DataFrame:
         df = df.drop(columns="powerlaw.Score", errors="ignore")
         df = df.rename(columns={"powerlaw_contact": "hic_contact_pl_scaled_adj"})
     names = {c: column(c, table) for c in df.columns}
-    return df[[c for c, new in names.items() if new is not None]].rename(columns=names)
+    kept = pd.Series({c: new for c, new in names.items() if new is not None})
+    kept = kept[~kept.duplicated()]  # e.g. normalized_atac and normalizedATAC_enh
+    return df[list(kept.index)].rename(columns=dict(kept))
 
 
 def convert_table(source: str | Path, target: str | Path, table: str) -> Path:
@@ -168,18 +172,57 @@ def convert_table(source: str | Path, target: str | Path, table: str) -> Path:
 
 
 def convert_model(source: str | Path, target: str | Path) -> Path:
-    """Write a legacy-named model directory (``feature_table.tsv``, ``model.json``) with sce2g names."""
+    """Write a legacy scE2G model directory as an sce2g model directory.
+
+    ``source`` holds ``feature_table.tsv``, ``qnorm_reference.tsv.gz`` and either the legacy
+    scikit-learn pickles (``model.pkl``, ``cv_models/model_test_<chr>.pkl``,
+    ``score_threshold_<t>``, ``tpm_threshold_<t>``; reading them needs scikit-learn) or their
+    coefficients in ``model.json``.
+    """
     source, target = Path(source), Path(target)
     target.mkdir(parents=True, exist_ok=True)
     table = feature_table(pd.read_csv(source / "feature_table.tsv", sep="\t"))
     table.to_csv(target / "feature_table.tsv", sep="\t", index=False)
-    spec = json.loads((source / "model.json").read_text())
+    if (source / "model.json").exists():
+        spec = json.loads((source / "model.json").read_text())
+    elif (source / "model.pkl").exists():
+        spec = _pickled_model(source)
+    else:
+        raise FileNotFoundError(f"{source}: no model.pkl or model.json")
     spec["feature_names_in"] = [_feature(f) for f in spec["feature_names_in"]]
     for cv in spec["cv"].values():
         cv["feature_names_in"] = [_feature(f) for f in cv["feature_names_in"]]
     (target / "model.json").write_text(json.dumps(spec, indent=1) + "\n")
     shutil.copyfile(source / "qnorm_reference.tsv.gz", target / "qnorm_reference.tsv.gz")
     return target
+
+
+def _pickled_model(source: Path) -> dict:
+    def coefficients(path: Path) -> dict:
+        import pickle
+
+        with open(path, "rb") as f:
+            model = pickle.load(f)
+        return {
+            "coef": [float(c) for c in model.coef_[0]],
+            "intercept": float(model.intercept_[0]),
+            "feature_names_in": [str(n) for n in getattr(model, "feature_names_in_", [])],
+        }
+
+    score = next(source.glob("score_threshold_*")).name.removeprefix("score_threshold_")
+    tpm = next(source.glob("tpm_threshold_*"), None)
+    return {
+        "name": source.name,
+        "source": str(source),
+        "epsilon": 0.01,
+        "score_threshold": float(score),
+        "tpm_threshold": float(tpm.name.removeprefix("tpm_threshold_")) if tpm else 0.0,
+        **coefficients(source / "model.pkl"),
+        "cv": {
+            p.stem.removeprefix("model_test_"): coefficients(p)
+            for p in sorted((source / "cv_models").glob("model_test_*.pkl"))
+        },
+    }
 
 
 def feature_table(table: pd.DataFrame) -> pd.DataFrame:

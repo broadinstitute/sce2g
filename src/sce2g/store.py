@@ -3,9 +3,10 @@
 A store is a results folder (see :mod:`sce2g.outputs`) with:
 
 - ``pairs.parquet``: the element-gene pairs (one row each) with the ABC columns;
-- ``elements.parquet``, ``genes.parquet`` and ``tss.parquet``: the candidate elements, the genes
-  (with their classes and, with RNA, their RNA metrics) and the TSS regions, so new predictors
-  run without recomputing peaks, ABC or Kendall;
+- ``elements.parquet``, ``genes.parquet``, ``tss.parquet`` and, with RNA, ``kendall.parquet``:
+  the candidate elements, the genes (with their classes and, with RNA, their RNA metrics), the
+  TSS regions and the peak-gene Kendall correlations, so new predictors run without recomputing
+  peaks, ABC or Kendall;
 - ``features/<name>.parquet``: the columns of one predictor, or of one table added with
   :meth:`Store.add_features`, in the row order of ``pairs.parquet``;
 - ``provenance.json``: where the pairs come from, the chromosome sizes, and the version and
@@ -30,8 +31,8 @@ from sce2g import features, outputs, predictors
 from sce2g.abc import _intervals
 from sce2g.features import GENE
 
-TABLES = ("elements", "genes", "tss")
-ARC = (predictors.arc_e2g, predictors.expression)  # computed when the store is made
+TABLES = ("elements", "genes", "tss", "kendall")
+KENDALL = ["chr", "start", "end", "peak_id", "gene_name", GENE, "kendall"]
 
 
 class Store:
@@ -45,18 +46,30 @@ class Store:
     def create(cls, root, inputs: predictors.Inputs, source: Mapping[str, object]) -> Store:
         """Write the pairs and inputs of a cluster; ``source`` describes where they come from.
 
-        With RNA data (``inputs.arc``), the Kendall, ARC-E2G and RNA columns are computed and
-        saved too, as the ARC table itself is not kept.
+        An existing store in ``root`` is replaced: its computed columns and added tables are
+        removed (with a warning for added tables, which are not recomputed).
         """
         store = cls(root)
+        if (store.root / "provenance.json").exists():
+            added = list(store.provenance.get("added", {}))
+            if added:
+                warnings.warn(
+                    f"{root}: removing the added tables {added}; add them again", stacklevel=2
+                )
+            for path in (store.root / "features").glob("*.parquet"):
+                path.unlink()
         (store.root / "features").mkdir(parents=True, exist_ok=True)
         pairs = outputs.pairs(inputs.pairs.reset_index(drop=True))
         pairs.to_parquet(store.root / "pairs.parquet", compression="zstd")
         for name in TABLES:
             table = getattr(inputs, name)
-            if table is not None:
-                path = store.root / f"{name}.parquet"
-                table.reset_index(drop=True).to_parquet(path, compression="zstd")
+            path = store.root / f"{name}.parquet"
+            if table is None:
+                path.unlink(missing_ok=True)
+                continue
+            if name == "kendall":
+                table = table[KENDALL]
+            table.reset_index(drop=True).to_parquet(path, compression="zstd")
         provenance = {
             "sce2g": sce2g.__version__,
             "source": dict(source),
@@ -65,9 +78,6 @@ class Store:
         }
         store._write_provenance(provenance)
         store._inputs = predictors.Inputs(**{**inputs.__dict__, "pairs": pairs})
-        if inputs.arc is not None:
-            store.features([c for module in ARC for c in module.COLUMNS])
-        store._inputs.arc = None
         return store
 
     @property
@@ -94,7 +104,8 @@ class Store:
         """The ``columns`` for every pair, computing only those missing or out of date.
 
         Columns added with :meth:`add_features` are read as they are; the others come from the
-        predictors, with ``params`` passed to those that take them.
+        predictors, with ``params`` passed to those that take them (default: the parameters
+        their columns were computed with, else the predictor defaults).
         """
         provenance = self.provenance
         added = {
@@ -107,15 +118,16 @@ class Store:
             raise ValueError(f"no predictor or added table provides {unknown}")
         for module in dict.fromkeys(predictors.REGISTRY[c] for c in wanted):
             name = module.__name__.rsplit(".", 1)[-1]
-            used = {k: (params or {}).get(k, v) for k, v in module.PARAMS.items()}
-            entry = {"version": module.VERSION, "params": used}
-            path = self.root / "features" / f"{name}.parquet"
             cached = provenance["features"].get(name)
+            used = self._params(module, params)
+            entry = self._entry(module, params)
+            path = self.root / "features" / f"{name}.parquet"
             if not getattr(module, "CACHE", True):
-                table = module.compute(self.inputs(), **used)
-            elif not path.exists() or cached is None or {k: cached[k] for k in entry} != entry:
-                table = module.compute(self.inputs(), **used)
+                table = module.compute(self._inputs_for(module, params), **used)
+            elif not path.exists() or cached is None or {k: cached.get(k) for k in entry} != entry:
+                table = module.compute(self._inputs_for(module, params), **used)
                 table.to_parquet(path, compression="zstd")
+                provenance = self.provenance  # used columns may have just been recorded
                 provenance["features"][name] = {**entry, "columns": list(table.columns)}
                 self._write_provenance(provenance)
             else:
@@ -130,15 +142,41 @@ class Store:
                 )[column].to_numpy()
         return out[[c for c in columns if c in out]]
 
+    def _params(self, module, params: Mapping[str, object] | None) -> dict:
+        """Parameters of ``module``: given, else recorded, else its defaults."""
+        name = module.__name__.rsplit(".", 1)[-1]
+        recorded = self.provenance["features"].get(name, {}).get("params", {})
+        return {k: (params or {}).get(k, recorded.get(k, v)) for k, v in module.PARAMS.items()}
+
+    def _entry(self, module, params: Mapping[str, object] | None) -> dict:
+        """Version and parameters of ``module`` and of the predictors whose columns it uses."""
+        entry = {"version": module.VERSION, "params": self._params(module, params)}
+        used = dict.fromkeys(predictors.REGISTRY[c] for c in predictors.uses(module))
+        if used:
+            entry["uses"] = {m.__name__.rsplit(".", 1)[-1]: self._entry(m, params) for m in used}
+        return entry
+
+    def _inputs_for(self, module, params: Mapping[str, object] | None) -> predictors.Inputs:
+        """The inputs, with the columns ``module`` uses added to the pairs."""
+        columns = (
+            self.features(predictors.uses(module), params) if predictors.uses(module) else None
+        )
+        return predictors.with_uses(self.inputs(), module, columns)
+
     def table(
         self, feature_table: pd.DataFrame, params: Mapping[str, object] | None = None
     ) -> pd.DataFrame:
         """Pairs with the core columns and the features of a model's ``feature_table``."""
-        pairs = pd.read_parquet(self.root / "pairs.parquet")
-        cols = features.input_columns(feature_table)
-        core = [c for c in features.CORE if c in pairs and c not in cols]
-        merged = pd.concat([pairs[core], self.features(cols, params)], axis=1)
+        merged = self.inputs_table(features.input_columns(feature_table), params)
         return features.final_features(merged, feature_table)
+
+    def inputs_table(
+        self, columns: Sequence[str], params: Mapping[str, object] | None = None
+    ) -> pd.DataFrame:
+        """Pairs with the core columns and the predictor (or added) ``columns``."""
+        pairs = pd.read_parquet(self.root / "pairs.parquet")
+        core = [c for c in features.CORE if c in pairs and c not in columns]
+        return pd.concat([pairs[core], self.features(columns, params)], axis=1)
 
     def add_features(
         self,

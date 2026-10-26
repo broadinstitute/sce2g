@@ -13,7 +13,7 @@ COLUMNS = (
     "contact",
 )  # fmt: skip
 NEEDS = ("pairs",)
-VERSION = 2
+VERSION = 3
 AGGREGATE = dict.fromkeys(COLUMNS, "mean") | {"abc_score": "sum"}
 FILL = dict.fromkeys(COLUMNS, 0)
 PARAMS = {}

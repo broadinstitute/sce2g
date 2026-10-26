@@ -132,9 +132,6 @@ def read_samples(path: PathLike) -> list[ClusterSpec]:
     def file(value: str | None) -> Path | None:
         return root / value if value else None
 
-    def model(value: str) -> str:
-        return str(root / value) if (root / value).is_dir() else value
-
     return [
         ClusterSpec(
             name=row["sample"],
@@ -144,10 +141,16 @@ def read_samples(path: PathLike) -> list[ClusterSpec]:
             hic_resolution=int(row["hic_resolution"]) if row.get("hic_resolution") else None,
             tss=file(row.get("tss")),
             genes=file(row.get("genes")),
-            models=[model(m) for m in row.get("models", "").split(",") if m],
+            models=model_list(row.get("models", ""), root),
         )
         for row in table.to_dict("records")
     ]
 
 
 SAMPLE_COLUMNS = ("rna", "hic", "hic_resolution", "tss", "genes", "models")
+
+
+def model_list(value, root: Path) -> list[str]:
+    """Model names or directories (relative to ``root``), from a list or comma-separated text."""
+    items = value.split(",") if isinstance(value, str) else list(value)
+    return [str(root / m) if (root / m).is_dir() else m for m in items if m]

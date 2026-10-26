@@ -26,8 +26,8 @@ PathLike = str | os.PathLike
 class Reads:
     """Read intervals per chromosome, sorted for overlap counting.
 
-    ``starts`` and ``ends`` are sorted independently; ``name`` is used in column names and
-    ``total`` is the library size for RPM normalization.
+    ``starts`` and ``ends`` are sorted independently; ``name`` labels the source (a file or a
+    cell group) and ``total`` is the library size for RPM normalization.
     """
 
     name: str
@@ -513,15 +513,6 @@ def _fragment_source(name, chroms, starts, ends, flavor) -> Source:
     codes, labels = pd.factorize(chroms)
     labels = np.asarray(labels, dtype=object)
     return _source(name, Fragments(name, codes, labels, starts, ends), flavor)
-
-
-def _read_fragment_table(path, groups):
-    """Chromosomes, starts, ends, group codes and group labels (as used by sce2g)."""
-    frags = Fragments.read(path, barcodes=groups is not None)
-    chroms = frags.chroms[frags.chrom_codes]
-    if groups is None:
-        return chroms, frags.starts, frags.ends, np.zeros(len(frags), np.int64), ["all"]
-    return chroms, frags.starts, frags.ends, *frags.group_codes(groups)
 
 
 def _in_range(sorted_positions: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:

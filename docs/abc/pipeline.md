@@ -90,14 +90,18 @@ results/<sample>/
   elements.parquet         candidate elements with signal, class and activity
   genes.parquet            genes with gene-body and promoter signal and expression
   pairs.parquet            all element-gene pairs within 5 Mb with distance, contact, ABC score
-  links.tsv.gz             pairs above the threshold
-  links.bedpe.gz           the same links for genome browsers
+  tss.parquet              TSS regions, for predictors
+  features/                predictor columns (feature store)
+  links/abc.tsv.gz         pairs above the threshold
+  links/abc.bedpe.gz       the same links for genome browsers
   qc.tsv.gz                peak, element, read and link statistics
-  provenance.json          sce2g version, inputs, settings and threshold
+  provenance.json          sce2g version, inputs, settings, threshold, chromosome sizes
 results/Reference/         gene files built from gencode
 ```
 
-`pairs.parquet` holds every pair once, expressed or not (`gene_is_expressed`). The legacy
+`pairs.parquet` holds every pair once, expressed or not (`gene_is_expressed`). The folder is a
+feature store like those of `sce2g run` ({doc}`/predictors`): predictors and added scores are
+computed from it. The legacy
 variant-overlap table, gene statistics and BED files are made with `sce2g export` (see
 {doc}`/pipeline`), and the QC plots with {func}`sce2g.abc.pl.qc_report`.
 

@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from sce2g import legacy as names
-from sce2g import model, reference
+from sce2g import model, outputs, reference
 from tests import legacy_reference as legacy
 
 MODELS = reference.data_dir() / "models"
@@ -75,7 +75,7 @@ def test_threshold_and_bedpe_match_legacy(tmp_path, self_promoter):
     want = legacy.threshold_predictions(old, 0.177, "E2G.Score.qnorm", self_promoter)
     pd.testing.assert_frame_equal(got, names.rename(want), check_like=True)
     legacy.write_connections_bedpe_format(want, tmp_path / "x.bedpe", "E2G.Score.qnorm")
-    model.to_bedpe(got, "e2g_score_qnorm").to_csv(
-        tmp_path / "y.bedpe", sep="\t", header=False, index=False
-    )
+    bedpe = outputs.bedpe(got, "e2g_score_qnorm")
+    bedpe["name"] = got["gene_name"] + "_" + got["element_id"]  # legacy names
+    bedpe.to_csv(tmp_path / "y.bedpe", sep="\t", header=False, index=False)
     assert (tmp_path / "x.bedpe").read_text() == (tmp_path / "y.bedpe").read_text()

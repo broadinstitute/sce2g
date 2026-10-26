@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from sce2g import arc, elements, features, kendall, matrix, model, predictors, rna
+from sce2g import elements, features, kendall, matrix, model, predictors, rna
 from sce2g import reference as _reference
 from sce2g.abc import io
 from sce2g.abc import signal as _signal
@@ -24,12 +24,10 @@ class Result:
     """Everything computed for a cluster."""
 
     abc: elements.ABC
-    features: pd.DataFrame
     predictions: dict[str, pd.DataFrame]
     thresholded: dict[str, pd.DataFrame]
     genes: pd.DataFrame | None = None
     kendall: pd.DataFrame | None = None
-    arc: pd.DataFrame | None = None
     cells: list[str] = field(default_factory=list)
     fragment_count: int = 0
     umi_count: int = 0
@@ -87,7 +85,8 @@ def cluster(
     hic
         Hi-C contacts (:class:`sce2g.abc.contact.HiC`); without them contact is the powerlaw.
     cv
-        Also compute held-out-chromosome scores (``e2g_score_cv``).
+        Also compute held-out-chromosome scores (``e2g_score_cv``); implied by a
+        ``score_column`` starting with ``e2g_score_cv``.
     tss_anchor
         Element position that ``n_tss_between`` counts from (see
         :func:`sce2g.predictors.n_tss_between.count`).
@@ -100,7 +99,7 @@ def cluster(
         Directory for MACS3 files and number of threads.
     """
     ref = _reference.load()
-    sizes = chrom_sizes or io.read_chrom_sizes(_reference.load().chrom_sizes)
+    sizes = chrom_sizes or io.read_chrom_sizes(ref.chrom_sizes)
     genes = genes if genes is not None else io.read_genes(ref.genes)
     tss = tss if tss is not None else io.read_bed(ref.tss)
     gene_classes = (
@@ -108,11 +107,11 @@ def cluster(
     )
     gene_classes = features.gene_classes_by_id(gene_classes, genes)
     loaded = [m if isinstance(m, model.Model) else model.Model.load(m) for m in models]
-    needs_rna = [features.uses_rna(m.features) for m in loaded]
     if rna_counts is None:
-        loaded = [m for m, uses in zip(loaded, needs_rna, strict=True) if not uses]
+        loaded = [m for m in loaded if not features.uses_rna(m.scoring_table)]
         if not loaded:
             raise ValueError("all models need RNA counts")
+    cv = cv or score_column.startswith(f"{model.SCORE}_cv")
     fragments_source = fragments if not isinstance(fragments, elements.Fragments) else "in memory"
     if not isinstance(fragments, elements.Fragments):
         fragments = elements.read_fragments(fragments, sizes)
@@ -121,15 +120,14 @@ def cluster(
         cluster_peaks=peaks, hic=hic, workdir=workdir, threads=threads,
     )  # fmt: skip
     pred = abc.pred[abc.pred["gene_is_expressed"].astype(bool)]
-    table = features.combine_feature_tables([m.feature_table for m in loaded])
     classes = [c for c in predictors.gene_classes.COLUMNS if c in gene_classes]
     gene_table = abc.genes.merge(gene_classes[[GENE, *classes]], on=GENE, how="left")
     inputs = predictors.Inputs(
         pred.reset_index(drop=True), elements=abc.enhancers, tss=tss, chrom_sizes=sizes,
         genes=gene_table,
     )  # fmt: skip
-    result = Result(abc, pd.DataFrame(), {}, {}, fragment_count=len(fragments))
-    if any(features.uses_rna(m.features) for m in loaded):
+    result = Result(abc, {}, {}, fragment_count=len(fragments))
+    if any(features.uses_rna(m.scoring_table) for m in loaded):
         counts = rna_counts_of(rna_counts)
         cells = list(counts.cells)
         if not rna_cells_only:
@@ -151,13 +149,13 @@ def cluster(
         gene_table["gene_is_in_rna"] = gene_table["rna_tpm"].notna()
         inputs.genes = gene_table
         result.umi_count = int(used.matrix.sum())
-        result.arc = arc.arc_predictions(pred, result.kendall)
         result.cells = cells
-        inputs.arc = result.arc
+        inputs.kendall = result.kendall
     result.genes = gene_table
     params = {"anchor": tss_anchor}
+    columns = features.union([m.scoring_table for m in loaded])
     if store is None:
-        result.features = features.table(inputs, table, params)
+        table = features.inputs_table(inputs, columns, params)
     else:
         source = {
             "cluster": name,
@@ -165,9 +163,9 @@ def cluster(
             "peaks": "given" if peaks is not None else "MACS3",
             "hic": None if hic is None else str(getattr(hic, "path", hic)),
         }
-        result.features = Store.create(store, inputs, source).table(table, params)
+        table = Store.create(store, inputs, source).inputs_table(columns, params)
     for m in loaded:
-        scored = model.predict(result.features, m, cv=cv)
+        scored = model.predict(features.final_features(table, m.scoring_table), m, cv=cv)
         result.predictions[m.name] = scored
         result.thresholded[m.name] = model.threshold(scored, m.score_threshold, score_column)
     return result
@@ -211,6 +209,9 @@ def groups(
             "out of ABC; give their groups in fragment_groups",
             stacklevel=2,
         )
+    unknown = [n for n in names or () if n not in set(labels)]
+    if unknown:
+        raise ValueError(f"groups without fragments: {unknown}")
     rows = dict(zip(labels, _signal._split(codes, len(labels)), strict=True))
     del codes
     if rna is not None:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import itertools
 import operator
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -34,7 +33,8 @@ def load_signals(
 def quantify(regions: pd.DataFrame, signals: Signals, entity: str) -> pd.DataFrame:
     """Add reads, RPM, RPKM and RPM and RPKM quantiles per assay, as ``<entity>_<assay>_<measure>``.
 
-    Reads are summed over the files of an assay, RPM and RPKM averaged.
+    Reads are summed over the files of an assay, RPM and RPKM averaged. Regions without reads
+    have quantile 0.
     """
     out = regions.copy()
     n = float(len(out))
@@ -50,9 +50,9 @@ def quantify(regions: pd.DataFrame, signals: Signals, entity: str) -> pd.DataFra
             rpkm = rpkm + 1e3 * rpm_file / length
         out[f"{prefix}_reads"] = reads
         out[f"{prefix}_rpm"] = rpm / len(sources)
-        out[f"{prefix}_rpm_quantile"] = _rank(out[f"{prefix}_rpm"]) / n
+        out[f"{prefix}_rpm_quantile"] = _zero_without_signal(_rank(rpm) / n, reads)
         out[f"{prefix}_rpkm"] = rpkm / len(sources)
-        out[f"{prefix}_rpkm_quantile"] = _rank(out[f"{prefix}_rpkm"]) / n
+        out[f"{prefix}_rpkm_quantile"] = _zero_without_signal(_rank(rpkm) / n, reads)
     return out
 
 
@@ -131,9 +131,11 @@ def genes(
     quantile = 0.0001 + out[f"promoter_{accessibility.lower()}_rpkm_quantile"]
     if "promoter_h3k27ac_rpkm_quantile" in out:
         quantile = (0.0001 + out["promoter_h3k27ac_rpkm_quantile"]) * quantile
-    out["promoter_activity_quantile"] = quantile.rank(
-        method="average", na_option="top", ascending=True, pct=True
-    )
+    rank = quantile.rank(method="average", na_option="top", ascending=True, pct=True)
+    reads = out[f"promoter_{accessibility.lower()}_reads"]
+    if "promoter_h3k27ac_reads" in out:
+        reads = reads * out["promoter_h3k27ac_reads"]
+    out["promoter_activity_quantile"] = _zero_without_signal(rank.to_numpy(), reads)
     return out
 
 
@@ -207,7 +209,8 @@ def classify(
 def normalize(elements: pd.DataFrame, reference: pd.DataFrame | io.PathLike | None) -> pd.DataFrame:
     """Quantile-normalize assay RPMs to a reference, separately for promoters and the rest.
 
-    Adds ``element_<assay>_normalized``; without a reference it equals the RPM. The reference has
+    Adds ``element_<assay>_normalized``; without a reference it equals the RPM, and elements
+    without reads get 0. The reference has
     ``element_class`` (``promoter``, ``nonpromoter``), ``rank`` and ``<assay>_rpm`` columns; ATAC
     uses ``dhs_rpm`` when it has no ``atac_rpm``.
     """
@@ -220,6 +223,11 @@ def normalize(elements: pd.DataFrame, reference: pd.DataFrame | io.PathLike | No
     if not isinstance(reference, pd.DataFrame):
         reference = pd.read_csv(reference, sep="\t")
     reference = reference.copy()
+    if "element_class" not in reference:
+        raise ValueError(
+            "the qnorm reference needs element_class, rank and <assay>_rpm columns; "
+            "convert a legacy reference with sce2g.legacy.convert_table(source, target, 'qnorm')"
+        )
     is_promoter = (out["element_class"] == "promoter").to_numpy()
     for assay in assays:
         col = f"{assay.lower()}_rpm"
@@ -228,11 +236,12 @@ def normalize(elements: pd.DataFrame, reference: pd.DataFrame | io.PathLike | No
         for group, rows in (("promoter", is_promoter), ("nonpromoter", ~is_promoter)):
             ref = reference[reference["element_class"] == group]
             n = int(rows.sum())
-            quantile = _rank(out.loc[rows, f"element_{assay.lower()}_rpm"]) / n
+            rpm = out.loc[rows, f"element_{assay.lower()}_rpm"]
+            quantile = _rank(rpm) / n
             values = _interp_extrapolate(
                 ref["rank"].to_numpy(float), ref[col].to_numpy(float), (1 - quantile) * n
             )
-            out.loc[rows, NORMALIZED[assay]] = np.clip(values, 0, None)
+            out.loc[rows, NORMALIZED[assay]] = _zero_without_signal(np.clip(values, 0, None), rpm)
     return out
 
 
@@ -261,8 +270,8 @@ def expressed(
 
 
 def read_expression_tables(paths: Sequence[io.PathLike]) -> list[pd.Series]:
-    """Read expression tables, named after their files."""
-    return [io.read_expression(p).rename(Path(p).name) for p in paths]
+    """Read expression tables."""
+    return [io.read_expression(p) for p in paths]
 
 
 def _check_accessibility(accessibility: str, signals: Signals) -> None:
@@ -281,6 +290,11 @@ def _by_gene(genes: pd.DataFrame, table: pd.Series) -> np.ndarray:
     missing = values.isna() & ~genes["gene_id"].isin(by_id.index)
     values[missing] = genes.loc[missing, "gene_name"].map(table).astype(float)
     return values.to_numpy()
+
+
+def _zero_without_signal(values: np.ndarray, signal) -> np.ndarray:
+    """``values``, 0 where ``signal`` is 0 (no reads)."""
+    return np.where(np.asarray(signal) == 0, 0.0, values)
 
 
 def _rank(values) -> np.ndarray:

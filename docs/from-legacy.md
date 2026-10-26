@@ -29,6 +29,9 @@ Each fix is described with the problem, its effect on the example data and the f
 - **Expression of the wrong gene in ARC-E2G.** R's partial name matching gave genes without RNA
   data the expression of another gene; 10,660 chr22 pairs of 69 genes, and all 51 multiome links
   of legacy that sce2g does not make.
+- **RNA metrics only for genes with a Kendall correlation.** Expressed genes without one got RNA
+  metrics of 0 and lost their links to the TPM threshold; the RNA metrics now come from the RNA
+  matrix for every gene.
 - **`numTSSEnhGene` counted TSSs inside the element.** Now counted from the element midpoint
   (`n_tss_between`, `tss_anchor="midpoint"`).
 - **Closed-interval overlaps.** Touching intervals counted as overlapping in peak-gene pairing,
@@ -40,6 +43,9 @@ Each fix is described with the problem, its effect on the example data and the f
   value was missing; now aggregates of the available values.
 - **`ABC.Denominator` was the inverse of the denominator.** `abc_denominator` is now the sum of
   the ABC numerators of the gene (not used by the v3 models).
+- **Activity without reads.** Quantile normalization gave elements and promoters without reads
+  an activity above 0, and self-promoters scored 1 even without activity; both are now 0. Few
+  peaks have no reads (genome-wide K562 scATAC: 1 of 109,401 links changes).
 - **ABC steps**: the first ubiquitously expressed gene was dropped, tagAlign and bigWig library
   sizes, `sort -nr` peak ranking, chromosome-end clipping, gene statistics computed on thresholded
   pairs, threshold lookups, and the other fixes in {doc}`abc/legacy-differences`.
@@ -56,7 +62,16 @@ Each fix is described with the problem, its effect on the example data and the f
 - `predict.groups` uses all fragments of a group for ABC; the RNA cells are only used for the
   Kendall correlations.
 - Thresholded links are always written as bedpe (`links/<model>.bedpe.gz`); `IGV_dir` and
-  `make_IGV_tracks` are gone.
+  `make_IGV_tracks` are gone. Links are named `<gene_name>|<element_id>` in both pipelines
+  (legacy scE2G: `<gene>_<element>`, legacy ABC: `<gene>|<chr>:<start>-<end>`).
+- `overlapping_promoters` and `overlapping_genes` (legacy `promoterSymbol`, `genicSymbol`) list
+  Ensembl IDs, not gene symbols.
+- `qc.tsv.gz` columns follow the naming rules: `sample`, `model`, `n_fragments`, `n_cells`,
+  `n_umis`, and `n_distal_links`, `n_distal_elements`, `n_distal_genes`,
+  `mean_genes_per_distal_element`, `mean_distal_elements_per_gene`, `mean_distal_distance`,
+  `mean_distal_element_width` for the links without promoters (legacy `n_enh_gene_links`,
+  `n_enh_elements`, `n_genes_with_enh`, `mean_genes_per_enh`, `mean_enh_per_gene`,
+  `mean_dist_to_tss`, `mean_enh_width`).
 
 ## Files
 
@@ -70,7 +85,7 @@ scE2G, per cluster:
 | `Predictions/EnhancerPredictionsAllPutative*.tsv.gz` | `pairs.parquet` |
 | `Kendall/Pairs.Kendall.tsv.gz` | `kendall.parquet` (RNA metrics in `genes.parquet`) |
 | `Kendall/gene_expression_metrics.tsv.gz` | `genes.parquet` |
-| `ARC/EnhancerPredictionsAllPutative_ARC.tsv.gz` | `pairs.parquet` and `features/arc_e2g.parquet` |
+| `ARC/EnhancerPredictionsAllPutative_ARC.tsv.gz` | `pairs.parquet` and `features/kendall.parquet` and `features/arc_e2g.parquet` (computed from `kendall.parquet`) |
 | `genomewide_features.tsv.gz` | `features/`; `sce2g export ... features -m <model>` |
 | `<model>/scE2G_predictions.tsv.gz` | `scores/<model>.parquet`; `sce2g export ... predictions -m <model>` |
 | `<model>/scE2G_predictions_threshold<t>.tsv.gz` | `links/<model>.tsv.gz` |
@@ -87,8 +102,8 @@ ABC, per biosample:
 | `Neighborhoods/EnhancerList.txt`, `GeneList.txt` | `elements.parquet`, `genes.parquet` |
 | `Neighborhoods/*.bed` | `sce2g export ... elements-bed`, `genes-bed` |
 | `Predictions/EnhancerPredictionsAllPutative*.tsv.gz` | `pairs.parquet` (`gene_is_expressed` marks the expressed genes) |
-| `Predictions/EnhancerPredictionsFull_<label>.tsv`, `EnhancerPredictions_<label>.tsv` | `links.tsv.gz` |
-| `Predictions/EnhancerPredictionsFull_<label>.bedpe.gz` | `links.bedpe.gz` |
+| `Predictions/EnhancerPredictionsFull_<label>.tsv`, `EnhancerPredictions_<label>.tsv` | `links/abc.tsv.gz` |
+| `Predictions/EnhancerPredictionsFull_<label>.bedpe.gz` | `links/abc.bedpe.gz` |
 | `Predictions/GenePredictionStats_<label>.tsv` | `sce2g export ... gene-stats --threshold <t>` |
 | `Predictions/...ForVariantOverlap.shrunk150bp.tsv.gz` | `sce2g export ... variant-overlap` |
 | `Metrics/QCSummary_<label>.tsv` and per-gene tables | `qc.tsv.gz` |
@@ -267,4 +282,5 @@ ABC:
 
 The four v3 models are provided with sce2g names (`feature_table.tsv` columns `feature`, `input`,
 `second_input`, `aggregate`, `fill`, `label`). Other legacy model directories convert with
-{func}`sce2g.legacy.convert_model`, or through `sce2g convert-config`.
+{func}`sce2g.legacy.convert_model`, or through `sce2g convert-config` (reading the legacy pickles
+needs scikit-learn, `pip install sce2g[train]`).

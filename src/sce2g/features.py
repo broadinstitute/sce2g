@@ -14,34 +14,24 @@ CORE = [
     "chr", "start", "end", "element_id", "element_class", "gene_name", "gene_tss", "gene_id",
     "is_self_promoter", "is_self_genic", "distance",
 ]  # fmt: skip
-# features added for models that use RNA; the first five need RNA counts
-RNA_FEATURES = pd.DataFrame(
-    {
-        "feature": ["rna_mean_log_norm", "rna_tpm", "rna_pct_cells", "kendall", "arc_e2g_score",
-                    "abc_score", "element_atac_normalized"],
-        "aggregate": ["mean", "mean", "mean", "max", "mean", "sum", "mean"],
-        "fill": [0] * 7,
-        "label": ["Mean log normalized RNA expression", "RNA pseudobulk TPM",
-                  "RNA percent cells detected", "Kendall correlation", "ARC-E2G score",
-                  "ABC score", "ATAC signal at E"],
-    }
-).assign(input=lambda d: d["feature"], second_input=np.nan)  # fmt: skip
 
 
-def uses_rna(features: Sequence[str]) -> bool:
-    """Whether any of these features needs RNA counts."""
-    return bool(np.isin(features, RNA_FEATURES["feature"].iloc[:5]).any())
+def uses_rna(feature_table: pd.DataFrame) -> bool:
+    """Whether any feature is computed from RNA counts (RNA metrics or Kendall correlations)."""
+    from sce2g import predictors
+
+    columns = [c for c in input_columns(feature_table) if c in predictors.REGISTRY]
+    while columns:
+        module = predictors.REGISTRY[columns.pop()]
+        if module is predictors.expression or "kendall" in module.NEEDS:
+            return True
+        columns += predictors.uses(module)
+    return False
 
 
-def combine_feature_tables(tables: Sequence[pd.DataFrame]) -> pd.DataFrame:
-    """Union of model feature tables, with the scRNA features when a model uses them."""
-    out = pd.concat(tables, ignore_index=True)
-    if uses_rna(out["feature"]):
-        extra = RNA_FEATURES
-        if "abc_score" in out["feature"].to_numpy():
-            extra = extra[extra["feature"] != "abc_score"]
-        out = pd.concat([out, extra], ignore_index=True)
-    return out.drop_duplicates(ignore_index=True)
+def union(tables: Sequence[pd.DataFrame]) -> list[str]:
+    """Input columns of several feature tables."""
+    return list(dict.fromkeys(c for t in tables for c in input_columns(t)))
 
 
 def input_columns(feature_table: pd.DataFrame) -> list[str]:
@@ -75,36 +65,11 @@ def table(
     ``inputs`` is a :class:`sce2g.predictors.Inputs`; ``params`` are passed to the predictors
     (e.g. ``anchor`` of ``n_tss_between``).
     """
-    return final_features(
-        _inputs_table(inputs, input_columns(feature_table), params), feature_table
-    )
+    return final_features(inputs_table(inputs, input_columns(feature_table), params), feature_table)
 
 
-def activity_only(
-    pred: pd.DataFrame,
-    feature_table: pd.DataFrame,
-    *,
-    tss_regions: pd.DataFrame | None = None,
-    elements: pd.DataFrame | None = None,
-    chrom_sizes: Mapping[str, int] | None = None,
-    gene_classes: pd.DataFrame | None = None,
-    tss_anchor: str = "midpoint",
-) -> pd.DataFrame:
-    """Pairs with the core columns and the inputs of ``feature_table`` that need no RNA."""
-    from sce2g import predictors
-
-    inputs = predictors.Inputs(
-        pred, elements=elements, tss=tss_regions, chrom_sizes=chrom_sizes,
-        genes=gene_classes,
-    )  # fmt: skip
-    cols = [
-        c for c in input_columns(feature_table)
-        if c in predictors.REGISTRY and "arc" not in predictors.REGISTRY[c].NEEDS
-    ]  # fmt: skip
-    return _inputs_table(inputs, cols, {"anchor": tss_anchor})
-
-
-def _inputs_table(inputs, columns, params) -> pd.DataFrame:
+def inputs_table(inputs, columns: Sequence[str], params=None) -> pd.DataFrame:
+    """Pairs with the core columns and the predictor ``columns``."""
     from sce2g import predictors
 
     pairs = inputs.pairs.reset_index(drop=True)
@@ -113,34 +78,6 @@ def _inputs_table(inputs, columns, params) -> pd.DataFrame:
         predictors.Inputs(**{**inputs.__dict__, "pairs": pairs}), columns, params
     )
     return pd.concat([pairs[core], computed], axis=1)
-
-
-def add_external(
-    pred: pd.DataFrame,
-    source: pd.DataFrame,
-    columns: Mapping[str, str],
-    aggregate: Mapping[str, str],
-) -> pd.DataFrame:
-    """Add columns of ``source``, a table of element-gene pairs, to the overlapping pairs.
-
-    ``columns`` maps source columns to output names and ``aggregate`` gives the function of each
-    output column (``mean``, ``max``, ``min`` or ``sum``) over the source pairs of the same gene
-    whose element overlaps. Pairs without one get NaN.
-    """
-    keys = ["chr", "start", "end", GENE]
-    src = source[keys + list(columns)].rename(columns=dict(columns)).reset_index(drop=True)
-    ia, ib = _overlap_by_gene(pred[keys].reset_index(drop=True), src)
-    hits = pd.DataFrame({"_row": ia})
-    for col in columns.values():
-        hits[col] = src[col].to_numpy()[ib]
-    agg = aggregate_hits(hits, aggregate)
-    out = pred.copy(deep=False)
-    rows = agg.index.to_numpy()
-    for col in columns.values():
-        values = np.full(len(out), np.nan)
-        values[rows] = agg[col].to_numpy(np.float64)
-        out[col] = values
-    return out
 
 
 def aggregate_hits(hits: pd.DataFrame, aggregate: Mapping[str, str]) -> pd.DataFrame:
@@ -158,27 +95,28 @@ def gene_classes_by_id(gene_classes: pd.DataFrame, genes: pd.DataFrame) -> pd.Da
 
 
 def final_features(df: pd.DataFrame, feature_table: pd.DataFrame) -> pd.DataFrame:
-    """Interaction terms, final feature names and fill values for missing values."""
+    """The core columns of ``df`` and the features of ``feature_table``, with fill values.
+
+    Each feature is its ``input`` column, times its ``second_input`` column when it has one.
+    """
     missing = [c for c in input_columns(feature_table) if c not in df]
     if missing:
         raise ValueError(f"required feature inputs are missing: {missing}")
-    out = df.copy(deep=False)
-    second = feature_table["second_input"]
-    products = feature_table[second.notna() & (second != "")]
-    for row in products.itertuples():
-        out[row.feature] = out[row.input] * out[row.second_input]
-    single = feature_table[~feature_table["feature"].isin(products["feature"])]
-    out = out.rename(columns=dict(zip(single["input"], single["feature"], strict=True)))
-    fills = {}
-    for row in feature_table.drop_duplicates(["feature", "fill"]).itertuples():
-        if row.feature not in out:
-            continue
+    names = feature_table["feature"]
+    if names.duplicated().any():
+        raise ValueError(f"features defined twice: {sorted(set(names[names.duplicated()]))}")
+    out = df[[c for c in CORE if c in df and c not in names.to_numpy()]].copy(deep=False)
+    for row in feature_table.itertuples():
+        values = df[row.input]
+        if isinstance(row.second_input, str) and row.second_input:
+            values = values * df[row.second_input]
         if row.fill == "mean":
-            values = out[row.feature].to_numpy(np.float64)
-            fills[row.feature] = values[np.isfinite(values)].mean()
+            finite = values.to_numpy(np.float64)
+            fill = finite[np.isfinite(finite)].mean()
         else:
-            fills[row.feature] = float(row.fill)
-    return out.fillna(fills)
+            fill = float(row.fill)
+        out[row.feature] = values.fillna(fill).to_numpy()
+    return out
 
 
 def _overlap_by_gene(a: pd.DataFrame, b: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:

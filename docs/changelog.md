@@ -21,6 +21,26 @@ lists every change for users of legacy scE2G and ABC.
   its inverse); `E2G.Score.qnorm.ignoreTPM`, `CellType`, per-file signal columns and derivable
   contact columns are not written.
 - `sce2g train -f` takes results folders.
+- Each model is scored on its own feature table, so models whose features share a name but not an
+  input (scATAC megamap and powerlaw) run together, and `links/<model>.tsv.gz` holds only that
+  model's features; `sce2g export predictions` applies the TPM threshold as the pipeline does.
+- The results folder keeps the Kendall correlations (`kendall.parquet`); the Kendall, ARC-E2G
+  and RNA features are computed from it and the gene table, so they survive predictor updates.
+  Predictors read `inputs.kendall` instead of the ARC table.
+- The `kendall` predictor computes only `kendall`; `arc_e2g` computes `arc_e2g_score` from the
+  `abc_score` and `kendall` columns. Predictors list the columns of other predictors they read
+  in `USES`; the feature store recomputes them when those change.
+- RNA metrics come from the RNA matrix for every gene; legacy scE2G gave genes without a Kendall
+  correlation RNA metrics of 0 ({doc}`legacy-differences`). `expression` predictor version 4.
+- Elements and promoters without reads have activity 0 and RPM/RPKM quantile 0 (legacy quantile
+  normalization gave them an activity above 0); self-promoters without activity score 0, not 1
+  ({doc}`abc/legacy-differences`).
+- `sce2g abc run` writes a feature store: `tss.parquet`, `features/`, chromosome sizes in
+  `provenance.json`, links in `links/abc.*`; provenance is only rewritten when a step ran.
+- bedpe links are named `<gene_name>|<element_id>` in both pipelines; `qc.tsv.gz` columns are
+  renamed (`n_distal_links`, `n_fragments`, `sample`, ...).
+- `score_column: e2g_score_cv_qnorm` computes the held-out-chromosome scores; config `models`
+  accept a comma-separated string and model folders relative to the config.
 
 - Predictors ({doc}`predictors`): features are plain modules in `sce2g.predictors`, listed in an
   explicit registry; a template, a "write a predictor" guide, `AGENTS.md` and an `add-predictor`

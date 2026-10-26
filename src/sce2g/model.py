@@ -34,6 +34,15 @@ class Model:
         """Feature columns, in model order."""
         return self.feature_table["feature"].tolist()
 
+    @property
+    def scoring_table(self) -> pd.DataFrame:
+        """The feature table, plus ``rna_tpm`` when the model has a TPM threshold."""
+        if not self.tpm_threshold or "rna_tpm" in self.features:
+            return self.feature_table
+        tpm = {"feature": "rna_tpm", "input": "rna_tpm", "second_input": np.nan,
+               "aggregate": "mean", "fill": 0, "label": "RNA pseudobulk TPM"}  # fmt: skip
+        return pd.concat([self.feature_table, pd.DataFrame([tpm])], ignore_index=True)
+
     @classmethod
     def load(cls, model: str | Path) -> Model:
         """Load a model by name (see :func:`available`) or from a model directory."""
@@ -156,25 +165,6 @@ def threshold(
     if include_self_promoter:
         return kept[~promoter | kept["is_self_promoter"].astype(bool)]
     return kept[~promoter]
-
-
-def to_bedpe(pred: pd.DataFrame, score_column: str) -> pd.DataFrame:
-    """Element-gene links as bedpe rows (for genome browsers)."""
-    pred = pred.drop_duplicates()
-    return pd.DataFrame(
-        {
-            "chr1": pred["chr"],
-            "x1": pred["start"],
-            "x2": pred["end"],
-            "chr2": pred["chr"],
-            "y1": pred["gene_tss"],
-            "y2": pred["gene_tss"],
-            "name": pred["gene_name"] + "_" + pred["element_id"],
-            "score": pred[score_column],
-            "strand1": ".",
-            "strand2": ".",
-        }
-    )
 
 
 def _probability(x: np.ndarray, coef: np.ndarray, intercept: float) -> np.ndarray:

@@ -1,9 +1,10 @@
 """Output files shared by ``sce2g run`` and ``sce2g abc run``.
 
-A results folder holds ``peaks.narrowPeak.gz``, ``elements.parquet``, ``genes.parquet``,
-``pairs.parquet``, ``links/`` and ``qc.tsv.gz``, and the feature store files (see
-:mod:`sce2g.store`). Text files are gzipped; Parquet tables keep full precision except the
-model scores.
+A results folder is a feature store (:mod:`sce2g.store`: ``pairs.parquet``, ``elements.parquet``,
+``genes.parquet``, ``tss.parquet``, ``kendall.parquet`` with RNA, ``features/`` and
+``provenance.json``) with also ``peaks.narrowPeak.gz``, ``scores/<model>.parquet`` (E2G models),
+``links/<model>.tsv.gz`` and ``.bedpe.gz`` (``links/abc.*`` for ABC) and ``qc.tsv.gz``. Text files
+are gzipped; Parquet tables keep full precision except the model scores.
 """
 
 from __future__ import annotations
@@ -42,7 +43,27 @@ def write_peaks(peaks: pd.DataFrame, root: Path) -> None:
     abc_io.write_bed(peaks[abc_io.NARROWPEAK], root / "peaks.narrowPeak.gz")
 
 
-def write_links(links: pd.DataFrame, bedpe: pd.DataFrame, path: Path, threads=None) -> None:
+def bedpe(links: pd.DataFrame, score_column: str) -> pd.DataFrame:
+    """Element-gene links as bedpe rows named ``<gene_name>|<element_id>``."""
+    links = links.drop_duplicates()
+    return pd.DataFrame(
+        {
+            "chr1": links["chr"],
+            "x1": links["start"],
+            "x2": links["end"],
+            "chr2": links["chr"],
+            "y1": links["gene_tss"],
+            "y2": links["gene_tss"],
+            "name": links["gene_name"] + "|" + links["element_id"],
+            "score": links[score_column],
+            "strand1": ".",
+            "strand2": ".",
+        }
+    )
+
+
+def write_links(links: pd.DataFrame, score_column: str, path: Path, threads=None) -> None:
     """Thresholded pairs as ``<path>.tsv.gz`` and ``<path>.bedpe.gz`` (for genome browsers)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     io.write_table(links, path.with_name(f"{path.name}.tsv.gz"), threads=threads)
-    abc_io.write_bed(bedpe, path.with_name(f"{path.name}.bedpe.gz"))
+    abc_io.write_bed(bedpe(links, score_column), path.with_name(f"{path.name}.bedpe.gz"))

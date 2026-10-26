@@ -22,8 +22,10 @@ sce2g run --config config.yaml
 Relative paths are read from the folder of the file that holds them. Other sample columns are
 `hic` (a `.hic` file), `hic_resolution`, `tss` and `genes`; `models` lists model names (`sce2g
 models`) or model directories, comma-separated, and defaults to the config's `models`. Other
-config keys are `max_cells` (20000), `rna_filtered` (true), `score_column` (`e2g_score_qnorm`, the
-score that pairs are thresholded on) and `reference` (`genes`, `tss`, `gtf`; by default the files
+config keys are `models` (a list or comma-separated; default `multiome_powerlaw_v3` and
+`scATAC_powerlaw_v3`; samples without RNA run only the models that need none), `max_cells`
+(20000), `rna_filtered` (true), `score_column` (`e2g_score_qnorm`, the score that pairs are
+thresholded on; `e2g_score`, `e2g_score_cv` or `e2g_score_cv_qnorm`) and `reference` (`genes`, `tss`, `gtf`; by default the files
 of the reference directory, see {doc}`install`).
 
 A legacy scE2G config and cluster table convert with:

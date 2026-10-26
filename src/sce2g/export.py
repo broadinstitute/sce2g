@@ -18,9 +18,9 @@ TABLES = ("predictions", "features", "gene-stats", "variant-overlap", "elements-
 
 
 def predictions(root, model: str | _model.Model) -> pd.DataFrame:
-    """All pairs with the features and scores of ``model``."""
+    """All pairs with the features and scores of ``model``, as in ``scores/`` and ``links/``."""
     model = model if isinstance(model, _model.Model) else _model.Model.load(model)
-    return _model.predict(features(root, model), model)
+    return _model.predict(Store(root).table(model.scoring_table), model)
 
 
 def features(root, model: str | _model.Model) -> pd.DataFrame:

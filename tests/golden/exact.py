@@ -55,6 +55,9 @@ def rounded(ours: pd.DataFrame, path, keys, *, ignore=()) -> list[str]:
     old = read(path)
     cols = [c for c in old.columns if c in ours.columns and c not in ignore and c not in keys]
     report = [f"rows ours={len(ours)} legacy={len(old)}"]
+    missing = [c for c in old.columns if c not in ours.columns and c not in ignore]
+    if missing:
+        report.append(f"missing columns: {missing}")
     old = old.set_index(keys)
     new = ours.set_index(keys)
     if not new.index.is_unique or not old.index.is_unique:

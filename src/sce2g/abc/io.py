@@ -73,7 +73,7 @@ def read_peaks(path: PathLike) -> pd.DataFrame:
     """Read peaks from a narrowPeak file, or from a BED file with the peak center as summit."""
     peaks = read_bed(path)
     if peaks.shape[1] >= len(NARROWPEAK):
-        return read_narrowpeak(path)
+        return peaks.iloc[:, : len(NARROWPEAK)].set_axis(NARROWPEAK, axis=1)
     peaks = peaks[BED3].copy()
     peaks["summit"] = (peaks["end"] - peaks["start"]) // 2
     return peaks

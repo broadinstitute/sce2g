@@ -29,7 +29,7 @@ so it does not use the threads.
 
 ## Where the time goes
 
-- **Fragments** are read once (abc-model's {class}`abcmodel.signal.Fragments`: chromosomes and
+- **Fragments** are read once ({class}`sce2g.abc.signal.Fragments`: chromosomes and
   barcodes as integer codes) and kept in memory for ABC, MACS3 (reads passed in memory), the
   accessibility matrix and, with {func}`sce2g.predict.groups`, every group of a fragment file.
 - **Intervals** of the same chromosome and gene are overlapped with integer keys: chromosome and

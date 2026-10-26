@@ -1,9 +1,12 @@
 import gzip
+from unittest import mock
 
 import pandas as pd
 import pytest
 
-from sce2g.abc import io, pipeline
+from sce2g.abc import activity, io, pipeline, score
+from sce2g.store import Store
+from tests.abc.golden import legacy as golden
 from tests.abc.golden.compare import read_text
 
 HEADER = "sample\tdhs\tatac\th3k27ac\thic\thic_resolution\ttss\tgenes\n"
@@ -121,10 +124,17 @@ def test_run_mini_from_legacy_peaks(tmp_path, mini):
     legacy = mini.parent / "legacy" / "mini_dhs"
     config = _legacy_peaks_config(tmp_path, mini)
     run = pipeline.Run(config, config.biosamples[0])
-    run.run()
-    for name in ("peaks.narrowPeak.gz", "elements.parquet", "genes.parquet", "links.tsv.gz",
-                 "links.bedpe.gz", "qc.tsv.gz", "provenance.json"):  # fmt: skip
+    with (  # legacy scores for elements without reads, compared below
+        mock.patch.object(activity, "_zero_without_signal", golden.legacy_zero_without_signal),
+        mock.patch.object(score, "scores", golden.legacy_scores),
+    ):
+        run.run()
+    for name in ("peaks.narrowPeak.gz", "elements.parquet", "genes.parquet", "tss.parquet",
+                 "links/abc.tsv.gz", "links/abc.bedpe.gz", "qc.tsv.gz", "provenance.json"):  # fmt: skip
         assert run.file(name).exists()
+    store = Store(run.root)  # the results folder is a feature store
+    assert store.features(["n_tss_between"])["n_tss_between"].notna().all()
+    assert store.provenance["threshold"] == run.threshold
     new = pd.read_parquet(run.file("pairs.parquet"))
     new = new[new["gene_is_expressed"]]
     old = read_text(legacy / "EnhancerPredictionsAllPutative.tsv.gz").to_pandas()
@@ -160,11 +170,17 @@ def test_steps_resume_from_files(tmp_path, mini):
     config = _legacy_peaks_config(tmp_path, mini)
     first = pipeline.Run(config, config.biosamples[0])
     first.run(["peaks", "elements", "pairs", "links"])
-    expected = pd.read_csv(first.file("links.tsv.gz"), sep="\t")
-    first.file("links.tsv.gz").unlink()
+    expected = pd.read_csv(first.file("links/abc.tsv.gz"), sep="\t")
+    first.file("links/abc.tsv.gz").unlink()
+    provenance = first.file("provenance.json").read_text()
     second = pipeline.Run(config, config.biosamples[0])
     second.run(["links"])
-    pd.testing.assert_frame_equal(pd.read_csv(second.file("links.tsv.gz"), sep="\t"), expected)
+    pd.testing.assert_frame_equal(pd.read_csv(second.file("links/abc.tsv.gz"), sep="\t"), expected)
+    config.threshold = 0.5
+    pipeline.Run(config, config.biosamples[0]).run(["links"])  # nothing to do
+    assert first.file("provenance.json").read_text() == provenance
+    with pytest.raises(ValueError, match="unknown steps"):
+        pipeline.Run(config, config.biosamples[0]).run(["predictions"])
 
 
 @pytest.mark.slow
@@ -201,3 +217,41 @@ def test_unused_reference_files_are_not_required(tmp_path, monkeypatch):
         pipeline.Config(biosamples=[], threshold=0.02, **given)
     with pytest.raises(FileNotFoundError, match="abc_thresholds"):
         pipeline.Config(biosamples=[], use_qnorm=False, **given)
+
+
+def test_cli_runs_every_step_by_default(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from sce2g.abc import cli
+
+    seen = {}
+    monkeypatch.setattr(
+        pipeline, "load_config", lambda path: pipeline.Config.__new__(pipeline.Config)
+    )
+    monkeypatch.setattr(
+        pipeline, "run", lambda config, names, steps, force: seen.update(steps=steps)
+    )
+    config = tmp_path / "config.yaml"
+    config.touch()
+    assert CliRunner().invoke(cli.main, ["run", "-c", str(config)]).exit_code == 0
+    assert list(seen["steps"]) == list(pipeline.STEPS)
+    result = CliRunner().invoke(cli.main, ["run", "-c", str(config), "--steps", "pairs,links"])
+    assert result.exit_code == 0
+    assert seen["steps"] == ["pairs", "links"]
+    result = CliRunner().invoke(cli.main, ["run", "-c", str(config), "--steps", "filter"])
+    assert "unknown steps: filter" in result.output
+
+
+def test_gene_types_and_biosample_names(tmp_path, mini, monkeypatch):
+    (tmp_path / "samples.tsv").write_text(f"sample\tdhs\na\t{mini / 'dhs.bam'}\n")
+    (tmp_path / "config.yaml").write_text(
+        "samples: samples.tsv\nreference: {gencode: 44, gene_types: protein_coding}\n"
+        "links: {threshold: 0.02}\n"
+    )
+    config = pipeline.load_config(tmp_path / "config.yaml")
+    assert config.gene_types == ("protein_coding",)
+    ran = []
+    monkeypatch.setattr(pipeline.Run, "run", lambda self, steps: ran.append(self.sample.name))
+    with pytest.raises(KeyError, match="typo"):
+        pipeline.run(config, ["a", "typo"])
+    assert ran == []

@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from sce2g.abc import predict
 
@@ -47,3 +48,48 @@ def test_run_without_shared_chromosomes():
     enh, _ = _tables(["chr1"])
     _, genes = _tables(["chr2"])
     assert predict.run(enh, genes, accessibility="DHS").empty
+
+
+class FakeHiC:
+    resolution = 5000
+
+    def contacts(self, chrom, bin1, bin2):
+        contacts = np.where(bin1 == bin2, 1.0, 0.1 / (bin2 - bin1 + 1))
+        return np.where(bin1 >= 100, 0.0, contacts)  # nothing near gene B
+
+
+@pytest.mark.parametrize("rescale", [True, False])
+def test_hic_contact_follows_legacy_formulas(rescale):
+    from sce2g.abc import contact, score
+
+    pred = pd.DataFrame(
+        {
+            "start": [10_000, 60_000, 999_800, 900_000],
+            "gene_tss": [10_200, 10_200, 1_000_000, 1_000_000],
+            "gene_id": ["A", "A", "B", "B"],
+            "is_self_promoter": [True, False, True, False],
+            "element_activity": [2.0, 1.0, 1.0, 3.0],
+        }
+    ).assign(end=lambda d: d["start"] + 500)
+    pred["distance"] = (pred["start"] + 250 - pred["gene_tss"]).abs()
+    gamma, scale, ref_gamma = 1.0, 5.0, 0.87
+    groups = score.gene_groups(pred)
+    out = predict._add_contact(
+        pred.copy(), groups, {"chr1": slice(0, 4)}, FakeHiC(), gamma=gamma, scale=scale,
+        gamma_reference=ref_gamma, scale_hic_using_powerlaw=rescale, pseudocount_distance=5000,
+    )  # fmt: skip
+    d = pred["distance"].to_numpy()
+    powerlaw = contact.powerlaw(d, gamma, scale)
+    hic = np.array([1.0, 0.1 / 11, *contact.powerlaw(d[2:], gamma, scale, min_distance=5000)])
+    np.testing.assert_allclose(out["hic_contact"], hic)
+    scaled = hic * contact.powerlaw(d, ref_gamma, contact.reference_scale(ref_gamma)) / powerlaw
+    pseudocount = np.minimum(powerlaw, contact.powerlaw(5000, gamma, scale))
+    np.testing.assert_allclose(out["contact"], (scaled if rescale else hic) + pseudocount)
+    activity = pred["element_activity"].to_numpy()
+    self_promoter = pred["is_self_promoter"].to_numpy()
+    np.testing.assert_allclose(
+        out["abc_score"], score.scores(activity * out["contact"].to_numpy(), groups, self_promoter)
+    )
+    np.testing.assert_allclose(
+        out["powerlaw_abc_score"], score.scores(activity * powerlaw, groups, self_promoter)
+    )

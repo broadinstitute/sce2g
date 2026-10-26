@@ -8,7 +8,7 @@ import sys
 import pyarrow as pa
 
 from sce2g import legacy as column_names
-from sce2g.abc import score
+from sce2g import outputs
 from tests.abc.golden import legacy
 from tests.abc.golden.compare import Report, as_text, compare, read_text
 
@@ -82,7 +82,8 @@ def reports(sample: legacy.Sample, result: legacy.Result) -> list[Report]:
             PAIR_KEYS,
         )
     )
-    bedpe = score.to_bedpe(result.filtered)
+    bedpe = outputs.bedpe(result.filtered, "abc_score")
+    bedpe["name"] = bedpe["name"].str.replace(r"\|[a-z]+\|", "|", regex=True)  # legacy names
     names = list(bedpe.columns)
     new_bedpe = read_text(bedpe.to_csv(sep="\t", header=False, index=False).encode(), names)
     old_bedpe = read_text(sample.golden_file("bedpe"), names)

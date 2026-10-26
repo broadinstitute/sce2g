@@ -1,4 +1,4 @@
-"""Candidate elements and ABC scores of one cell cluster, with abc-model."""
+"""Candidate elements and ABC scores of one cell cluster, with :mod:`sce2g.abc`."""
 
 from __future__ import annotations
 

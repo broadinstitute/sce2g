@@ -16,12 +16,14 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from sce2g import arc, elements, features, kendall, matrix, reference, rna
+from sce2g import arc, elements, features, kendall, matrix, predictors, reference, rna
 from sce2g import legacy as column_names
-from sce2g.abc import _intervals, io, regions
+from sce2g.abc import _intervals, activity, io, regions, score
 from sce2g.abc import predict as abc_predict
 from sce2g.abc import signal as sig
+from sce2g.features import GENE
 from sce2g.model import Model
+from tests.abc.golden.legacy import legacy_scores, legacy_zero_without_signal
 from tests.golden import fwrite
 
 WORK = Path(os.environ.get("SCE2G_WORK", f"/scratch/{os.environ.get('USER', '')}/sce2g"))
@@ -176,6 +178,8 @@ def shims() -> ExitStack:
         mock.patch.object(io, "read_gene_list", legacy_read_gene_list),
         mock.patch.object(abc_predict, "run", legacy_predict),
         mock.patch.object(features, "self_genic", legacy_self_genic),
+        mock.patch.object(activity, "_zero_without_signal", legacy_zero_without_signal),
+        mock.patch.object(score, "scores", legacy_scores),
     ]:
         stack.enter_context(patch)
     return stack
@@ -283,8 +287,27 @@ def run_arc(abc: elements.ABC, kendall_table: pd.DataFrame, *, legacy: bool = Tr
         return arc.arc_predictions(round_trip(pred), fwrite.table(kendall_table))
 
 
+# features legacy scE2G added to the genome-wide table of models that use RNA
+RNA_FEATURES = pd.DataFrame(
+    {
+        "feature": ["rna_mean_log_norm", "rna_tpm", "rna_pct_cells", "kendall", "arc_e2g_score",
+                    "abc_score", "element_atac_normalized"],
+        "aggregate": ["mean", "mean", "mean", "max", "mean", "sum", "mean"],
+        "fill": [0] * 7,
+        "label": ["Mean log normalized RNA expression", "RNA pseudobulk TPM",
+                  "RNA percent cells detected", "Kendall correlation", "ARC-E2G score",
+                  "ABC score", "ATAC signal at E"],
+    }
+).assign(input=lambda d: d["feature"], second_input=np.nan)  # fmt: skip
+
+
 def feature_table(cluster: Cluster) -> pd.DataFrame:
-    return features.combine_feature_tables([Model.load(m).feature_table for m in cluster.models])
+    """Union of the cluster's model feature tables, with the RNA features (legacy genome-wide)."""
+    out = pd.concat([Model.load(m).feature_table for m in cluster.models], ignore_index=True)
+    if features.uses_rna(out):
+        extra = RNA_FEATURES[~RNA_FEATURES["feature"].isin(out["feature"])]
+        out = pd.concat([out, extra], ignore_index=True)
+    return out.drop_duplicates("feature", ignore_index=True)
 
 
 def run_activity_only(cluster: Cluster, abc: elements.ABC, *, legacy: bool = True) -> pd.DataFrame:
@@ -294,15 +317,18 @@ def run_activity_only(cluster: Cluster, abc: elements.ABC, *, legacy: bool = Tru
     elements_table = abc.enhancers
     if legacy:
         pred, elements_table = round_trip(pred), round_trip(elements_table)
-    return features.activity_only(
-        pred, feature_table(cluster), tss_regions=io.read_bed(TSS), elements=elements_table,
-        chrom_sizes=sizes,
-        gene_classes=features.gene_classes_by_id(
+    inputs = predictors.Inputs(
+        pred, elements=elements_table, tss=io.read_bed(TSS), chrom_sizes=sizes,
+        genes=features.gene_classes_by_id(
             column_names.rename(pd.read_csv(GENE_CLASSES, sep="\t"), "gene_classes"),
             io.read_genes(GENES),
         ),
-        tss_anchor="far" if legacy else "midpoint",
     )  # fmt: skip
+    cols = [
+        c for c in features.input_columns(feature_table(cluster))
+        if c in predictors.REGISTRY and c not in EXTERNAL
+    ]  # fmt: skip
+    return features.inputs_table(inputs, cols, {"anchor": "far" if legacy else "midpoint"})
 
 
 _OVERLAP_BY_GENE = features._overlap_by_gene
@@ -358,18 +384,36 @@ def legacy_aggregate_hits(hits, aggregate):
     return pd.DataFrame(out, index=sorted_rows[starts])
 
 
+def add_external(pred, source, columns, aggregate) -> pd.DataFrame:
+    """Columns of ``source`` (element-gene pairs) aggregated over the overlapping pairs of a gene."""
+    keys = ["chr", "start", "end", GENE]
+    src = source[keys + list(columns)].rename(columns=dict(columns)).reset_index(drop=True)
+    ia, ib = features._overlap_by_gene(pred[keys].reset_index(drop=True), src)
+    hits = pd.DataFrame({"_row": ia})
+    for col in columns.values():
+        hits[col] = src[col].to_numpy()[ib]
+    agg = features.aggregate_hits(hits, aggregate)
+    out = pred.copy(deep=False)
+    rows = agg.index.to_numpy()
+    for col in columns.values():
+        values = np.full(len(out), np.nan)
+        values[rows] = agg[col].to_numpy(np.float64)
+        out[col] = values
+    return out
+
+
 def run_genomewide(cluster, activity_table, arc_table, *, legacy: bool = True) -> pd.DataFrame:
     """Features with the ARC columns merged in, renamed, interactions added and NAs filled."""
     ft = feature_table(cluster)
     columns = dict(zip(EXTERNAL, EXTERNAL, strict=True))
     if not legacy:
-        merged = features.add_external(activity_table, arc_table, columns, EXTERNAL_AGGREGATE)
+        merged = add_external(activity_table, arc_table, columns, EXTERNAL_AGGREGATE)
         return features.final_features(merged, ft)
     with (
         mock.patch.object(features, "_overlap_by_gene", legacy_overlap_by_gene),
         mock.patch.object(features, "aggregate_hits", legacy_aggregate_hits),
     ):
-        merged = features.add_external(
+        merged = add_external(
             fwrite.table(activity_table), fwrite.table(arc_table), columns, EXTERNAL_AGGREGATE
         )
     return fwrite.table(features.final_features(fwrite.table(merged), ft), reader="pandas")

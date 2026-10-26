@@ -14,7 +14,8 @@ against the existing models in a few lines.
 | `nearby_elements` | `n_nearby_elements`, `nearby_activity`: other elements within 5 kb (parameter `distance`) |
 | `gene_classes` | `gene_is_ubiquitous_uniform`, `promoter_is_p2` |
 | `expression` | `rna_mean_log_norm`, `rna_tpm`, `rna_pct_cells` of the gene (multiome) |
-| `arc_e2g` | `kendall`, `arc_e2g_score` (multiome) |
+| `kendall` | `kendall`: largest Kendall correlation of the element's peaks with the gene's expression (multiome) |
+| `arc_e2g` | `arc_e2g_score`: `abc_score` combined with `kendall` (multiome) |
 
 `sce2g.predictors.REGISTRY` maps each column to its module.
 
@@ -29,6 +30,7 @@ VERSION = 1  # increase when results change
 AGGREGATE = {"my_score": "max"}  # combining several pairs that overlap one CRISPR element
 FILL = {"my_score": 0}  # value for pairs without one
 PARAMS = {}  # parameters and defaults
+USES = ()  # optional: columns of other predictors it reads (added to inputs.pairs)
 
 
 def compute(inputs) -> pd.DataFrame:
@@ -37,8 +39,13 @@ def compute(inputs) -> pd.DataFrame:
 
 `inputs` ({class}`sce2g.predictors.Inputs`) holds the cluster's `pairs` (element-gene pairs
 with their ABC columns, element coordinates, `gene_id` and `gene_tss`), `elements`, `tss`
-regions, `chrom_sizes`, `genes` (with their classes) and, for multiome data, `arc` (Kendall,
-ARC-E2G and RNA metrics per pair). Genes are always matched by Ensembl ID (`gene_id`).
+regions, `chrom_sizes`, `genes` (with their classes and, for multiome data, their RNA metrics)
+and, for multiome data, `kendall` (the peak-gene Kendall correlations). All of them are kept in
+the results folder, so a new predictor runs on existing results. Genes are always matched by Ensembl ID (`gene_id`).
+
+A predictor that combines other predictors' columns lists them in `USES`: they are computed
+first and added to `inputs.pairs`, and the feature store recomputes it when one of them
+changes. `arc_e2g` is an example: it reads `abc_score` and `kendall`.
 
 Then list the module in `MODULES` in `predictors/__init__.py` and add a test with a small input
 in `tests/test_predictors.py` (the contract test checks the constants and runs `compute`).

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import functools
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
@@ -13,24 +13,6 @@ from sce2g.abc import io
 
 GENE = "gene_id"
 GENE_KEYS = [GENE, "gene_tss"]
-
-
-def compute(
-    pred: pd.DataFrame, terms: Sequence[str], *, adjust_self_promoters: bool = True
-) -> pd.DataFrame:
-    """Add ``abc_numerator`` (product of ``terms``) and ``abc_score``.
-
-    The score is the numerator divided by its sum over all elements of the same gene TSS.
-    Self-promoters are then set to 1.
-    """
-    out = pred.copy(deep=False)
-    numerator = out[terms[0]].to_numpy(float).copy()
-    for term in terms[1:]:
-        numerator *= out[term].to_numpy(float)
-    self_promoter = out["is_self_promoter"].to_numpy(bool) if adjust_self_promoters else None
-    out["abc_numerator"] = numerator
-    out["abc_score"] = scores(numerator, gene_groups(out), self_promoter)
-    return out
 
 
 def gene_groups(table: pd.DataFrame) -> np.ndarray:
@@ -47,12 +29,12 @@ def gene_groups(table: pd.DataFrame) -> np.ndarray:
 def scores(
     numerator: np.ndarray, groups: np.ndarray, self_promoter: np.ndarray | None = None
 ) -> np.ndarray:
-    """``numerator`` over its sum per group (NaN for group -1); 1 for self-promoters."""
+    """``numerator`` over its sum per group (NaN for group -1); self-promoters 1, 0 if inactive."""
     n_groups = groups.max() + 1 if len(groups) else 0
     sums = np.append(_group_sums()(numerator, groups, n_groups), np.nan)
     out = numerator / sums[groups]
     if self_promoter is not None:
-        out[self_promoter] = 1.0
+        out[self_promoter] = np.where(numerator[self_promoter] > 0, 1.0, 0.0)
     return out
 
 
@@ -147,34 +129,6 @@ def gene_stats(
         n_distal_links=("_distal", "sum"),
     )
     return stats.reset_index()
-
-
-def to_bedpe(pred: pd.DataFrame, score_column: str = "abc_score") -> pd.DataFrame:
-    """Element-gene links as bedpe rows (for genome browsers)."""
-    pred = pred.drop_duplicates()
-    name = (
-        pred["gene_name"]
-        + "|"
-        + pred["chr"]
-        + ":"
-        + pred["start"].astype(str)
-        + "-"
-        + pred["end"].astype(str)
-    )
-    return pd.DataFrame(
-        {
-            "chr1": pred["chr"],
-            "x1": pred["start"],
-            "x2": pred["end"],
-            "chr2": pred["chr"],
-            "y1": pred["gene_tss"],
-            "y2": pred["gene_tss"],
-            "name": name,
-            "score": pred[score_column],
-            "strand1": ".",
-            "strand2": ".",
-        }
-    )
 
 
 def variant_overlap(

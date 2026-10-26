@@ -37,6 +37,8 @@ $$
 
 where $f_{\mathrm{ref}}$ linearly interpolates (and extrapolates) the reference signal as a function of
 the reference rank. ATAC-seq uses the DNase-seq reference when the reference has no ATAC column.
+Elements without reads have normalized signal 0, and regions without reads have RPM and RPKM
+quantile 0 (ties are otherwise ranked by their average rank).
 
 **Activity.**
 
@@ -58,7 +60,7 @@ $$
 (10^{-4} + q_{\mathrm{H3K27ac}}) \, (10^{-4} + q_{\mathrm{access}}),
 $$
 
-where $q$ are the RPKM quantiles at the TSS. A gene is *expressed* if its expression is ≥ 1, or if it has
+where $q$ are the RPKM quantiles at the TSS; promoters without reads have quantile 0. A gene is *expressed* if its expression is ≥ 1, or if it has
 no expression value and its promoter activity quantile is ≥ 0.3. Only chromosomes with both genes and
 elements are scored; chrY is skipped.
 
@@ -91,8 +93,8 @@ $$
 $$
 
 The sum runs over all elements within 5 Mb of the same TSS. Elements of class *promoter* within
-± 500 bp of the gene's own TSS (*self-promoters*) are then set to 1. The powerlaw score
-(`powerlaw.Score`) is computed the same way with $C = C_{\mathrm{pl}}$.
+± 500 bp of the gene's own TSS (*self-promoters*) are then set to 1, or 0 when their activity is 0. The powerlaw score
+(`powerlaw_abc_score`, written with Hi-C) is computed the same way with $C = C_{\mathrm{pl}}$.
 
 ## Thresholding
 

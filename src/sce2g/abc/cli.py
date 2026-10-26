@@ -6,8 +6,6 @@ from pathlib import Path
 
 import click
 
-STEP_NAMES = ("peaks", "candidates", "neighborhoods", "predictions", "filter", "qc")
-
 
 @click.group(context_settings={"help_option_names": ["-h", "--help"]})
 def main() -> None:
@@ -17,7 +15,9 @@ def main() -> None:
 @main.command()
 @click.option("-c", "--config", "config_file", required=True, type=click.Path(exists=True))
 @click.option("-b", "--biosample", multiple=True, help="Biosample(s) to run (default: all).")
-@click.option("--steps", default=",".join(STEP_NAMES), show_default=True)
+@click.option(
+    "--steps", help="Comma-separated steps: peaks, elements, pairs, links, qc (default: all)."
+)
 @click.option("--force", is_flag=True, help="Recompute existing outputs.")
 @click.option("--threads", type=int, help="CPU budget for peak calling.")
 def run(config_file, biosample, steps, force, threads) -> None:
@@ -27,8 +27,8 @@ def run(config_file, biosample, steps, force, threads) -> None:
     config = pipeline.load_config(config_file)
     if threads:
         config.threads = threads
-    selected = [s for s in steps.split(",") if s]
-    unknown = set(selected) - set(STEP_NAMES)
+    selected = [s for s in (steps or "").split(",") if s] or pipeline.STEPS
+    unknown = set(selected) - set(pipeline.STEPS)
     if unknown:
         raise click.BadParameter(
             f"unknown steps: {', '.join(sorted(unknown))}", param_hint="--steps"

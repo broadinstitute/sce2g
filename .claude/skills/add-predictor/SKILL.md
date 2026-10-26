@@ -36,7 +36,7 @@ Read `docs/predictors.md` and `AGENTS.md` first.
   aggregate=..., fill=..., source=path)` on each cluster's feature store (its results folder). This writes into the
   store (a parquet file and a provenance entry); a table with the same name is replaced, and
   `store.remove_features(name)` removes it. Tell the user what was written.
-- A score computed from the cluster's inputs (pairs, elements, TSS regions, genes, ARC table): copy `src/sce2g/predictors/_template.py` to a new module, fill the constants and
+- A score computed from the cluster's inputs (pairs, elements, TSS regions, genes, Kendall correlations): copy `src/sce2g/predictors/_template.py` to a new module, fill the constants and
   `compute`, list it in `MODULES`, add a small test in `tests/test_predictors.py`, and run
   `pixi run test`. Keep it plain (see AGENTS.md).
 

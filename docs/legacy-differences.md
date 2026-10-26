@@ -97,6 +97,17 @@ scATAC links (legacy 28,776); cluster 2 has 1,028 (1,086) and 29,077 (29,107).
 - **Effect.** None on the example data (no aggregated group has a missing value).
 - **Fix.** Aggregates of the available values.
 
+### RNA metrics only for genes with a Kendall correlation
+
+- **Problem.** Legacy scE2G joined the RNA metrics to the pairs through the Kendall table, so a
+  gene without any Kendall correlation (no peak paired with it, or all its peaks constant across
+  the cells) got no RNA metrics, filled with 0, and the TPM threshold removed its links although
+  the gene is expressed.
+- **Effect.** None on the chr22 genes of the example (the 99 such genes have a TPM below 1).
+  Genome-wide, expressed genes keep links that the TPM threshold removed.
+- **Fix.** The RNA metrics come from the RNA matrix for every gene; the Kendall table only
+  gives the Kendall correlations and ARC-E2G. The golden tests keep the legacy join.
+
 ### ABC steps
 
 The fixes of abc-model 0.1 apply (the first ubiquitously expressed gene, tagAlign library size,

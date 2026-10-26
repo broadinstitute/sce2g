@@ -31,6 +31,19 @@ def toy_inputs():
     )  # fmt: skip
 
 
+def toy_rna_inputs():
+    inputs = toy_inputs()
+    inputs.kendall = pd.DataFrame(
+        {
+            "chr": "chr1", "start": [150, 1100, 5100], "end": [250, 1200, 5200],
+            "peak_id": ["p1", "p2", "p3"], "gene_name": "G", GENE: "ENSG1",
+            "kendall": [0.1, 0.3, np.nan],
+        }
+    )  # fmt: skip
+    inputs.genes = inputs.genes.assign(rna_mean_log_norm=0.5, rna_tpm=2.0, rna_pct_cells=0.1)
+    return inputs
+
+
 @pytest.mark.parametrize("module", predictors.MODULES, ids=lambda m: m.__name__.split(".")[-1])
 def test_predictor_contract(module):
     assert module.COLUMNS
@@ -38,7 +51,8 @@ def test_predictor_contract(module):
     assert set(module.FILL) == set(module.COLUMNS)
     assert set(module.AGGREGATE.values()) <= {"max", "mean", "sum", "min"}
     assert isinstance(module.VERSION, int)
-    assert set(module.NEEDS) <= {"pairs", "elements", "tss", "chrom_sizes", "genes", "arc"}
+    assert set(module.NEEDS) <= {"pairs", "elements", "tss", "chrom_sizes", "genes", "kendall"}
+    assert set(predictors.uses(module)) <= set(predictors.REGISTRY) - set(module.COLUMNS)
     out = module.compute(toy_inputs(), **module.PARAMS)
     assert len(out) == 3
     assert set(out.columns) <= set(module.COLUMNS)
@@ -69,6 +83,22 @@ def test_unknown_column_is_explained():
 def test_rna_predictors_without_rna_return_nothing():
     out = predictors.compute(toy_inputs(), ["kendall", "rna_tpm"])
     assert list(out.columns) == []
+
+
+def test_rna_metrics_come_from_the_genes_not_kendall():
+    from sce2g import arc
+
+    inputs = toy_rna_inputs()
+    out = predictors.compute(inputs, ["kendall", "arc_e2g_score", "rna_tpm"])
+    assert out["kendall"].tolist()[:2] == [0.1, 0.3]
+    assert np.isnan(out["kendall"].iloc[2])
+    want = arc.integrate(inputs.pairs["abc_score"].to_numpy(), out["kendall"].to_numpy())
+    np.testing.assert_array_equal(out["arc_e2g_score"], want)
+    assert out["rna_tpm"].tolist() == [2.0, 2.0, 2.0]
+    alone = predictors.compute(inputs, ["arc_e2g_score"])
+    np.testing.assert_array_equal(alone["arc_e2g_score"], want)
+    inputs.kendall["kendall"] = np.nan
+    assert predictors.compute(inputs, ["rna_tpm"])["rna_tpm"].tolist() == [2.0, 2.0, 2.0]
 
 
 def test_template_follows_the_contract():

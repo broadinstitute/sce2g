@@ -84,10 +84,10 @@ def test_stats_leave_out_promoters():
         }
     )
     row = qc.stats(pred, hits).iloc[0]
-    assert row["n_enh_elements"] == 1
-    assert row["n_enh_gene_links"] == 2
-    assert row["mean_genes_per_enh"] == 2
-    assert row["mean_dist_to_tss"] == 20
+    assert row["n_distal_elements"] == 1
+    assert row["n_distal_links"] == 2
+    assert row["mean_genes_per_distal_element"] == 2
+    assert row["mean_distal_distance"] == 20
     assert row["n_genes_active_promoter"] == 3
     assert row["n_genes_not_expressed"] == 1
 
@@ -163,7 +163,38 @@ def test_run_cluster_thresholds_on_score_column(tmp_path, monkeypatch):
     monkeypatch.setattr(model.Model, "load", lambda m: SimpleNamespace(name=m))
     monkeypatch.setattr(predict, "cluster", lambda *a, **kw: seen.update(kw))
     monkeypatch.setattr(pipeline, "write", lambda *a: None)
-    spec = io.ClusterSpec("a", tmp_path / "f.tsv.gz")
+    spec = io.ClusterSpec("a", tmp_path / "f.tsv.gz", rna=tmp_path / "rna.h5ad")
     config = pipeline.Config([spec], results_dir=tmp_path, score_column="e2g_score_cv_qnorm")
     pipeline.run_cluster(config, spec)
     assert seen["score_column"] == "e2g_score_cv_qnorm"
+
+
+def test_config_models_and_score_column(tmp_path):
+    from sce2g import pipeline
+
+    (tmp_path / "models" / "mine").mkdir(parents=True)
+    (tmp_path / "samples.tsv").write_text("sample\tfragments\na\tf.tsv.gz\n")
+    config = tmp_path / "config.yaml"
+    config.write_text("samples: samples.tsv\nmodels: scATAC_powerlaw_v3,models/mine\n")
+    assert pipeline.load_config(config).models == [
+        "scATAC_powerlaw_v3", str(tmp_path / "models" / "mine")
+    ]  # fmt: skip
+    config.write_text("samples: samples.tsv\nscore_column: E2G.Score.qnorm\n")
+    with pytest.raises(ValueError, match="score_column must be one of"):
+        pipeline.load_config(config)
+
+
+def test_samples_without_rna_skip_rna_models(tmp_path, monkeypatch):
+    from sce2g import pipeline, predict
+
+    calls = []
+    monkeypatch.setattr(predict, "cluster", lambda *a, **kw: calls.append(kw["models"]))
+    monkeypatch.setattr(pipeline, "write", lambda *a: None)
+    spec = io.ClusterSpec("a", tmp_path / "f.tsv.gz")
+    config = pipeline.Config([spec], results_dir=tmp_path)
+    pipeline.run_cluster(config, spec)
+    assert [m.name for m in calls[0]] == ["scATAC_powerlaw_v3"]
+    (tmp_path / "a" / "scores").mkdir(parents=True)
+    (tmp_path / "a" / "scores" / "scATAC_powerlaw_v3.parquet").touch()
+    pipeline.run_cluster(config, spec)
+    assert len(calls) == 1

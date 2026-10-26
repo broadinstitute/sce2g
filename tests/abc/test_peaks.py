@@ -7,6 +7,11 @@ import pytest
 from sce2g.abc import peaks, signal
 
 
+def fragment_table(path):
+    frags = signal.Fragments.read(path, barcodes=False)
+    return frags.chroms[frags.chrom_codes], frags.starts, frags.ends
+
+
 def test_callpeak_args_formats():
     assert peaks.callpeak_args(["a.tagAlign.gz"], "out")[2] == "BED"
     args = peaks.callpeak_args(["a.bam"], "out", pvalue=0.05)
@@ -55,7 +60,7 @@ def test_fragments_need_macs3():
 
 @pytest.mark.slow
 def test_fragments_match_tagalign(tmp_path, mini):
-    chroms, starts, ends = signal._read_fragment_table(mini / "fragments.tsv.gz", None)[:3]
+    chroms, starts, ends = fragment_table(mini / "fragments.tsv.gz")
     mid = (starts + ends) // 2
     reads = pd.DataFrame(
         {
@@ -77,8 +82,7 @@ def test_fragments_match_tagalign(tmp_path, mini):
 def test_fragment_groups_in_one_child_process(mini, monkeypatch):
     import subprocess
 
-    table = signal._read_fragment_table(mini / "fragments.tsv.gz", None)
-    chroms, starts, ends = table[:3]
+    chroms, starts, ends = fragment_table(mini / "fragments.tsv.gz")
     half = len(starts) // 2
     groups = {"a/1": (chroms[:half], starts[:half], ends[:half]), "b": (chroms, starts, ends)}
     inline = peaks.call_fragment_groups(groups)

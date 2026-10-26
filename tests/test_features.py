@@ -132,16 +132,39 @@ def test_10x_readers_keep_gene_expression_only(tmp_path):
         assert counts.matrix.toarray().tolist() == [[1, 0], [3, 4]]
 
 
+def ft(features, inputs, second=None):
+    n = len(features)
+    return pd.DataFrame(
+        {
+            "feature": features, "input": inputs, "second_input": second or [np.nan] * n,
+            "aggregate": ["sum"] * n, "fill": [0] * n, "label": features,
+        }
+    )  # fmt: skip
+
+
 @pytest.mark.parametrize(
-    ("names", "expected"),
+    ("table", "expected"),
     [
-        (["abc_score", "element_atac_normalized"], False),
-        (["abc_score", "rna_tpm"], True),
-        (["kendall"], True),
+        (ft(["abc_score", "atac"], ["abc_score", "element_atac_normalized"]), False),
+        (ft(["expression"], ["rna_tpm"]), True),
+        (ft(["kendall_x_abc"], ["abc_score"], ["kendall"]), True),
     ],
 )
-def test_uses_rna_also_adds_rna_features(names, expected):
-    table = pd.DataFrame({"feature": names})
-    assert features.uses_rna(names) is expected
-    combined = features.combine_feature_tables([table])
-    assert ("rna_mean_log_norm" in combined["feature"].to_numpy()) is expected
+def test_uses_rna_reads_the_inputs(table, expected):
+    assert features.uses_rna(table) is expected
+
+
+def test_final_features_per_model():
+    df = pd.DataFrame(
+        {"element_id": ["a", "b"], "abc_score": [0.1, np.nan], "powerlaw_abc_score": [0.3, 0.4]}
+    )
+    megamap = features.final_features(df, ft(["abc_score"], ["abc_score"]))
+    powerlaw = features.final_features(
+        df, ft(["abc_score", "abc_copy"], ["powerlaw_abc_score", "powerlaw_abc_score"])
+    )
+    assert megamap.columns.tolist() == ["element_id", "abc_score"]
+    assert megamap["abc_score"].tolist() == [0.1, 0.0]
+    assert powerlaw.columns.tolist() == ["element_id", "abc_score", "abc_copy"]
+    assert powerlaw["abc_score"].tolist() == powerlaw["abc_copy"].tolist() == [0.3, 0.4]
+    with pytest.raises(ValueError, match="defined twice"):
+        features.final_features(df, ft(["x", "x"], ["abc_score", "powerlaw_abc_score"]))

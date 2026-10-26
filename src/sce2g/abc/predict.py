@@ -126,7 +126,9 @@ def run(
     -------
     One row per element-gene pair, with ``distance``, ``contact`` (the contact used in the score:
     the powerlaw, or the rescaled Hi-C contact plus a pseudocount), ``abc_numerator`` and
-    ``abc_score``; with Hi-C also ``hic_contact`` (raw) and ``powerlaw_abc_score``.
+    ``abc_score``; with Hi-C also ``hic_contact`` (the Hi-C contact before rescaling and
+    pseudocount; the powerlaw for genes without Hi-C contacts at their promoter) and
+    ``powerlaw_abc_score``.
     """
     if accessibility not in ACCESSIBILITY:
         raise ValueError(f"accessibility must be one of {ACCESSIBILITY}")

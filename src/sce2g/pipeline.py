@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from sce2g import io, model, outputs, predict, qc
+from sce2g import features, io, model, outputs, predict, qc
 from sce2g.abc import io as abc_io
 from sce2g.features import GENE
 from sce2g.store import Store
@@ -38,6 +38,7 @@ class Config:
 KEYS = {"samples", "results_dir", "threads", "models", "max_cells", "rna_filtered",
         "score_column", "reference"}  # fmt: skip
 REFERENCE_KEYS = {"genes", "tss", "gtf"}
+SCORE_COLUMNS = ("e2g_score", "e2g_score_qnorm", "e2g_score_cv", "e2g_score_cv_qnorm")
 
 
 def load_config(path: io.PathLike) -> Config:
@@ -62,6 +63,9 @@ def load_config(path: io.PathLike) -> Config:
     def file(value) -> Path | None:
         return root / value if value else None
 
+    score_column = raw.get("score_column", "e2g_score_qnorm")
+    if score_column not in SCORE_COLUMNS:
+        raise ValueError(f"{path}: score_column must be one of {', '.join(SCORE_COLUMNS)}")
     return Config(
         clusters=io.read_samples(root / raw["samples"]),
         results_dir=root / raw.get("results_dir", "results"),
@@ -71,8 +75,8 @@ def load_config(path: io.PathLike) -> Config:
         gtf=file(ref.get("gtf")),
         genes=file(ref.get("genes")),
         tss=file(ref.get("tss")),
-        score_column=raw.get("score_column", "e2g_score_qnorm"),
-        models=raw.get("models", list(predict.DEFAULT_MODELS)),
+        score_column=score_column,
+        models=io.model_list(raw.get("models", predict.DEFAULT_MODELS), root),
     )
 
 
@@ -91,6 +95,10 @@ def run_cluster(config: Config, spec: io.ClusterSpec, *, force: bool = False) ->
     """Predictions and summaries of one cluster under ``results_dir/<cluster>``."""
     root = config.results_dir / spec.name
     models = [model.Model.load(m) for m in (spec.models or config.models)]
+    if spec.rna is None:
+        models = [m for m in models if not features.uses_rna(m.scoring_table)]
+        if not models:
+            raise ValueError(f"{spec.name}: all models need RNA counts")
     done = [root / "scores" / f"{m.name}.parquet" for m in models]
     if not force and all(p.exists() for p in done):
         log.info("%s: outputs exist, skipping", spec.name)
@@ -132,21 +140,16 @@ def write(
     """Write what the feature store does not hold (see :mod:`sce2g.outputs`)."""
     threads = config.threads
     outputs.write_peaks(result.abc.peaks, root)
-    if result.kendall is not None:
-        cols = ["chr", "start", "end", "peak_id", "gene_name", GENE, "kendall"]
-        io.write_table(result.kendall[cols], root / "kendall.parquet")
+    models = [m for m in models if m.name in result.predictions]
     stats = []
     for m in models:
-        if m.name not in result.predictions:
-            continue
         pred, hits = result.predictions[m.name], result.thresholded[m.name]
         scores = [c for c in pred if c.startswith(model.SCORE)]
         io.write_table(
             pred[["element_id", GENE, *scores]], root / "scores" / f"{m.name}.parquet",
             significant=SIGNIFICANT,
         )  # fmt: skip
-        bedpe = model.to_bedpe(hits, config.score_column)
-        outputs.write_links(hits, bedpe, root / "links" / m.name, threads=threads)
+        outputs.write_links(hits, config.score_column, root / "links" / m.name, threads=threads)
         row = qc.stats(
             pred, hits, score_column=config.score_column, cluster=name, model_name=m.name,
             fragment_count=result.fragment_count, cell_count=len(result.cells),

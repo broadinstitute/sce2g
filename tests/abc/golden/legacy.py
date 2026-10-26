@@ -244,6 +244,20 @@ def legacy_strongest(peaks, counts, n, chrom_sizes):
 
 
 _SLOP = _intervals.slop
+_SCORES = score.scores
+
+
+def legacy_zero_without_signal(values, signal):
+    """Regions without reads kept their quantile and normalized signal."""
+    return np.asarray(values, dtype=float)
+
+
+def legacy_scores(numerator, groups, self_promoter=None):
+    """Self-promoters scored 1 even without activity."""
+    out = _SCORES(numerator, groups)
+    if self_promoter is not None:
+        out[self_promoter] = 1.0
+    return out
 
 
 def legacy_slop(df, width, chrom_sizes):
@@ -317,6 +331,8 @@ def run(sample: Sample, *, shims: bool = True) -> Result:
             mock.patch.object(sig.BigWig, "count", legacy_bigwig_count),
             mock.patch.object(regions, "strongest", legacy_strongest),
             mock.patch.object(_intervals, "slop", legacy_slop),
+            mock.patch.object(activity, "_zero_without_signal", legacy_zero_without_signal),
+            mock.patch.object(score, "scores", legacy_scores),
         ]
     for p in patches:
         p.start()
@@ -342,12 +358,12 @@ def run(sample: Sample, *, shims: bool = True) -> Result:
         enh = activity.enhancers(
             cand, signals, genes, sizes, accessibility=sample.accessibility, qnorm=ref.qnorm
         )
+        hic = contact.HiC(sample.hic) if sample.hic else None
+        enh_in, genes_in = (round_trip(enh), round_trip(gene_table)) if shims else (enh, gene_table)
+        pred = predict.run(enh_in, genes_in, accessibility=sample.accessibility, hic=hic)
     finally:
         for p in patches:
             p.stop()
-    hic = contact.HiC(sample.hic) if sample.hic else None
-    enh_in, genes_in = (round_trip(enh), round_trip(gene_table)) if shims else (enh, gene_table)
-    pred = predict.run(enh_in, genes_in, accessibility=sample.accessibility, hic=hic)
     overlap = score.variant_overlap(pred, sizes)
     pred_in = round_trip(pred) if shims else pred
     filtered = score.filter_predictions(pred_in, sample.threshold)

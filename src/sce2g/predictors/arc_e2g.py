@@ -1,29 +1,22 @@
-"""Kendall correlation of element accessibility with gene expression, and the ARC-E2G score."""
+"""ARC-E2G: the ABC score combined with the Kendall correlation."""
 
 import pandas as pd
 
-from sce2g.features import GENE
+from sce2g import arc
 
-COLUMNS = ("kendall", "arc_e2g_score")
-NEEDS = ("pairs", "arc")
-VERSION = 2
-AGGREGATE = {"kendall": "max", "arc_e2g_score": "mean"}
-FILL = {"kendall": 0, "arc_e2g_score": 0}
+COLUMNS = ("arc_e2g_score",)
+NEEDS = ("pairs",)
+USES = ("abc_score", "kendall")
+VERSION = 4
+AGGREGATE = {"arc_e2g_score": "mean"}
+FILL = {"arc_e2g_score": 0}
 PARAMS = {}
 
 
 def compute(inputs) -> pd.DataFrame:
-    """Kendall correlation and ARC-E2G score of each pair (RNA data only)."""
-    return from_arc(inputs, COLUMNS)
-
-
-def from_arc(inputs, columns) -> pd.DataFrame:
-    """``columns`` of ``inputs.arc`` for each pair, matched on element and gene."""
-    if inputs.arc is None:
-        return pd.DataFrame(index=pd.RangeIndex(len(inputs.pairs)))
-    key = ["element_id", GENE]
-    arc = inputs.arc.set_index(key)
-    rows = arc.index.get_indexer(pd.MultiIndex.from_frame(inputs.pairs[key]))
-    return pd.DataFrame(
-        {c: arc[c].reset_index(drop=True).reindex(rows).to_numpy() for c in columns}
-    )
+    """ARC-E2G of each pair from its ``abc_score`` and ``kendall`` (RNA data only)."""
+    pairs = inputs.pairs
+    if "kendall" not in pairs:
+        return pd.DataFrame(index=pd.RangeIndex(len(pairs)))
+    score = arc.integrate(pairs["abc_score"].to_numpy(), pairs["kendall"].to_numpy())
+    return pd.DataFrame({"arc_e2g_score": score})

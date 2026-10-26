@@ -52,6 +52,39 @@ def test_normalize_matches_legacy(ref):
         np.testing.assert_array_equal(got[col].to_numpy(), want[col].to_numpy(), err_msg=col)
 
 
+def test_normalize_gives_zero_without_reads(ref):
+    df = pd.DataFrame(
+        {"element_dhs_rpm": [0.0, 0.0, 3.0, 5.0], "element_class": ["promoter", "genic"] * 2}
+    )
+    out = activity.normalize(df, pd.read_csv(ref.qnorm, sep="\t"))
+    assert out["element_dhs_normalized"].tolist()[:2] == [0.0, 0.0]
+    assert (out["element_dhs_normalized"].iloc[2:] > 0).all()
+
+
+def test_quantiles_are_zero_without_reads():
+    regions = pd.DataFrame(
+        {"chr": ["chr1"] * 4, "start": [0, 100, 200, 300], "end": [100, 200, 300, 400]}
+    )
+    src = reads(["chr1"] * 2, [10, 210], [20, 220], total=1e6)
+    out = activity.quantify(regions, {"DHS": [src]}, "element")
+    assert out["element_dhs_rpm_quantile"].tolist() == [0.875, 0.0, 0.875, 0.0]
+    assert out["element_dhs_rpkm_quantile"].tolist() == [0.875, 0.0, 0.875, 0.0]
+
+
+def test_promoter_activity_quantile_is_zero_without_reads():
+    genes = activity.prepare_genes(
+        pd.DataFrame(
+            {"chr": "chr1", "start": [1000, 5000, 9000], "end": [2000, 6000, 10000],
+             "gene_name": ["A", "B", "C"], "gene_id": ["E1", "E2", "E3"], "strand": "+"}
+        ),
+        SIZES,
+    )  # fmt: skip
+    src = reads(["chr1"] * 2, [1000, 9000], [1010, 9010])
+    out = activity.genes(genes, {"DHS": [src]}, SIZES, accessibility="DHS")
+    assert out["promoter_activity_quantile"].tolist()[1] == 0.0
+    assert (out["promoter_activity_quantile"].iloc[[0, 2]] > 0).all()
+
+
 def test_quantify_formulas():
     regions = pd.DataFrame({"chr": ["chr1"] * 3, "start": [0, 100, 300], "end": [100, 300, 400]})
     src = reads(["chr1"] * 4, [10, 50, 150, 350], [20, 60, 160, 360], total=1e6)

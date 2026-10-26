@@ -146,6 +146,8 @@ def genes_from_gtf(path: str | Path, gene_types: Sequence[str] = GENE_TYPES) -> 
     for key in ("gene_id", "gene_name", "gene_type"):
         gtf[key] = gtf["attributes"].str.extract(f'{key} "([^"]+)"', expand=False)
     gtf = gtf[gtf["gene_type"].isin(gene_types)]
+    if gtf.empty:
+        raise ValueError(f"{path}: no gene of types {list(gene_types)}")
     genes = gtf[gtf["feature"] == "gene"].set_index("gene_id")
     canonical = (
         gtf[

@@ -57,7 +57,52 @@ def test_inputs_round_trip(tmp_path):
     pd.testing.assert_frame_equal(loaded.pairs, outputs.pairs(toy_inputs().pairs))
     pd.testing.assert_frame_equal(loaded.genes, toy_inputs().genes)
     assert loaded.chrom_sizes == {"chr1": 100_000}
-    assert loaded.arc is None
+    assert loaded.kendall is None
+
+
+def test_rna_columns_survive_a_version_change(tmp_path, monkeypatch):
+    from sce2g.predictors import arc_e2g
+    from tests.test_predictors import toy_rna_inputs
+
+    store = Store.create(tmp_path / "s", toy_rna_inputs(), {})
+    first = store.features(["kendall", "arc_e2g_score", "rna_tpm"])
+    monkeypatch.setattr(arc_e2g, "VERSION", arc_e2g.VERSION + 1)
+    again = Store(tmp_path / "s").features(["kendall", "arc_e2g_score", "rna_tpm"])
+    pd.testing.assert_frame_equal(first, again)
+    assert (tmp_path / "s" / "kendall.parquet").exists()
+
+
+def test_a_change_of_a_used_predictor_recomputes(tmp_path, monkeypatch):
+    from sce2g.predictors import arc_e2g, kendall
+    from tests.test_predictors import toy_rna_inputs
+
+    store = Store.create(tmp_path / "s", toy_rna_inputs(), {})
+    store.features(["arc_e2g_score"])
+    assert store.provenance["features"]["arc_e2g"]["uses"]["kendall"]["version"] == kendall.VERSION
+    calls = []
+    monkeypatch.setattr(arc_e2g, "compute", lambda inputs: calls.append(1) or pd.DataFrame())
+    store.features(["arc_e2g_score"])
+    assert calls == []
+    monkeypatch.setattr(kendall, "VERSION", kendall.VERSION + 1)
+    store.features(["arc_e2g_score"])
+    assert calls == [1]
+
+
+def test_recreating_a_store_removes_added_tables(tmp_path):
+    store = Store.create(tmp_path / "s", toy_inputs(), {})
+    store.features(["n_tss_between"])
+    store.add_features(pd.DataFrame({GENE: ["ENSG1"], "x": [1.0]}), "mine")
+    with pytest.warns(UserWarning, match="removing the added tables"):
+        store = Store.create(tmp_path / "s", toy_inputs(), {})
+    assert list((tmp_path / "s" / "features").iterdir()) == []
+    assert "added" not in store.provenance
+
+
+def test_recorded_params_are_reused(tmp_path):
+    store = Store.create(tmp_path / "s", toy_inputs(), {})
+    far = store.features(["n_tss_between"], {"anchor": "far"})
+    pd.testing.assert_frame_equal(Store(tmp_path / "s").features(["n_tss_between"]), far)
+    assert store.provenance["features"]["n_tss_between"]["params"] == {"anchor": "far"}
 
 
 @pytest.mark.parametrize(

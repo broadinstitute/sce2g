@@ -3,7 +3,7 @@
 For each cell cluster:
 
 1. **ABC.** Fragments on the reference chromosomes are split at their midpoint into two reads
-   (as scE2G's tagAlign files). abc-model calls peaks with MACS3, builds candidate elements, and
+   (as scE2G's tagAlign files). {mod}`sce2g.abc` calls peaks with MACS3, builds candidate elements, and
    computes element and gene activity and ABC scores with powerlaw or Hi-C contact
    ({func}`sce2g.elements.abc`). Pairs whose gene promoter is inactive are set aside.
 2. **Kendall correlations** (models with RNA). Each peak is paired with the target genes of the
@@ -18,8 +18,8 @@ For each cell cluster:
    with both, `ARC = exp(log ABC + Kendall · sd(log ABC) / sd(Kendall) · b)`.
 4. **Features.** Number of candidate elements between element and TSS, number of TSS regions
    between them (`tss_anchor` sets the element position counted from), number and sum of the
-   activity of elements within 5 kb, ubiquitously expressed genes, and RNA metrics, Kendall and
-   ARC-E2G averaged (Kendall: maximum) over the ARC pairs of the same gene overlapping each element.
+   activity of elements within 5 kb, ubiquitously expressed genes, each pair's Kendall and ARC-E2G,
+   and the RNA metrics of its gene (from the RNA matrix, as in `genes.parquet`).
    Interaction terms are added and missing values filled as in the model's feature table.
 5. **Scores.** `e2g_score` is the logistic regression on `log(|x| + 0.01)` of the features.
    Scores are mapped onto the model's reference distribution by quantile (`e2g_score_qnorm`), and

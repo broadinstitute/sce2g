@@ -1,13 +1,14 @@
 """End-to-end runs from a config file.
 
-The config and biosample table use the legacy ABC format (``config.yaml`` and
-``config_biosamples.tsv``); outputs are described in :mod:`sce2g.outputs`.
+The config and sample table are described in :func:`load_config` and :func:`read_biosamples`;
+outputs in :mod:`sce2g.outputs`.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
@@ -18,9 +19,10 @@ import pandas as pd
 
 import sce2g
 from sce2g import io as sce2g_io
-from sce2g import outputs, reference
+from sce2g import outputs, predictors, reference
 from sce2g.abc import activity, contact, io, peaks, predict, qc, regions, score
 from sce2g.abc import signal as _signal
+from sce2g.store import Store
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +38,6 @@ class Biosample:
     accessibility: str
     signal: dict[str, list[str]]
     hic_file: str | None = None
-    hic_type: str | None = None
     hic_resolution: int = 5000
     tss: str | None = None
     genes: str | None = None
@@ -86,7 +87,7 @@ class Config:
     def __post_init__(self):
         ref = reference.load(self.genome)
         if self.gencode is not None and (self.genes or self.tss):
-            raise ValueError("set either gencode or genes and genome_tss, not both")
+            raise ValueError("set either gencode or genes and tss, not both")
         self.chrom_sizes = self.chrom_sizes or str(ref.chrom_sizes)
         self.exclusion_list = self.exclusion_list or str(ref.exclusion_list)
         if self.gencode is None:
@@ -177,7 +178,6 @@ def read_biosamples(path: io.PathLike) -> list[Biosample]:
                 accessibility=accessibility,
                 signal=signal,
                 hic_file=file(row.get("hic")),
-                hic_type="hic" if row.get("hic") else None,
                 hic_resolution=resolution,
                 tss=file(row.get("tss")),
                 genes=file(row.get("genes")),
@@ -221,7 +221,7 @@ def load_config(path: io.PathLike) -> Config:
         genes=file(ref.get("genes")),
         tss=file(ref.get("tss")),
         gencode=None if gencode is None else str(gencode),
-        gene_types=tuple(ref.get("gene_types", reference.GENE_TYPES)),
+        gene_types=tuple(_split(ref.get("gene_types", reference.GENE_TYPES))),
         ubiquitous_genes=file(ref.get("ubiquitous_genes")),
         qnorm=file(ref.get("qnorm")),
         use_qnorm=act.get("use_qnorm", True),
@@ -258,6 +258,7 @@ class Run:
         self._loaded: dict[str, _signal.Source] = {}
         self._genes = None
         self.cache: dict[str, pd.DataFrame] = {}
+        self.ran = False
 
     def file(self, name: str) -> Path:
         """Output file ``name`` (see :mod:`sce2g.outputs`)."""
@@ -285,17 +286,22 @@ class Run:
             if name == "peaks":
                 self.cache[name] = io.read_peaks(self.file("peaks.narrowPeak.gz"))
             elif name == "links":
-                self.cache[name] = pd.read_csv(self.file("links.tsv.gz"), sep="\t")
+                self.cache[name] = pd.read_csv(self.file("links/abc.tsv.gz"), sep="\t")
             else:
                 self.cache[name] = pd.read_parquet(self.file(f"{name}.parquet"))
         return self.cache[name]
 
     def _todo(self, *names: str) -> bool:
-        return self.force or not all(self.file(n).exists() for n in names)
+        todo = self.force or not all(self.file(n).exists() for n in names)
+        self.ran |= todo
+        return todo
 
     # steps
     def run(self, steps: Sequence[str] = STEPS) -> None:
-        """Run ``steps`` in pipeline order."""
+        """Run ``steps`` in pipeline order; provenance is updated when a step ran."""
+        unknown = set(steps) - set(STEPS)
+        if unknown:
+            raise ValueError(f"unknown steps {sorted(unknown)}; steps are {', '.join(STEPS)}")
         self.root.mkdir(parents=True, exist_ok=True)
         if self.config.gencode is not None and self.config.annotation is None:
             prepare_gencode(self.config)
@@ -303,7 +309,8 @@ class Run:
             if step in steps:
                 log.info("%s: %s", self.sample.name, step)
                 getattr(self, f"step_{step}")()
-        self.write_provenance()
+        if self.ran:
+            self.write_provenance()
 
     def step_peaks(self) -> None:
         """Call peaks on the accessibility files (or read the given ones)."""
@@ -371,7 +378,7 @@ class Run:
         enh.to_parquet(self.file("elements.parquet"), compression="zstd")
         gene_table.to_parquet(self.file("genes.parquet"), compression="zstd")
         self.cache["elements"], self.cache["genes"] = enh, gene_table
-        self._signals = None  # later steps do not read signals
+        self._signals, self._loaded = None, {}  # later steps do not read signals
 
     def step_pairs(self) -> None:
         """Score all element-gene pairs."""
@@ -394,13 +401,16 @@ class Run:
             pseudocount_distance=self.config.pseudocount_distance,
             include_chry=self.config.include_chry,
         )
-        pred = outputs.pairs(pred)
-        pred.to_parquet(self.file("pairs.parquet"), compression="zstd")
-        self.cache["pairs"] = pred
+        inputs = predictors.Inputs(
+            pred, elements=self.table("elements"), genes=self.table("genes"),
+            tss=io.read_bed(sample.tss or self.config.tss), chrom_sizes=self.chrom_sizes,
+        )  # fmt: skip
+        Store.create(self.root, inputs, {"biosample": sample.name})
+        self.cache["pairs"] = pd.read_parquet(self.file("pairs.parquet"))
 
     def step_links(self) -> None:
         """Threshold the pairs."""
-        if not self._todo("links.tsv.gz"):
+        if not self._todo("links/abc.tsv.gz"):
             return
         cfg = self.config
         links = score.filter_predictions(
@@ -410,8 +420,7 @@ class Run:
             include_self_promoter=cfg.include_self_promoter,
             only_expressed_genes=cfg.only_expressed_genes,
         )
-        bedpe = score.to_bedpe(links, cfg.score_column)
-        outputs.write_links(links, bedpe, self.file("links"), threads=cfg.threads)
+        outputs.write_links(links, cfg.score_column, self.file("links/abc"), threads=cfg.threads)
         self.cache["links"] = links
 
     def step_qc(self) -> None:
@@ -419,22 +428,23 @@ class Run:
         if not self._todo("qc.tsv.gz"):
             return
         assays = ["DHS", "H3K27ac", "ATAC"]
-        metrics = {"biosample": self.sample.name, "threshold": self.threshold}
+        metrics = {"sample": self.sample.name, "threshold": self.threshold}
         metrics |= qc.region_metrics(self.table("peaks"), self.table("elements"))
         metrics |= qc.count_metrics(self.table("elements"), self.table("genes"), assays)
         metrics |= qc.link_metrics(self.table("links"), list(self.chrom_sizes))
         sce2g_io.write_table(pd.DataFrame([metrics]), self.file("qc.tsv.gz"))
 
     def write_provenance(self) -> None:
-        """Record versions and settings of the run in ``provenance.json``."""
-        params = {
+        """Record versions and settings of the run in ``provenance.json`` (kept with the store's)."""
+        path = self.file("provenance.json")
+        params = json.loads(path.read_text()) if path.exists() else {}
+        params |= {
             "sce2g": sce2g.__version__,
             "biosample": asdict(self.sample),
             "config": {k: v for k, v in asdict(self.config).items() if k != "biosamples"},
             "threshold": self.threshold,
         }
-        with open(self.file("provenance.json"), "w") as f:
-            json.dump(params, f, indent=2, default=_json_default)
+        path.write_text(json.dumps(params, indent=1, default=_json_default) + "\n")
 
 
 def prepare_gencode(config: Config) -> None:
@@ -454,10 +464,11 @@ def prepare_gencode(config: Config) -> None:
     if info_file.exists():
         info = json.loads(info_file.read_text())
     else:
+        # parallel runs (job arrays) may build the same files: each writes its own and renames
         outdir.mkdir(parents=True, exist_ok=True)
         genes = reference.genes_from_gtf(gtf, config.gene_types)
-        io.write_bed(genes, genes_file)
-        io.write_bed(reference.tss_regions(genes), tss_file)
+        _write_atomic(genes_file, lambda p: io.write_bed(genes, p))
+        _write_atomic(tss_file, lambda p: io.write_bed(reference.tss_regions(genes), p))
         info = {
             "source": url,
             "sha256": _sha256(gtf),
@@ -468,8 +479,14 @@ def prepare_gencode(config: Config) -> None:
             "genes_file": str(genes_file),
             "tss_file": str(tss_file),
         }
-        info_file.write_text(json.dumps(info, indent=2))
+        _write_atomic(info_file, lambda p: p.write_text(json.dumps(info, indent=2)))
     config.genes, config.tss, config.annotation = str(genes_file), str(tss_file), info
+
+
+def _write_atomic(path: Path, write) -> None:
+    tmp = path.with_name(f".{os.getpid()}.{path.name}")
+    write(tmp)
+    tmp.replace(path)
 
 
 def _sha256(path: Path) -> str:
@@ -490,14 +507,16 @@ def run(
     force: bool = False,
 ) -> None:
     """Run the pipeline for the given biosamples (default: all)."""
-    for name in biosamples or [b.name for b in config.biosamples]:
-        Run(config, config.biosample(name), force=force).run(steps)
+    selected = [
+        config.biosample(name) for name in biosamples or [b.name for b in config.biosamples]
+    ]
+    for biosample in selected:
+        Run(config, biosample, force=force).run(steps)
 
 
 def _split(value) -> list[str]:
-    if value is None or (isinstance(value, float) and np.isnan(value)):
-        return []
-    return [v for v in str(value).split(",") if v]
+    items = (value or "").split(",") if isinstance(value, str) or value is None else value
+    return [v for v in items if v]
 
 
 def _json_default(obj):

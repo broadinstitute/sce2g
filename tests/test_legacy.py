@@ -1,8 +1,10 @@
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
+import pytest
 
-from sce2g import legacy
+from sce2g import legacy, model
 
 
 def test_signal_columns():
@@ -52,3 +54,43 @@ def test_every_legacy_column_is_documented():
     for table in legacy.TABLES.values():
         for name in table:
             assert f"`{name}`" in page, name
+
+
+def test_rename_drops_duplicate_targets():
+    old = pd.DataFrame(columns=["name", "normalized_atac", "normalizedATAC_enh", "CellType"])
+    assert list(legacy.rename(old, "elements").columns) == ["element_id", "element_atac_normalized"]
+    assert list(legacy.rename(pd.DataFrame(columns=["name", "CellType"]), "genes").columns) == [
+        "gene_name"
+    ]
+
+
+def test_convert_pickled_model(tmp_path):
+    import pickle
+
+    sklearn = pytest.importorskip("sklearn.linear_model")
+    rng = np.random.default_rng(0)
+    x, y = rng.random((50, 2)), np.r_[np.zeros(25), np.ones(25)]
+    source = tmp_path / "old"
+    (source / "cv_models").mkdir(parents=True)
+    fit = sklearn.LogisticRegression().fit(
+        pd.DataFrame(x, columns=["numTSSEnhGene", "ABC.Score"]), y
+    )
+    for path in (source / "model.pkl", source / "cv_models" / "model_test_chr1.pkl"):
+        path.write_bytes(pickle.dumps(fit))
+    (source / "score_threshold_0.177").touch()
+    (source / "tpm_threshold_1").touch()
+    pd.DataFrame(
+        {
+            "feature": ["numTSSEnhGene", "ABC.Score"], "input_col": ["numTSSEnhGene", "ABC.Score"],
+            "second_input": [None, None], "aggregate_function": ["max", "sum"],
+            "fill_value": [0, 0], "nice_name": ["a", "b"],
+        }
+    ).to_csv(source / "feature_table.tsv", sep="\t", index=False)  # fmt: skip
+    pd.DataFrame({"quantile": [0.0, 1.0], "reference_score": [0.0, 1.0]}).to_csv(
+        source / "qnorm_reference.tsv.gz", sep="\t", index=False
+    )
+    m = model.Model.load(legacy.convert_model(source, tmp_path / "new"))
+    assert (m.score_threshold, m.tpm_threshold) == (0.177, 1.0)
+    assert m.features == ["n_tss_between", "abc_score"]
+    np.testing.assert_allclose(m.coef, fit.coef_[0])
+    assert set(m.cv) == {"chr1"}

@@ -4,7 +4,7 @@ K562 DNase-seq (ENCFF860XAE) and H3K27ac ChIP-seq (ENCFF790GFL), whole genome, p
 on 8 CPUs. Legacy: Snakemake pipeline at commit `92ac503` in its pinned environment
 (`validation/bench_genome.sh`).
 
-| Step | Legacy | abc-model |
+| Step | Legacy | sce2g |
 |---|---|---|
 | Peak calling (MACS2 2.2.9.1 / MACS3 3.1.0) | 320 s | 21 s |
 | Candidate regions | 209 s | 5 s |
@@ -14,7 +14,7 @@ on 8 CPUs. Legacy: Snakemake pipeline at commit `92ac503` in its pinned environm
 | QC | 4 s | 2 s |
 | **Total** (`sce2g abc run`) | **1,534 s** | **42 s** |
 
-The candidate-region time of `abc-model` includes reading both BAM files once; later steps reuse
+The candidate-region time of sce2g includes reading both BAM files once; later steps reuse
 the reads in memory.
 
 ## Where the time goes

@@ -1,6 +1,6 @@
 # Method conventions
 
-`abc-model` keeps these choices of the legacy pipeline; the recommended thresholds were calibrated
+{mod}`sce2g.abc` keeps these choices of the legacy pipeline; the recommended thresholds were calibrated
 with them. The table shows what changing each one does to genome-wide K562 predictions (DNase-seq +
 H3K27ac, powerlaw contact, threshold 0.017, 106,484 predictions with the defaults).
 
@@ -19,15 +19,15 @@ H3K27ac, powerlaw contact, threshold 0.017, 106,484 predictions with the default
   78 genes change their expressed call. Other chromosomes change slightly because quantile
   normalization is genome-wide.
 - **chrY.** Scoring chrY in this female cell line adds 259 predictions on chrY, from reads mapped to
-  chrY, and changes nothing elsewhere. For male samples set `include_chrY: true` in the config,
+  chrY, and changes nothing elsewhere. For male samples set `contact: {include_chry: true}` in the config,
   `--include-chry` in `sce2g abc predict` or `include_chry=True` in {func}`sce2g.abc.predict.run`.
 - **Self-promoters.** Leaving them out of the denominator raises every other score of their gene and
   adds 28% more predictions; the thresholds would need recalibrating.
 - **Hi-C pseudocount.** The pseudocount is `min(powerlaw(d), powerlaw(D))` with `D` = 5 kb, which
   equals the powerlaw at every distance. With intact Hi-C on chr22 (threshold 0.027, 1,353
   predictions), `D` = 100 kb gives 1,195 predictions (Jaccard 0.87) and `D` = 1 Mb gives 1,266
-  (Jaccard 0.91); the thresholds were calibrated with 5 kb (`validation/pseudocount.py`).
+  (Jaccard 0.91); the thresholds were calibrated with 5 kb (`validation/abc/pseudocount.py`).
 - **Read filtering.** These BAM files have no reads flagged as duplicates or secondary alignments,
   so filtering changes nothing here; for BAM files with marked duplicates, counts would drop.
 
-The script is `validation/conventions.py`.
+The script is `validation/abc/conventions.py`.
