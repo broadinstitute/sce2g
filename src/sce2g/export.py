@@ -20,13 +20,13 @@ TABLES = ("predictions", "features", "gene-stats", "variant-overlap", "elements-
 def predictions(root, model: str | _model.Model) -> pd.DataFrame:
     """All pairs with the features and scores of ``model``, as in ``scores/`` and ``links/``."""
     model = model if isinstance(model, _model.Model) else _model.Model.load(model)
-    return _model.predict(Store(root).table(model.scoring_table), model)
+    return _model.predict(Store(root).table(model.scoring_table, model.params), model)
 
 
 def features(root, model: str | _model.Model) -> pd.DataFrame:
     """All pairs with the features of ``model``."""
     model = model if isinstance(model, _model.Model) else _model.Model.load(model)
-    return Store(root).table(model.feature_table)
+    return Store(root).table(model.feature_table, model.params)
 
 
 def gene_stats(root, threshold: float, score_column: str = "abc_score") -> pd.DataFrame:

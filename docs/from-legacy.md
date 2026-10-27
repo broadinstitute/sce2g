@@ -32,8 +32,6 @@ Each fix is described with the problem, its effect on the example data and the f
 - **RNA metrics only for genes with a Kendall correlation.** Expressed genes without one got RNA
   metrics of 0 and lost their links to the TPM threshold; the RNA metrics now come from the RNA
   matrix for every gene.
-- **`numTSSEnhGene` counted TSSs inside the element.** Now counted from the element midpoint
-  (`n_tss_between`, `tss_anchor="midpoint"`).
 - **Closed-interval overlaps.** Touching intervals counted as overlapping in peak-gene pairing,
   the largest Kendall correlation and the external-feature merge; now half-open.
 - **Fragments outside the peak in the ATAC matrix.** Signac queried from the base before the peak.
@@ -54,7 +52,9 @@ Each fix is described with the problem, its effect on the example data and the f
 
 - Peaks are called with MACS3 3.1 instead of MACS2; on the chr22 example this changes most
   candidate elements.
-- `n_tss_between` counts from the element midpoint (legacy: from the far edge).
+- Models record the predictor parameters they were trained with (`params` in `model.json`), and
+  predictions compute the features with them. The v3 models count TSSs from the far edge of the
+  element, as legacy (`anchor="far"`).
 - RNA matrices are matched to genes by Ensembl ID when they have them, otherwise by name through
   the GENCODE v43 name table.
 - `E2G.Score.qnorm.ignoreTPM` is not written: it is `e2g_score_qnorm` before the TPM filter,

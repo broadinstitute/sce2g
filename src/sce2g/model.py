@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +17,11 @@ SCORE = "e2g_score"
 
 @dataclass(frozen=True)
 class Model:
-    """A logistic regression on ``log(|feature| + epsilon)``, with per-chromosome CV models."""
+    """A logistic regression on ``log(|feature| + epsilon)``, with per-chromosome CV models.
+
+    ``params`` are the predictor parameters its features were computed with in training (e.g.
+    ``{"anchor": "far"}``); predictions compute the features with the same ones.
+    """
 
     name: str
     feature_table: pd.DataFrame
@@ -28,6 +32,7 @@ class Model:
     tpm_threshold: float
     cv: dict[str, tuple[np.ndarray, float]]
     qnorm_reference: pd.DataFrame
+    params: dict = field(default_factory=dict)
 
     @property
     def features(self) -> list[str]:
@@ -66,6 +71,7 @@ class Model:
             tpm_threshold=spec["tpm_threshold"],
             cv={c: (np.array(m["coef"]), m["intercept"]) for c, m in spec["cv"].items()},
             qnorm_reference=pd.read_csv(path / "qnorm_reference.tsv.gz", sep="\t"),
+            params=spec.get("params", {}),
         )
 
     def transform(self, features: pd.DataFrame) -> np.ndarray:

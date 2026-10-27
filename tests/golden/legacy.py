@@ -328,7 +328,7 @@ def run_activity_only(cluster: Cluster, abc: elements.ABC, *, legacy: bool = Tru
         c for c in features.input_columns(feature_table(cluster))
         if c in predictors.REGISTRY and c not in EXTERNAL
     ]  # fmt: skip
-    return features.inputs_table(inputs, cols, {"anchor": "far" if legacy else "midpoint"})
+    return features.inputs_table(inputs, cols, {"anchor": "far"})
 
 
 _OVERLAP_BY_GENE = features._overlap_by_gene

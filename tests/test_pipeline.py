@@ -147,6 +147,19 @@ def test_groups_use_all_fragments_for_abc_and_rna_cells_for_kendall(monkeypatch)
         list(predict.groups(frags, "g", rna=adata, chrom_sizes={"chr1": 100}))
 
 
+def test_models_must_share_predictor_params():
+    from dataclasses import replace
+
+    from sce2g import model, predict
+
+    toy = model.Model("a", pd.DataFrame(), np.zeros(0), 0.0, 0.01, 0.5, 0.0, {}, pd.DataFrame())
+    far = replace(toy, params={"anchor": "far"})
+    mid = replace(toy, name="b", params={"anchor": "midpoint"})
+    assert predict.model_params([far, toy]) == {"anchor": "far"}
+    with pytest.raises(ValueError, match="different predictor parameters"):
+        predict.model_params([far, mid])
+
+
 def test_read_table_columns(tmp_path):
     df = pd.DataFrame({"a": [1, 2], "b": [0.5, 1.5], "c": ["x", "y"]})
     for name in ("t.parquet", "t.tsv.gz"):

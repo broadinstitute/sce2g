@@ -31,17 +31,17 @@ def test_features_are_computed_once_and_cached(tmp_path, monkeypatch):
     pd.testing.assert_frame_equal(first, again)
     prov = json.loads((tmp_path / "s" / "provenance.json").read_text())
     assert prov["source"] == {"cluster": "toy"}
-    assert prov["features"]["n_tss_between"]["params"] == {"anchor": "midpoint"}
+    assert prov["features"]["n_tss_between"]["params"] == {"anchor": "far"}
 
 
 def test_changed_params_or_version_recompute(tmp_path, monkeypatch):
     store = Store.create(tmp_path / "s", toy_inputs(), {})
     store.features(["n_tss_between"])
-    far = store.features(["n_tss_between"], {"anchor": "far"})
-    assert store.provenance["features"]["n_tss_between"]["params"] == {"anchor": "far"}
-    assert far["n_tss_between"].tolist() == [2, 2, 1]
+    mid = store.features(["n_tss_between"], {"anchor": "midpoint"})
+    assert store.provenance["features"]["n_tss_between"]["params"] == {"anchor": "midpoint"}
+    assert mid["n_tss_between"].tolist() == [2, 2, 1]
     monkeypatch.setattr(n_tss_between, "VERSION", n_tss_between.VERSION + 1)
-    store.features(["n_tss_between"], {"anchor": "far"})
+    store.features(["n_tss_between"], {"anchor": "midpoint"})
     assert store.provenance["features"]["n_tss_between"]["version"] == n_tss_between.VERSION
 
 
@@ -100,9 +100,9 @@ def test_recreating_a_store_removes_added_tables(tmp_path):
 
 def test_recorded_params_are_reused(tmp_path):
     store = Store.create(tmp_path / "s", toy_inputs(), {})
-    far = store.features(["n_tss_between"], {"anchor": "far"})
-    pd.testing.assert_frame_equal(Store(tmp_path / "s").features(["n_tss_between"]), far)
-    assert store.provenance["features"]["n_tss_between"]["params"] == {"anchor": "far"}
+    mid = store.features(["n_tss_between"], {"anchor": "midpoint"})
+    pd.testing.assert_frame_equal(Store(tmp_path / "s").features(["n_tss_between"]), mid)
+    assert store.provenance["features"]["n_tss_between"]["params"] == {"anchor": "midpoint"}
 
 
 @pytest.mark.parametrize(

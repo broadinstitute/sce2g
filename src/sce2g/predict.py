@@ -49,7 +49,6 @@ def cluster(
     rna_cells_only: bool = True,
     hic=None,
     cv: bool = False,
-    tss_anchor: str = "midpoint",
     score_column: str = "e2g_score_qnorm",
     store=None,
     workdir=None,
@@ -68,7 +67,8 @@ def cluster(
         Cluster name.
     models
         Model names from the reference directory (``sce2g models``), model directories or
-        loaded models.
+        loaded models. Features are computed with the predictor parameters the models were
+        trained with (``Model.params``), which must agree.
     peaks
         Peaks with summits; called with MACS3 when not given.
     genes, tss, gene_classes
@@ -87,9 +87,6 @@ def cluster(
     cv
         Also compute held-out-chromosome scores (``e2g_score_cv``); implied by a
         ``score_column`` starting with ``e2g_score_cv``.
-    tss_anchor
-        Element position that ``n_tss_between`` counts from (see
-        :func:`sce2g.predictors.n_tss_between.count`).
     score_column
         Score that pairs are thresholded on (legacy ``final_score_col``).
     store
@@ -152,7 +149,7 @@ def cluster(
         result.cells = cells
         inputs.kendall = result.kendall
     result.genes = gene_table
-    params = {"anchor": tss_anchor}
+    params = model_params(loaded)
     columns = features.union([m.scoring_table for m in loaded])
     if store is None:
         table = features.inputs_table(inputs, columns, params)
@@ -169,6 +166,19 @@ def cluster(
         result.predictions[m.name] = scored
         result.thresholded[m.name] = model.threshold(scored, m.score_threshold, score_column)
     return result
+
+
+def model_params(models: Sequence[model.Model]) -> dict:
+    """The predictor parameters of ``models``; models trained with different ones raise."""
+    params = {}
+    for m in models:
+        for key, value in m.params.items():
+            if params.setdefault(key, value) != value:
+                raise ValueError(
+                    f"models were trained with different predictor parameters: {key}="
+                    f"{params[key]!r} and {m.name} {key}={value!r}; predict them separately"
+                )
+    return params
 
 
 def groups(

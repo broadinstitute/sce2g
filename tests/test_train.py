@@ -34,12 +34,13 @@ def test_fit_holds_out_each_chromosome(tmp_path):
     assert fit.predictions["e2g_score"].notna().all()
     assert len(fit.metrics) == 3
     ref = train.qnorm_reference(fit.predictions["e2g_score_full"], n=101)
-    m = fit.model("toy", qnorm_reference=ref)
+    m = fit.model("toy", qnorm_reference=ref, params={"anchor": "midpoint"})
     assert 0 < m.score_threshold < 1
     train.save(m, tmp_path / "toy")
     loaded = model.Model.load(tmp_path / "toy")
     np.testing.assert_array_equal(loaded.coef, m.coef)
     assert loaded.score_threshold == m.score_threshold
+    assert loaded.params == {"anchor": "midpoint"}
 
 
 @pytest.mark.parametrize("recall", [0.5, 0.7])

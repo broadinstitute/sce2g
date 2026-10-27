@@ -47,6 +47,9 @@ A predictor that combines other predictors' columns lists them in `USES`: they a
 first and added to `inputs.pairs`, and the feature store recomputes it when one of them
 changes. `arc_e2g` is an example: it reads `abc_score` and `kendall`.
 
+Parameters (`PARAMS`) are passed to `compute` by name. A trained model records the values its
+features were computed with (`params` in `model.json`), and predictions use the same ones.
+
 Then list the module in `MODULES` in `predictors/__init__.py` and add a test with a small input
 in `tests/test_predictors.py` (the contract test checks the constants and runs `compute`).
 

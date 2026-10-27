@@ -17,9 +17,9 @@ For each cell cluster:
    for the same gene. With `b` the slope of standardized log ABC on standardized Kendall over pairs
    with both, `ARC = exp(log ABC + Kendall · sd(log ABC) / sd(Kendall) · b)`.
 4. **Features.** Number of candidate elements between element and TSS, number of TSS regions
-   between them (`tss_anchor` sets the element position counted from), number and sum of the
-   activity of elements within 5 kb, ubiquitously expressed genes, each pair's Kendall and ARC-E2G,
-   and the RNA metrics of its gene (from the RNA matrix, as in `genes.parquet`).
+   between them (from the far edge of the element, as the v3 models were trained), number and
+   sum of the activity of elements within 5 kb, ubiquitously expressed genes, each pair's Kendall
+   and ARC-E2G, and the RNA metrics of its gene (from the RNA matrix, as in `genes.parquet`).
    Interaction terms are added and missing values filled as in the model's feature table.
 5. **Scores.** `e2g_score` is the logistic regression on `log(|x| + 0.01)` of the features.
    Scores are mapped onto the model's reference distribution by quantile (`e2g_score_qnorm`), and

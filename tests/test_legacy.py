@@ -92,5 +92,6 @@ def test_convert_pickled_model(tmp_path):
     m = model.Model.load(legacy.convert_model(source, tmp_path / "new"))
     assert (m.score_threshold, m.tpm_threshold) == (0.177, 1.0)
     assert m.features == ["n_tss_between", "abc_score"]
+    assert m.params == {"anchor": "far"}
     np.testing.assert_allclose(m.coef, fit.coef_[0])
     assert set(m.cv) == {"chr1"}

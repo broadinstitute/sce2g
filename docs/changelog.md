@@ -58,8 +58,10 @@ lists every change for users of legacy scE2G and ABC.
   features, gene classes, the CRISPR overlap, gene lists and statistics); gene names are only
   shown. RNA matrices with Ensembl IDs (10x `.h5` and directories, AnnData `var["gene_ids"]`)
   are matched by ID; others by name through the GENCODE v43 names (or `gtf=`).
-- `n_tss_between` (legacy `numTSSEnhGene`) counts from the element midpoint (`tss_anchor="midpoint"`), no longer
-  counting TSS regions inside the element.
+- Models record the predictor parameters they were trained with (`params` in `model.json`,
+  written by `sce2g train` and {func}`sce2g.legacy.convert_model`); `predict.cluster` computes
+  the features with them and has no `tss_anchor` argument. `n_tss_between` (legacy
+  `numTSSEnhGene`) counts from the far edge of the element, as the v3 models were trained.
 - Reference files and models are no longer part of the package; they are read from a
   reference directory (`$SCE2G_DATA`, see {doc}`install`). Gene bodies and TSS regions come
   from abc-model's reference directory. Requires abc-model 0.2 (genes by Ensembl ID).

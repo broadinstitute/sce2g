@@ -11,6 +11,9 @@ sce2g train -f results/K562 -t feature_table.tsv \
 
 It writes a model directory (`model.json`, `feature_table.tsv`, `qnorm_reference.tsv.gz`) that
 `predict` and `run` accept, with the held-out predictions and per-chromosome metrics.
+`model.json` records the predictor parameters of the features (`params`, the predictor
+defaults; results folders are recomputed with them, and feature tables made elsewhere are taken
+to use them); predictions compute the features with the same parameters.
 
 Steps ({mod}`sce2g.train`):
 

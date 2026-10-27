@@ -190,6 +190,7 @@ def convert_model(source: str | Path, target: str | Path) -> Path:
     else:
         raise FileNotFoundError(f"{source}: no model.pkl or model.json")
     spec["feature_names_in"] = [_feature(f) for f in spec["feature_names_in"]]
+    spec.setdefault("params", {"anchor": "far"})
     for cv in spec["cv"].values():
         cv["feature_names_in"] = [_feature(f) for f in cv["feature_names_in"]]
     (target / "model.json").write_text(json.dumps(spec, indent=1) + "\n")

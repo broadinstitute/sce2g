@@ -70,9 +70,14 @@ def test_compute_selects_columns_and_params():
     )
     assert list(out.columns) == ["n_tss_between", "abc_denominator", "gene_is_ubiquitous_uniform"]
     np.testing.assert_allclose(out["abc_denominator"], [5.0, 5.0, 5.0])  # sum of activity x contact
-    far = predictors.compute(inputs, ["n_tss_between"], {"anchor": "far"})
-    assert far["n_tss_between"].tolist() == [2, 2, 1]
+    mid = predictors.compute(inputs, ["n_tss_between"], {"anchor": "midpoint"})
+    assert mid["n_tss_between"].tolist() == [2, 2, 1]
     assert out["n_tss_between"].tolist() == [2, 2, 1]
+
+
+def test_defaults_include_used_predictors():
+    assert predictors.defaults(["n_tss_between", "abc_score"]) == {"anchor": "far"}
+    assert predictors.defaults(["abc_score"]) == {}
 
 
 def test_unknown_column_is_explained():

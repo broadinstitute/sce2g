@@ -10,23 +10,21 @@ NEEDS = ("pairs", "tss")
 VERSION = 2
 AGGREGATE = {"n_tss_between": "max"}
 FILL = {"n_tss_between": 0}
-PARAMS = {"anchor": "midpoint"}
+PARAMS = {"anchor": "far"}
 ANCHORS = ("far", "near", "midpoint", "start", "end")
 
 
-def compute(inputs, anchor: str = "midpoint") -> pd.DataFrame:
+def compute(inputs, anchor: str = "far") -> pd.DataFrame:
     """Number of TSS regions between each element (at ``anchor``) and its TSS."""
     return pd.DataFrame({"n_tss_between": count(inputs.pairs, inputs.tss, anchor=anchor)})
 
 
-def count(
-    pairs: pd.DataFrame, tss_regions: pd.DataFrame, *, anchor: str = "midpoint"
-) -> np.ndarray:
+def count(pairs: pd.DataFrame, tss_regions: pd.DataFrame, *, anchor: str = "far") -> np.ndarray:
     """Number of TSS regions overlapping the span between each element and its gene's TSS.
 
-    ``anchor`` is the element position the span starts from: ``"midpoint"``, ``"near"`` (the
-    element edge closer to the TSS), ``"start"``, ``"end"`` or ``"far"`` (legacy: the edge farther
-    from the TSS, so TSS regions within the element count too).
+    ``anchor`` is the element position the span starts from: ``"far"`` (the edge farther from the
+    TSS, so TSS regions within the element count too; legacy, and the v3 models), ``"near"`` (the
+    edge closer to the TSS), ``"midpoint"``, ``"start"`` or ``"end"``.
     """
     if anchor not in ANCHORS:
         raise ValueError(f"anchor must be one of {ANCHORS}, not {anchor!r}")

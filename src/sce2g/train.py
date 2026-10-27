@@ -131,9 +131,12 @@ class Fit:
 
     def model(
         self, name: str, *, qnorm_reference: pd.DataFrame, score_threshold: float | None = None,
-        tpm_threshold: float = 0,
+        tpm_threshold: float = 0, params: dict | None = None,
     ) -> _model.Model:  # fmt: skip
-        """The fitted model; the threshold defaults to 70 % recall of the held-out scores."""
+        """The fitted model; the threshold defaults to 70 % recall of the held-out scores.
+
+        ``params`` are the predictor parameters the training features were computed with.
+        """
         if score_threshold is None:
             data = self.predictions[self.predictions["e2g_score"].notna()]
             if data.empty:
@@ -148,6 +151,7 @@ class Fit:
             name=name, feature_table=self.feature_table, coef=self.coef,
             intercept=self.intercept, epsilon=self.epsilon, score_threshold=score_threshold,
             tpm_threshold=tpm_threshold, cv=self.cv, qnorm_reference=qnorm_reference,
+            params=dict(params or {}),
         )  # fmt: skip
 
     def scores(self, features: pd.DataFrame) -> np.ndarray:
@@ -269,6 +273,7 @@ def save(m: _model.Model, path) -> None:
         "name": m.name, "coef": m.coef.tolist(), "intercept": m.intercept, "epsilon": m.epsilon,
         "score_threshold": m.score_threshold, "tpm_threshold": m.tpm_threshold,
         "cv": {c: {"coef": v[0].tolist(), "intercept": v[1]} for c, v in m.cv.items()},
+        "params": m.params,
     }  # fmt: skip
     (path / "model.json").write_text(json.dumps(spec, indent=1) + "\n")
     m.feature_table.to_csv(path / "feature_table.tsv", sep="\t", index=False)

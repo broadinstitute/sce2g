@@ -35,8 +35,12 @@ predictions are unchanged.
 All fixes are on and cannot be turned off; results therefore differ from legacy scE2G. The
 validation above re-creates the legacy behaviours with test shims only. Effects are measured on
 chr22 cluster 1 (legacy peaks, `multiome_powerlaw_v3` and `scATAC_powerlaw_v3`); "links" are
-thresholded pairs. With all fixes, cluster 1 has 985 multiome links (legacy 1,041) and 28,750
-scATAC links (legacy 28,776); cluster 2 has 1,028 (1,086) and 29,077 (29,107).
+thresholded pairs. With all fixes, cluster 1 has 4,661 multiome links (legacy 1,041) and 19,907
+scATAC links (legacy 28,776); cluster 2 has 4,151 (1,086) and 20,519 (29,107). Most of the change
+comes from the example's reads covering chr22 only: legacy gave the promoters of the genes on the
+other chromosomes an activity above 0 and scored their self-promoter pairs 1 (on cluster 1, 20,230
+of its scATAC links and 48 of its multiome links), which lowers the quantiles of the chr22 pairs.
+Legacy has 993 multiome and 8,546 scATAC links on chr22; all sce2g links are on chr22.
 
 ### Expression of the wrong gene (ARC-E2G)
 
@@ -50,17 +54,6 @@ scATAC links (legacy 28,776); cluster 2 has 1,028 (1,086) and 29,077 (29,107).
   do not use RNA.
 - **Fix.** Exact gene names; genes without RNA data get missing values, filled as the feature
   table says.
-
-### `numTSSEnhGene` counts TSSs inside the element
-
-- **Problem.** ENCODE_rE2G counts TSS regions between an element and its gene from the far edge
-  of the element (from the TSS to the element end, or from the element start to the TSS), so TSS
-  regions overlapping the element itself are counted as if they were between element and gene.
-- **Effect.** 6,352 pairs get a smaller `numTSSEnhGene` (nearly all of elements that contain a
-  TSS); their scores rise, which lowers the quantiles of the other pairs: 5 multiome and 26 scATAC
-  links fewer, none gained.
-- **Fix.** The span starts at the element midpoint (`tss_anchor="midpoint"`). `"near"`,
-  `"start"`, `"end"` and the legacy `"far"` are available.
 
 ### Closed-interval overlaps
 
@@ -112,6 +105,19 @@ scATAC links (legacy 28,776); cluster 2 has 1,028 (1,086) and 29,077 (29,107).
 
 The fixes of abc-model 0.1 apply (the first ubiquitously expressed gene, tagAlign library size,
 and others); see the abc-model documentation.
+
+## Legacy behaviours kept
+
+- **`n_tss_between` (`numTSSEnhGene`) counts from the far edge of the element** (from the TSS to
+  the element end, or from the element start to the TSS), so TSS regions inside the element count
+  as between element and gene. The v3 models were fitted on this count. Counting from the
+  midpoint with them drops links: 664 of 59,116 multiome and 1,183 of 120,964 scATAC links of the
+  scE2G paper's K562 predictions (IGVF), recomputed from their own inputs. Models record the
+  predictor parameters they were trained with (`params` in `model.json`; `anchor="far"` for the
+  v3 models) and predictions use them; `"midpoint"`, `"near"`, `"start"` and `"end"` are for
+  models trained with them. The far span keeps a legacy truncation: for a gene downstream of an
+  element of odd length it ends 1 bp before the TSS (225 of the 11.5M K562 pairs count one TSS
+  region fewer than from the midpoint).
 
 ## Other differences
 

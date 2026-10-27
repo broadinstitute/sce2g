@@ -15,6 +15,11 @@ OLD = {"element_class": "class", "is_self_promoter": "isSelfPromoter", "gene_tss
 NAMES = sorted(p.name for p in MODELS.iterdir()) if MODELS.is_dir() else []
 
 
+@pytest.mark.parametrize("name", NAMES)
+def test_models_count_tss_from_the_far_edge(name):
+    assert model.Model.load(name).params == {"anchor": "far"}
+
+
 def feature_table(m, n=5000, seed=0):
     rng = np.random.default_rng(seed)
     df = pd.DataFrame({f: rng.lognormal(0, 2, n) for f in m.features})

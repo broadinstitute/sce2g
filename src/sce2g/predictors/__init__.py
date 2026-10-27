@@ -91,6 +91,14 @@ def compute(
     return out
 
 
+def defaults(columns: Sequence[str]) -> dict:
+    """Default parameters of the predictors computing ``columns`` and of those they use."""
+    out = {}
+    for module in dict.fromkeys(REGISTRY[c] for c in columns if c in REGISTRY):
+        out |= defaults(uses(module)) | module.PARAMS
+    return out
+
+
 def uses(module) -> tuple[str, ...]:
     """Columns of other predictors that ``module`` reads."""
     return getattr(module, "USES", ())

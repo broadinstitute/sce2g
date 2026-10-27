@@ -109,7 +109,7 @@ def train(
     import numpy as np
     import pandas as pd
 
-    from sce2g import io, reference
+    from sce2g import features, io, predictors, reference
     from sce2g import train as _train
     from sce2g.abc import io as abc_io
     from sce2g.features import GENE
@@ -118,8 +118,9 @@ def train(
     table = pd.read_csv(feature_table, sep="\t")
     tss = abc_io.read_genes(reference.load().tss)
     columns = list(dict.fromkeys(["chr", "start", "end", GENE, *table["feature"]]))
+    params = predictors.defaults(features.input_columns(table))
     tables = [
-        Store(p).table(table)[columns] if Path(p).is_dir() else io.read_table(p, columns)
+        Store(p).table(table, params)[columns] if Path(p).is_dir() else io.read_table(p, columns)
         for p in feature_files
     ]
     crispr_pairs = _train.read_crispr(crispr)
@@ -132,7 +133,7 @@ def train(
         ref = pd.read_csv(qnorm_reference, sep="\t")
     else:
         ref = _train.qnorm_reference(np.concatenate([fit.scores(f) for f in tables]))
-    m = fit.model(name, qnorm_reference=ref, tpm_threshold=tpm_threshold)
+    m = fit.model(name, qnorm_reference=ref, tpm_threshold=tpm_threshold, params=params)
     out = Path(outdir)
     _train.save(m, out / name)
     io.write_table(fit.predictions, out / name / "training_predictions.tsv.gz")
