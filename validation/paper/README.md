@@ -1,64 +1,82 @@
 # scE2G paper data
 
 Inputs, processed outputs, models and CRISPR benchmark of the scE2G paper (Sheth, Qiu *et al.*,
-bioRxiv 2024.11.23.624931) on Sherlock, for reproducing its results with sce2g. The paper ran
-legacy scE2G; files and columns use the legacy names. Paths checked on 2026-10-28.
+bioRxiv 2024.11.23.624931; published in Nature Genetics, doi 10.1038/s41588-026-02695-8) on
+Sherlock, for reproducing its results with sce2g (plan in `PLAN.md` at the repository root). The
+paper ran legacy scE2G; files and columns use the legacy names. Paths checked on 2026-10-28.
 
 ```bash
 DATA=/oak/stanford/groups/engreitz/Projects/scE2G/data
 SHETH=/oak/stanford/groups/engreitz/Users/sheth
+RUN=$SHETH/scE2G_temp/scE2G/results/2025_0318_5x_K562_fix_gene_matching
 ```
 
 ## K562 inputs
 
 `$DATA/K562_260122/{K562_Xu,K562_Wang,K562_IGVF}/`: `atac_fragments.tsv.gz` (with `.tbi`) and
-`rna_count_matrix.csv.gz`; K562 Xu has 2.95 GB of fragments and a 0.98 GB RNA matrix.
+`rna_count_matrix.csv.gz`. The RNA matrices are plain-text CSV despite the `.gz` name.
+
+| Dataset | Cells (RNA) | Cells in the paper run | |
+|---|---|---|---|
+| K562_Xu | 7,821 | 7,821 | 2.95 GB fragments, 0.98 GB RNA |
+| K562_Wang | 4,574 | 4,574 | |
+| K562_IGVF | 4,459 | 8,882 | not the paper input (`K562_IGVF_filter`, no longer on Sherlock) |
+
 The legacy cluster tables (`$SHETH/sc-E2G/config/archived/config_cell_clusters_K562*.tsv`) point
 to `$DATA/K562_240513/`, which no longer exists.
 
 ## Processed K562 run
 
-`$SHETH/scE2G_temp/scE2G/results/2025_0318_5x_K562_fix_gene_matching/`, clusters `K562_Xu_pl`,
-`K562_Wang_pl`, `K562_IGVF_pl` and `K562_Xu_megamap` (2025-03-18; configs in
-`$SHETH/scE2G_temp/scE2G/config/mine/`). For `K562_Xu_pl`:
+`$RUN` (2025-03-18), clusters `K562_Xu_pl`, `K562_Wang_pl`, `K562_IGVF_pl` and `K562_Xu_megamap`.
+These are the K562 predictions of the paper. For `K562_Xu_pl`:
 
 | Folder | Files |
 |---|---|
 | `Peaks/` | MACS2 peaks, candidate regions, counts, `params.txt` |
 | `Kendall/` | `Pairs.tsv.gz`, `Pairs.Kendall.tsv.gz`, `atac_matrix.rds` |
 | `ARC/` | empty |
-| `multiome_powerlaw_v3/`, `scATAC_powerlaw_v3/` | `encode_e2g_predictions.tsv.gz` (genome-wide, with `E2G.Score.cv.qnorm`), thresholded predictions, `EPCrisprBenchmark_ensemble_data_GRCh38.K562_features_NAfilled.tsv.gz`, element and gene lists |
+| `multiome_powerlaw_v3/`, `scATAC_powerlaw_v3/` | `encode_e2g_predictions.tsv.gz` (genome-wide, 11.4 million pairs, with `E2G.Score.cv.qnorm`), thresholded predictions, `EPCrisprBenchmark_ensemble_data_GRCh38.K562_features_NAfilled.tsv.gz`, element and gene lists |
 
-`crispr_benchmarking_performance_summary.tsv` in the run folder gives the AUPRC of each cluster
-and model. Other runs of the same period are in the same `results/` folder (e.g.
-`2025_0314_new_retrain_multiome_models`, `2025_0318_all_clusters`, `2025_0319_downsample_*`).
+The ABC intermediates (tagAlign, candidate element and gene lists, ABC predictions) were not kept.
+`K562_Xu_megamap` of this run used the power-law models; the megamap predictions are in
+`$SHETH/scE2G_temp/scE2G/results/2025_0411_K562_megamap`. `qc_plots/all_qc_stats.tsv` has the
+fragment, cell and UMI counts of each cluster.
+
+Code: scE2G branch `fix_gene_mapping` (merge `0545893`, 2025-03-18) with ENCODE_rE2G `64dcb0c`,
+in `$SHETH/scE2G_temp/scE2G`. sce2g reproduces scE2G `b76d206` with ENCODE_rE2G `5930e74`, 33
+ENCODE_rE2G commits later. The run's config was not kept; the cluster tables in
+`$SHETH/scE2G_temp/scE2G/config/mine/` were edited after the run.
 
 ## CRISPR benchmark
 
 The paper's K562 numbers come from the CRISPR_comparison pipeline (copy in
-`$SHETH/CRISPR_comparison_v3/CRISPR_comparison`), run on the predictions above:
-`$DATA/CRISPR_benchmarking/sc.250425_2.K562.Xu.cv` (and the earlier `sc.250407.K562.Xu.cv`).
+`$SHETH/CRISPR_comparison_v3/CRISPR_comparison`), run on another cluster on the predictions above:
+`$DATA/CRISPR_benchmarking/sc.250425_2.K562.Xu.cv`. 9,686 CRISPR pairs, 461 positive.
 
 | Predictor (K562 Xu) | AUPRC | Precision at 70 % recall |
 |---|---|---|
-| scE2G multiome (`E2G.Score.cv.qnorm`) | 0.626 | 0.55 |
-| scE2G ATAC (`E2G.Score.cv.qnorm`) | 0.587 | 0.52 |
-| ARC-E2G | 0.564 | 0.49 |
-| ABC (scATAC, power law) | 0.492 | 0.44 |
-| distance to TSS | 0.440 | 0.32 |
+| scE2G multiome (`E2G.Score.cv.qnorm`) | 0.6255 | 0.550 |
+| scE2G ATAC (`E2G.Score.cv.qnorm`) | 0.5870 | 0.518 |
+| ARC-E2G | 0.5642 | 0.490 |
+| ABC (scATAC, power law) | 0.4923 | 0.439 |
+| distance to TSS | 0.4400 | 0.315 |
 
-Settings (`config.250407.K562.Xu.cv.yml`): experiment
-`EPCrisprBenchmark_ensemble_data_GRCh38.1Mb.tsv.gz`, gene universe `CollapsedGeneBounds.hg38.bed`,
-TSS universe `CollapsedGeneBounds.hg38.TSS500bp.bed`, aggregate `max`, fill 0. sce2g training
-and evaluation use the intGENCODEv43 TSS annotation instead, so their metrics are not directly
-comparable with these.
+The experiment file was `EPCrisprBenchmark_ensemble_data_GRCh38.intGENCODEv43.1Mb.tsv.gz` (9,781
+rows, intGENCODEv43 genes, as sce2g). It and the run's config are not on Sherlock; the merged
+pairs are in `expt_pred_merged_annot.txt.gz` of the run folder. Aggregate `max`, fill 0
+(`sc.250407.K562.Xu.cv/pred_config.250407.K562.cv.txt`). The earlier `sc.250407.K562.Xu.cv`
+(0.619, 0.581) used `EPCrisprBenchmark_ensemble_data_GRCh38.1Mb.tsv.gz` and the hg38 genes.
 
 ## Models
 
-`$SHETH/sc-E2G/models/`: v2 and v3 models (`model.pkl`, `cv_models/`, `feature_table.tsv`,
-`qnorm_reference.tsv.gz`, threshold marker files). The v3 models are identical to those of legacy
-scE2G at `a91b8fe`. `multiome_powerlaw_v3` is dated 2025-03-26, after the predictions above;
-whether it is the model that made them is not yet checked.
+`$SHETH/sc-E2G/models/`: v3 models (`model.pkl`, `cv_models/`, `feature_table.tsv`,
+`qnorm_reference.tsv.gz`, threshold marker files); the v2 folders hold only quantile references.
+`multiome_powerlaw_v3/model.pkl` (md5 `2a1c1884`) is the model trained on 2025-03-15
+(`results/2025_0314_new_retrain_multiome_models`) that made the predictions above; the copies of
+legacy scE2G (`a91b8fe`) are identical. `multiome_megamap_v3` has threshold 0.177 here and 0.173
+in `scE2G_temp` and scE2G `a91b8fe` (used by the 2025-04-11 megamap run). All v3 models were
+trained on `EPCrisprBenchmark_ensemble_data_GRCh38.intGENCODEv43.tsv.gz` (10,356 pairs, 471
+positive).
 
 ## Other paper data
 
@@ -67,3 +85,4 @@ whether it is the model that made them is not yet checked.
 - Predictions of the other methods (ArchR, Cicero, DIRECTNET, FigR, SCENIC+, SCENT, Signac,
   SnapATAC, STARE): `$DATA/Genome_wide_1Mb_prediction_250405/<cluster>/`.
 - Other inputs: `$DATA/` (10x BMMC, GM12878, Islets, PBMC, ...).
+- The bioRxiv v1 numbers (2024) came from v2 models whose K562 predictions are not on Sherlock.
