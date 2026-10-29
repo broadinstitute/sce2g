@@ -16,14 +16,18 @@ RUN=$SHETH/scE2G_temp/scE2G/results/2025_0318_5x_K562_fix_gene_matching
 `$DATA/K562_260122/{K562_Xu,K562_Wang,K562_IGVF}/`: `atac_fragments.tsv.gz` (with `.tbi`) and
 `rna_count_matrix.csv.gz`. The RNA matrices are plain-text CSV despite the `.gz` name.
 
-| Dataset | Cells (RNA) | Cells in the paper run | |
-|---|---|---|---|
-| K562_Xu | 7,821 | 7,821 | 2.95 GB fragments, 0.98 GB RNA |
-| K562_Wang | 4,574 | 4,574 | |
-| K562_IGVF | 4,459 | 8,882 | not the paper input (`K562_IGVF_filter`, no longer on Sherlock) |
+| Dataset | RNA cells | Fragment barcodes | Fragments | UMIs |
+|---|---|---|---|---|
+| K562_Xu | 7,821 | 7,821 | 260,716,465 | 140,474,092 |
+| K562_Wang | 4,574 | 4,574 | 92,525,032 | 75,562,035 |
+| K562_IGVF | 4,459 | 8,882 | 85,967,339 | 43,302,156 |
 
-The legacy cluster tables (`$SHETH/sc-E2G/config/archived/config_cell_clusters_K562*.tsv`) point
-to `$DATA/K562_240513/`, which no longer exists.
+These are the inputs of the paper run: the counts equal its `qc_plots/all_qc_stats.tsv`, whose
+`cell_count` is the number of fragment barcodes (checked 2026-10-29). In K562_IGVF the fragments
+of each pool were apparently filtered with the cell barcodes of both pools, hence 8,882 barcodes
+for 4,459 cells; the run, like sce2g, used all fragments for peaks and activity and the RNA cells
+for Kendall. The legacy cluster tables (`$SHETH/sc-E2G/config/archived/config_cell_clusters_K562*.tsv`)
+point to `$DATA/K562_240513/`, which no longer exists.
 
 ## Processed K562 run
 
@@ -77,6 +81,18 @@ legacy scE2G (`a91b8fe`) are identical. `multiome_megamap_v3` has threshold 0.17
 in `scE2G_temp` and scE2G `a91b8fe` (used by the 2025-04-11 megamap run). All v3 models were
 trained on `EPCrisprBenchmark_ensemble_data_GRCh38.intGENCODEv43.tsv.gz` (10,356 pairs, 471
 positive).
+
+## Copy
+
+`fetch.sh` copies these folders from Sherlock's data-transfer node to `$DEST` (default
+`/scratch/$USER/sce2g/sherlock`), under their paths relative to `/oak/stanford/groups/engreitz`,
+through one shared SSH connection (one Duo prompt; the command is in the script):
+`sbatch validation/paper/fetch.sh k562 code k562_other training validation downsampling analyses clusters`.
+Rerunning it copies only what changed. All groups take 397 GB (2026-10-29). Not copied: the
+genome-wide tables of the downsampling runs (288 GB) and of `2025_0318_all_clusters` (110 GB), the
+CAD and MI/HF analyses (680 GB), the ENCODE 10x run (164 GB, its inputs are gone),
+and other runs and analyses (`2025_0209_all_clusters` 111 GB, `2025_0321_Stitziel_HF` 51 GB,
+`2026_0210_WTC11_EC` 31 GB, the stability analysis 18 GB, small tests).
 
 ## Other paper data
 
