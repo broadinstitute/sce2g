@@ -3,8 +3,9 @@
 python metrics.py OUT DATASET VARIANT [VARIANT ...]
 
 Accuracy: the AUPRC of `abc_score` on the paper's CRISPR pairs, each CRISPR element scored by the
-max or by the sum of the elements overlapping it (pairs of expressed genes, as the paper's
-predictions), with paired differences from the first variant on the paper's peaks.
+max or by the sum of the elements overlapping it, or by their sum weighted by the share of each
+inside it (pairs of expressed genes, as the paper's predictions), with paired differences from the
+first variant on the paper's peaks.
 
 Robustness, of each element set against the paper's peaks within a variant:
 - per CRISPR pair, the Spearman correlation and the median |log2 ratio| of the scores;
@@ -31,19 +32,40 @@ KEY = ["dataset", "name"]
 LOC = ["chr", "start", "end"]
 THRESHOLD = 0.013  # ATAC power-law ABC threshold (abc_thresholds.tsv)
 EPSILON = 1e-3
+AGGREGATES = ("max", "sum", "weighted")
 
 
 def site_scores(pairs, crispr, genes, aggregate):
     """``abc_score`` of each CRISPR pair kept by the paper's benchmark (as evaluate.crispr_scores)."""
-    table = pd.DataFrame(
-        {"feature": ["abc_score"], "input": ["abc_score"], "aggregate": [aggregate], "fill": [0]}
-    )
-    merged, missing = train.crispr_overlap(pairs, crispr, table, genes)
-    out = pd.concat([merged, missing.assign(abc_score=0.0)], ignore_index=True)
+    if aggregate == "weighted":
+        out = weighted(pairs, crispr, genes)
+    else:
+        table = pd.DataFrame(
+            {"feature": ["abc_score"], "input": ["abc_score"], "aggregate": aggregate, "fill": 0}
+        )
+        merged, missing = train.crispr_overlap(pairs, crispr, table, genes)
+        out = pd.concat([merged, missing.assign(abc_score=0.0)], ignore_index=True)
     tss = (out["startTSS"] + out["endTSS"]) / 2
     distance = ((out["chromStart"] + out["chromEnd"]) / 2 - tss).abs()
     out = out[out["Regulated"].notna() & tss.notna() & (distance < 1_000_000)]
     return out.set_index(KEY)[["Regulated", "abc_score"]]
+
+
+def weighted(pairs, crispr, genes):
+    """CRISPR pairs with the sum of the ``abc_score`` of the overlapping elements of their gene.
+
+    Each element counts for the share of its bp inside the CRISPR element.
+    """
+    crispr = train.with_gene_ids(crispr, genes)
+    start, end = crispr["chromStart"].to_numpy(), crispr["chromEnd"].to_numpy()
+    sites = pd.DataFrame(
+        {"chr": crispr["chrom"], "start": start, "end": end, "gene_id": crispr["gene_id"]}
+    )
+    ia, ib = _intervals.overlap_by_gene(sites, pairs)
+    e_start, e_end = pairs["start"].to_numpy()[ib], pairs["end"].to_numpy()[ib]
+    inside = np.minimum(end[ia], e_end) - np.maximum(start[ia], e_start)
+    score = pairs["abc_score"].to_numpy()[ib] * inside / (e_end - e_start)
+    return crispr.assign(abc_score=np.bincount(ia, score, minlength=len(crispr)))
 
 
 def links(pairs, n):
@@ -80,7 +102,7 @@ def main(out, dataset, *variants):
             elements[variant, name] = pd.read_parquet(
                 folder / f"{name}.elements.parquet", columns=LOC
             )
-            for aggregate in ("max", "sum"):
+            for aggregate in AGGREGATES:
                 sites[variant, name, aggregate] = site_scores(pairs, crispr, genes, aggregate)
             if n_links is None:  # the first variant's paper-peak links fix the number
                 above = pairs[pairs["abc_score"] > THRESHOLD]
@@ -94,7 +116,7 @@ def main(out, dataset, *variants):
     table = pd.DataFrame(rows)
 
     records = []
-    for aggregate in ("max", "sum"):
+    for aggregate in AGGREGATES:
         frame = pd.DataFrame({"Regulated": sites[variants[0], REFERENCE, aggregate]["Regulated"]})
         for variant in variants:
             for name in SETS:

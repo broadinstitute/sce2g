@@ -22,6 +22,6 @@ sbatch -J metrics -c 2 --mem 48G -t 2:00:00 run.sbatch WORKTREE metrics.py $OUT 
 
 `peaks.py` calls a peak set, `abc_pairs.py` scores one element set with the variant of its
 branch (`VARIANT`), and `metrics.py` compares variants: AUPRC on the CRISPR pairs (CRISPR
-elements scored by the max or the sum of their elements), and, against the paper's peaks, the
-per-pair Spearman correlation, median |log2 ratio|, agreement of the top links and identical
-elements.
+elements scored by the max or the sum of their elements, or by the sum weighted by the share of
+each element inside the CRISPR element), and, against the paper's peaks, the per-pair Spearman
+correlation, median |log2 ratio|, agreement of the top links and identical elements.
