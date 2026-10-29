@@ -11,13 +11,14 @@ def test_read_samples_resolves_paths_and_models(tmp_path):
     table.write_text(
         "sample\trna\tfragments\thic\tmodels\n"
         "a\trna.h5ad\tfrags.tsv.gz\t\tmultiome_powerlaw_v3,my_model\n"
-        "b\t\tfrags_b.tsv.gz\t\tscATAC_powerlaw_v3\n"
+        "b\t\tfrags_b.tsv.gz\thttps://example.org/b.hic\tscATAC_powerlaw_v3\n"
     )
     a, b = io.read_samples(table)
     assert a.rna == tmp_path / "rna.h5ad"
     assert a.hic is None
     assert a.models == ["multiome_powerlaw_v3", str(tmp_path / "my_model")]
     assert b.rna is None
+    assert b.hic == "https://example.org/b.hic"
     assert b.models == ["scATAC_powerlaw_v3"]
     table.write_text("sample\tatac_frag_file\na\tf.tsv.gz\n")
     with pytest.raises(ValueError, match="unknown columns"):

@@ -5,7 +5,8 @@ python cache_hic.py HIC OUT [CHROM ...]
 Each chromosome is read with sce2g.abc.contact.HiC (5 kb, SCALE; hicstraw for URLs): diagonal bins
 filled and values divided by the mean row sum of the whole chromosome. Contacts within 5 Mb are
 written to OUT/<chrom>.parquet (bin1, bin2, contact) with OUT/<chrom>.json (rows, seconds, peak
-memory). Without CHROM, every chromosome of the file.
+memory). Without CHROM, every chromosome of the file. OUT/manifest.json holds the source, the
+parameters and the chromosome lengths of the file; contact.HiC(OUT) reads the cache.
 """
 
 import json
@@ -24,8 +25,14 @@ def main(hic_path, out, *chroms):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     hic = contact.HiC(hic_path, resolution=RESOLUTION)
-    sizes = hic.chromosomes()
-    for chrom in chroms or [c for c in sizes if c.lower() != "all"]:
+    sizes = {c: n for c, n in hic.chromosomes().items() if c.lower() != "all"}
+    manifest = {
+        "source": hic.path, "resolution": hic.resolution, "normalization": hic.normalization,
+        "tss_hic_contribution": hic.tss_hic_contribution, "max_distance": MAX_DISTANCE,
+        "chromosomes": sizes,
+    }  # fmt: skip
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
+    for chrom in chroms or sizes:
         start = time.perf_counter()
         table = hic.matrix(chrom, MAX_DISTANCE).astype({"bin1": "int32", "bin2": "int32"})
         table.to_parquet(out / f"{chrom}.parquet")

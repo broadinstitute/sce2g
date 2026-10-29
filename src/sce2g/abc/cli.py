@@ -173,7 +173,9 @@ def quantify(
 @click.option("--elements", required=True, type=click.Path(exists=True), help="elements.parquet")
 @click.option("--genes", required=True, type=click.Path(exists=True), help="genes.parquet")
 @click.option("--accessibility", required=True, type=click.Choice(["DHS", "ATAC"]))
-@click.option("--hic", help=".hic file or URL; without it contact is the powerlaw.")
+@click.option(
+    "--hic", help=".hic file, URL or cache directory; without it contact is the powerlaw."
+)
 @click.option("--hic-resolution", default=5000, show_default=True)
 @click.option("--gamma", type=float, help="Powerlaw exponent of the sample.")
 @click.option("--scale", type=float, help="Powerlaw scale of the sample.")
@@ -234,7 +236,7 @@ def filter_(predictions, threshold, score_column, no_self_promoters, out) -> Non
 
 
 @main.command("fit-powerlaw")
-@click.option("--hic", required=True, help=".hic file or URL.")
+@click.option("--hic", required=True, help=".hic file, URL or cache directory.")
 @click.option("--resolution", default=5000, show_default=True)
 @click.option(
     "--chromosomes",

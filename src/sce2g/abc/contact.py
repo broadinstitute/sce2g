@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -32,15 +34,22 @@ def reference_scale(gamma: float) -> float:
 
 @dataclass
 class HiC:
-    """Contacts from a ``.hic`` file (local path or URL), SCALE-normalized observed counts.
+    """SCALE-normalized observed contacts from a ``.hic`` file (local path or URL) or its cache.
 
     Contacts are read chromosome by chromosome. Each diagonal bin is replaced by the larger of
     its two neighbours, and all values are divided by the mean row sum of the matrix.
 
-    ``backend`` is ``"hictkpy"`` (local files), ``"hicstraw"`` (local files and URLs) or
-    ``"auto"``: hictkpy for local files when installed, hicstraw otherwise. Both give the same
-    normalized counts; the mean row sum can differ in the last bits because records are summed in
-    a different order.
+    ``backend`` is ``"hictkpy"`` (local files), ``"hicstraw"`` (local files and URLs),
+    ``"table"`` (a cache directory) or ``"auto"``: ``"table"`` for a directory, hictkpy for local
+    files when installed, hicstraw otherwise. hictkpy and hicstraw give the same normalized counts;
+    the mean row sum can differ in the last bits because records are summed in a different order.
+
+    A cache directory (written by ``validation/hic/cache_hic.py``) holds the output of
+    :meth:`matrix` within a maximum distance, one ``<chrom>.parquet`` per chromosome (``bin1``,
+    ``bin2``, ``contact``), and a ``manifest.json`` with the source, ``resolution``,
+    ``normalization``, ``tss_hic_contribution``, ``max_distance`` and chromosome lengths. Its
+    values are used as they are; the parameters must match the manifest. Pairs farther apart than
+    ``max_distance`` have no contact.
 
     With ``cache``, each chromosome is read once and kept in memory, for repeated queries such as
     one prediction per group of cells. A chromosome missing from the file has no contacts.
@@ -56,10 +65,19 @@ class HiC:
 
     def __post_init__(self):
         self.path = str(self.path)
-        if self.backend not in ("auto", "hictkpy", "hicstraw"):
-            raise ValueError("backend must be 'auto', 'hictkpy' or 'hicstraw'")
+        if self.backend not in ("auto", "hictkpy", "hicstraw", "table"):
+            raise ValueError("backend must be 'auto', 'hictkpy', 'hicstraw' or 'table'")
         if self.backend == "auto":
-            self.backend = "hictkpy" if _local(self.path) and _has("hictkpy") else "hicstraw"
+            if _local(self.path) and Path(self.path).is_dir():
+                self.backend = "table"
+            else:
+                self.backend = "hictkpy" if _local(self.path) and _has("hictkpy") else "hicstraw"
+        if self.backend == "table":
+            self._manifest = json.loads((Path(self.path) / "manifest.json").read_text())
+            for key in ("resolution", "normalization", "tss_hic_contribution"):
+                cached, given = self._manifest[key], getattr(self, key)
+                if cached != given:
+                    raise ValueError(f"{self.path} has {key} {cached!r}, not {given!r}")
         self._cached = {}
 
     def contacts(self, chrom: str, bin1: np.ndarray, bin2: np.ndarray) -> np.ndarray:
@@ -74,6 +92,9 @@ class HiC:
 
     def matrix(self, chrom: str, max_distance: float = np.inf) -> pd.DataFrame:
         """Normalized upper-triangle contacts (``bin1``, ``bin2``, ``contact``) within ``max_distance``."""
+        limit = self._manifest["max_distance"] if self.backend == "table" else np.inf
+        if max_distance > limit:
+            raise ValueError(f"{self.path} holds contacts within {limit} bp")
         parts = []
         for keys, values in self._normalized(chrom):
             b1, b2 = keys >> 32, keys & 0xFFFFFFFF
@@ -87,7 +108,9 @@ class HiC:
         return table.reset_index(drop=True)
 
     def chromosomes(self) -> dict[str, int]:
-        """Chromosome names and lengths in the file."""
+        """Chromosome names and lengths in the file (the source file of a cache directory)."""
+        if self.backend == "table":
+            return dict(self._manifest["chromosomes"])
         if self.backend == "hictkpy":
             import hictkpy
 
@@ -100,13 +123,27 @@ class HiC:
         """Non-empty blocks of sorted bin keys and normalized values, from the cache if kept."""
         if chrom in self._cached:
             return self._cached[chrom]
-        rows = _RowSums()
-        blocks = [(keys, values) for keys, values in self._chunks(chrom, rows) if len(keys)]
-        mean = rows.mean()
-        blocks = [(keys, values / mean) for keys, values in blocks]
+        if self.backend == "table":
+            blocks = self._table(chrom)
+        else:
+            rows = _RowSums()
+            blocks = [(keys, values) for keys, values in self._chunks(chrom, rows) if len(keys)]
+            mean = rows.mean()
+            blocks = [(keys, values / mean) for keys, values in blocks]
         if self.cache:
             self._cached[chrom] = blocks
         return blocks
+
+    def _table(self, chrom: str) -> list[tuple[np.ndarray, np.ndarray]]:
+        """A chromosome of a cache directory as one block, values as stored."""
+        name = _match_chrom(chrom, self._manifest["chromosomes"])
+        if name is None:
+            return []
+        table = pd.read_parquet(Path(self.path) / f"{name}.parquet")
+        keys = _bin_key(table["bin1"].to_numpy(np.int64), table["bin2"].to_numpy(np.int64))
+        order = np.argsort(keys, kind="stable")
+        values = table["contact"].to_numpy(np.float64)[order]
+        return [(keys[order], values)] if len(keys) else []
 
     def _chunks(self, chrom: str, rows: _RowSums):
         """Yield sorted bin keys and diagonal-filled values per block of rows, updating ``rows``."""

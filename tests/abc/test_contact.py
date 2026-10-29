@@ -1,3 +1,4 @@
+import json
 from collections import defaultdict
 
 import numpy as np
@@ -113,6 +114,36 @@ def test_contacts_cache(cache):
         out = hic.contacts("chr1", np.array([1, 1, 2]), np.array([3, 1, 2]))
         np.testing.assert_array_equal(out, [4 / 5, 2 / 5, np.nan])
     assert len(calls) == (1 if cache else 2)
+
+
+def test_table_cache_round_trip(tmp_path):
+    source = contact.HiC("/data/x.hic")
+    keys = contact._bin_key(np.array([1, 1, 1, 2]), np.array([1, 3, 8, 2]))
+    _stub_chunks(source, [(keys, np.array([2.0, 4.0, 3.0, 1.0]))])
+    manifest = {
+        "source": source.path, "resolution": 5000, "normalization": "SCALE",
+        "tss_hic_contribution": 100.0, "max_distance": 15_000,
+        "chromosomes": {"chr1": 50_000, "chr2": 50_000},
+    }  # fmt: skip
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    table = source.matrix("chr1", 15_000).astype({"bin1": "int32", "bin2": "int32"})
+    table.to_parquet(tmp_path / "chr1.parquet")
+
+    cache = contact.HiC(tmp_path)
+    assert cache.backend == "table"
+    assert cache.chromosomes() == manifest["chromosomes"]
+    pd.testing.assert_frame_equal(cache.matrix("chr1", 15_000), source.matrix("chr1", 15_000))
+    bin1, bin2 = np.array([1, 1, 2, 2, 1]), np.array([1, 3, 2, 4, 8])
+    expected = source.contacts("chr1", bin1, bin2)
+    expected[-1] = np.nan  # 35 kb apart, beyond the cache
+    np.testing.assert_array_equal(cache.contacts("chr1", bin1, bin2), expected)
+    assert np.isnan(cache.contacts("chr3", bin1, bin2)).all()
+    with pytest.raises(FileNotFoundError):
+        cache.contacts("chr2", bin1, bin2)
+    with pytest.raises(ValueError, match="within 15000"):
+        cache.matrix("chr1")
+    with pytest.raises(ValueError, match="resolution 5000, not 10000"):
+        contact.HiC(tmp_path, resolution=10_000)
 
 
 @pytest.mark.parametrize("backend", ["hictkpy", "hicstraw"])
