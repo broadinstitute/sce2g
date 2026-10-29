@@ -34,6 +34,7 @@ macs3 = ">=3.1"
 deflate = ">=0.9"
 fast_kendall_sc = ">=1.0"
 snapatac2 = ">=2.9"
+hic-straw = ">=1.3.1"
 
 [pypi-options.dependency-overrides]
 # snapatac2 pins macs3<3.1; sce2g calls peaks with MACS3 3.1
