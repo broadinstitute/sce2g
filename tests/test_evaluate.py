@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from sce2g import evaluate
 
@@ -46,6 +47,47 @@ def test_from_stores_ignores_the_params_a_store_recorded(tmp_path, monkeypatch):
     monkeypatch.setattr(evaluate, "evaluate", lambda *args, **kwargs: None)
     evaluate.from_stores([store], pd.DataFrame(), pd.DataFrame(), {"a": ["n_tss_between"]})
     assert seen[0]["n_tss_between"].tolist() == [2, 2, 1]  # far, the default
+
+
+def test_benchmark_metrics_group_tied_scores():
+    y = np.array([True, False, False, True, False])
+    scores = np.array([0.9, 0.9, 0.9, 0.5, 0.0])
+    # points (recall, precision): (1/2, 1/3), (1, 1/2); the lowest score's point is dropped
+    assert evaluate.benchmark_auprc(y, scores) == pytest.approx(
+        1 / 2 * 1 / 3 + 1 / 2 * (1 / 3 + 1 / 2) / 2
+    )
+    assert evaluate.benchmark_precision(y, scores) == pytest.approx(1 / 2)
+    assert evaluate.benchmark_precision(y, scores, recall=0.4) == pytest.approx(1 / 3)
+
+
+def test_crispr_scores_take_the_largest_overlapping_score_and_zero_without_one():
+    crispr = pd.DataFrame(
+        {
+            "dataset": "d",
+            "chrom": "chr1",
+            "chromStart": [100, 400, 2_000_000, 100, 100, 600],
+            "chromEnd": [200, 500, 2_000_100, 200, 200, 700],
+            "measuredGeneSymbol": ["A", "A", "A", "C", "B", "A"],
+            "startTSS": [1000, 1000, 1000, 1000, 1000, np.nan],
+            "endTSS": [1001, 1001, 1001, 1001, 1001, np.nan],
+            "Regulated": [True, False, False, True, np.nan, True],
+        }
+    )
+    genes = pd.DataFrame(
+        {"chr": "chr1", "start": [750, 750], "end": [1250, 1250], "gene_name": ["A", "B"],
+         "gene_id": ["ENSG1", "ENSG2"]}
+    )  # fmt: skip
+    predictions = pd.DataFrame(
+        {"chr": "chr1", "start": [150, 190], "end": [250, 300], "gene_id": "ENSG1",
+         "score": [0.5, 0.8]}
+    )  # fmt: skip
+    out = evaluate.crispr_scores(predictions, crispr, genes, ["score"])
+    assert out[["chromStart", "score"]].values.tolist() == [[100, 0.8], [400, 0.0]]
+    table = evaluate.benchmark(out.assign(other=[0.0, 1.0]), ["score", "other"], n_boot=20)
+    assert table["score"].tolist() == ["score", "other"]
+    assert table.loc[1, "delta_AUPRC"] == pytest.approx(
+        table.loc[1, "AUPRC"] - table.loc[0, "AUPRC"]
+    )
 
 
 def test_feature_table_uses_predictor_defaults():

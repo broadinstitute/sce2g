@@ -90,36 +90,129 @@ def evaluate(
     scores = pd.DataFrame({name: f.predictions["e2g_score"].to_numpy() for name, f in fits.items()})
     keep = scores.notna().all(axis=1).to_numpy()
     y = data["Regulated"].astype(bool).to_numpy()[keep]
-    scores = scores[keep].reset_index(drop=True)
+    out = compare(
+        y, scores[keep].reset_index(drop=True), train.auprc, train.precision_at_recall,
+        recall=recall, n_boot=n_boot, seed=seed,
+    )  # fmt: skip
+    out = out.rename(columns={"score": "set"})
+    out.insert(1, "features", [len(cols) for cols in feature_sets.values()])
+    out["coefficients"] = [
+        dict(zip(cols, np.round(fits[name].coef, 4), strict=True))
+        for name, cols in feature_sets.items()
+    ]
+    return out
+
+
+def compare(
+    y: np.ndarray,
+    scores: pd.DataFrame,
+    auprc=None,
+    precision_at_recall=None,
+    *,
+    recall: float = 0.7,
+    n_boot: int = 1000,
+    seed: int = 0,
+) -> pd.DataFrame:
+    """AUPRC and precision at ``recall`` of each column of ``scores``, with 95 % intervals.
+
+    Bootstrap samples are shared by all columns, so differences from the first column are
+    paired. The metrics default to those of the CRISPR benchmark (:func:`benchmark_auprc`,
+    :func:`benchmark_precision`).
+    """
+    auprc = auprc or benchmark_auprc
+    precision_at_recall = precision_at_recall or benchmark_precision
+    y = np.asarray(y, dtype=bool)
     rng = np.random.default_rng(seed)
     samples = [rng.integers(0, len(y), len(y)) for _ in range(n_boot)]
     rows = []
     base = None
-    for name in feature_sets:
-        s = scores[name].to_numpy()
-        auprc = np.array([train.auprc(y[i], s[i]) for i in samples])
-        precision = np.array([train.precision_at_recall(y[i], s[i], recall) for i in samples])
+    for name in scores.columns:
+        s = scores[name].to_numpy(np.float64)
+        boot_auprc = np.array([auprc(y[i], s[i]) for i in samples])
+        boot_precision = np.array([precision_at_recall(y[i], s[i], recall) for i in samples])
         row = {
-            "set": name, "features": len(feature_sets[name]), "pairs": len(y), "positives": int(y.sum()),
-            "AUPRC": train.auprc(y, s), **_interval("AUPRC", auprc),
-            "precision": train.precision_at_recall(y, s, recall), **_interval("precision", precision),
+            "score": name, "pairs": len(y), "positives": int(y.sum()),
+            "AUPRC": auprc(y, s), **_interval("AUPRC", boot_auprc),
+            "precision": precision_at_recall(y, s, recall),
+            **_interval("precision", boot_precision),
         }  # fmt: skip
         if base is None:
-            base = (auprc, precision, row["AUPRC"], row["precision"])
+            base = (boot_auprc, boot_precision, row["AUPRC"], row["precision"])
         else:
             row |= {
                 "delta_AUPRC": row["AUPRC"] - base[2],
-                **_interval("delta_AUPRC", auprc - base[0]),
-            }
-            row |= {
+                **_interval("delta_AUPRC", boot_auprc - base[0]),
                 "delta_precision": row["precision"] - base[3],
-                **_interval("delta_precision", precision - base[1]),
+                **_interval("delta_precision", boot_precision - base[1]),
             }
-        row["coefficients"] = dict(
-            zip(feature_sets[name], np.round(fits[name].coef, 4), strict=True)
-        )
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+def crispr_scores(
+    predictions: pd.DataFrame,
+    crispr: pd.DataFrame,
+    genes: pd.DataFrame,
+    columns: Sequence[str],
+    *,
+    max_distance: float = 1_000_000,
+) -> pd.DataFrame:
+    """CRISPR-tested pairs with the largest score of the predicted pairs overlapping them.
+
+    As the CRISPR benchmark of the scE2G paper: pairs with an outcome (``Regulated``) and a TSS,
+    the element midpoint less than ``max_distance`` from the TSS of the CRISPR table, and a gene
+    in ``genes`` (see :func:`sce2g.train.crispr_overlap`); pairs without an overlapping
+    prediction score 0.
+    """
+    table = pd.DataFrame(
+        {"feature": list(columns), "input": list(columns), "aggregate": "max", "fill": 0}
+    )
+    merged, missing = train.crispr_overlap(predictions, crispr, table, genes)
+    out = pd.concat([merged, missing.assign(**dict.fromkeys(columns, 0.0))], ignore_index=True)
+    tss = (out["startTSS"] + out["endTSS"]) / 2
+    distance = ((out["chromStart"] + out["chromEnd"]) / 2 - tss).abs()
+    keep = out["Regulated"].notna() & tss.notna() & (distance < max_distance)
+    return out[keep].reset_index(drop=True)
+
+
+def benchmark(
+    pairs: pd.DataFrame, columns: Sequence[str], *, recall: float = 0.7, **kwargs
+) -> pd.DataFrame:
+    """:func:`compare` of score ``columns`` of :func:`crispr_scores` pairs (CRISPR benchmark metrics)."""
+    y = pairs["Regulated"].astype(bool).to_numpy()
+    return compare(y, pairs[list(columns)].fillna(0), recall=recall, **kwargs)
+
+
+def benchmark_auprc(y, scores) -> float:
+    """AUPRC as the CRISPR benchmark computes it.
+
+    One point per distinct score, without the lowest score's; trapezoids between points, and from
+    recall 0 at the precision of the first point.
+    """
+    precision, recall, _ = _pr_points(y, scores)
+    precision, recall = precision[:-1], recall[:-1]
+    if len(recall) == 0:
+        return 0.0
+    return float(recall[0] * precision[0] + np.trapezoid(precision, recall))
+
+
+def benchmark_precision(y, scores, recall: float = 0.7) -> float:
+    """Precision at the highest score cutoff whose recall is at least ``recall``."""
+    precision, rec, _ = _pr_points(y, scores)
+    reached = rec >= recall
+    if not reached.any():
+        return 0.0
+    return float(precision[rec == rec[reached].min()].max())
+
+
+def _pr_points(y, scores) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Precision, recall and cutoff at each distinct score, highest first."""
+    y = np.asarray(y, dtype=bool)
+    scores = np.asarray(scores, dtype=np.float64)
+    order = np.argsort(-scores, kind="stable")
+    s, hits = scores[order], np.cumsum(y[order])
+    last = np.append(np.flatnonzero(np.diff(s)), len(s) - 1)
+    return hits[last] / (last + 1), hits[last] / max(y.sum(), 1), s[last]
 
 
 def from_stores(
