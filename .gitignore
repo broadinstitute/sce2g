@@ -14,3 +14,4 @@ docs/api/generated/
 results/
 .DS_Store
 *~
+.claude/settings.local.json
