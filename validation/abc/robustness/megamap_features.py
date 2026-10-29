@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 from common import DATASETS, ROOT
 
-from sce2g import _intervals, arc, legacy
+from sce2g import _intervals, arc
 from sce2g.abc import score
 from sce2g.store import Store
 
@@ -34,7 +34,7 @@ def main(accuracy):
         ROOT / MEGAMAP, sep="\t", engine="pyarrow",
         usecols=["chr", "start", "end", "TargetGeneEnsembl_ID", "contactFrequency"],
     )  # fmt: skip
-    paper = legacy.rename(paper).rename(columns={"contactFrequency": "megamap"})
+    paper = paper.rename(columns={"TargetGeneEnsembl_ID": "gene_id", "contactFrequency": "megamap"})
     paper["gene_id"] = paper["gene_id"].str.replace(r"\..*", "", regex=True)
     for dataset in DATASETS:
         store = Store(Path(accuracy) / dataset / "store")
