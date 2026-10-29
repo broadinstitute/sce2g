@@ -56,8 +56,8 @@ validation cell lines.
 
 The October IGVF runs, about 0.01 AUPRC below the paper, called peaks on fragments rebuilt from
 the IGVF portal files. On the paper's own fragments the model scores lose nothing (also with
-those runs' scoring), so the loss came from the rebuilt fragments, not from sce2g; why they gave
-worse elements is not known.
+those runs' scoring), so the loss is traced to the rebuilt input, not to sce2g; why those
+fragments gave worse elements is not known.
 
 ## 2. Before releasing 0.2.0
 
