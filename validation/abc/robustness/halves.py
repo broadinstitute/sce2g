@@ -1,12 +1,13 @@
-"""Agreement between the two barcode halves, for single calls and consensus elements.
+"""Agreement between the two barcode halves, for single calls, consensus elements and bagged ABC.
 
 python halves.py OUT DATASET
 
-Each method gives one ABC per barcode half: `single` (the half's own MACS3 call, abc_pairs.py)
-and `consensus` (consensus.py). For each method: AUPRC of each half on the CRISPR pairs (max over
-the overlapping elements), and half against half: Spearman correlation and median |log2 ratio| of
-the CRISPR pair scores, and agreement of the top links (as many as the paper's peaks give above
-0.013). Writes OUT/DATASET/metrics/halves.tsv.
+Each method gives one ABC per barcode half: `single` (the half's own MACS3 call, abc_pairs.py),
+`consensus` (consensus.py) and `bagged` (the mean of the CRISPR pair scores of the half's four
+sub-calls, common.SUBCALLS; no genome-wide links). For each method: AUPRC of each half on the
+CRISPR pairs (max over the overlapping elements), and half against half: Spearman correlation and
+median |log2 ratio| of the CRISPR pair scores, and agreement of the top links (as many as the
+paper's peaks give above 0.013). Writes OUT/DATASET/metrics/halves.tsv.
 """
 
 import sys
@@ -14,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from common import CRISPR, REFERENCE, ROOT
+from common import CRISPR, REFERENCE, ROOT, SUBCALLS
 from metrics import EPSILON, THRESHOLD, agreement, links, site_scores
 from scipy.stats import spearmanr
 
@@ -43,11 +44,20 @@ def main(out, dataset):
             pairs = expressed(out / dataset / f"{pattern.format(half=half)}.pairs.parquet")
             frame[f"{method}|{half}"] = site_scores(pairs, crispr, genes, "max")["abc_score"]
             tops[method, half] = links(pairs, n_links)
+    for half in ("half_a", "half_b"):
+        calls = [c for c in SUBCALLS if c.startswith(half)]
+        scores = [
+            site_scores(
+                expressed(out / dataset / f"abc/abc/{c}.pairs.parquet"), crispr, genes, "max"
+            )
+            for c in calls
+        ]
+        frame[f"bagged|{half}"] = pd.concat([s["abc_score"] for s in scores], axis=1).mean(axis=1)
     frame = frame.fillna(0)
     bench = evaluate.benchmark(frame.reset_index(), [c for c in frame if c != "Regulated"])
     bench = bench.set_index("score")
     rows = []
-    for method in METHODS:
+    for method in [*METHODS, "bagged"]:
         a, b = frame[f"{method}|half_a"], frame[f"{method}|half_b"]
         rows.append({
             "method": method,
@@ -55,7 +65,9 @@ def main(out, dataset):
             "auprc_b": bench.loc[f"{method}|half_b", "AUPRC"],
             "spearman": spearmanr(a, b).statistic,
             "median_abs_log2": float(np.median(np.abs(np.log2((a + EPSILON) / (b + EPSILON))))),
-            "links_agree": agreement(tops[method, "half_a"], tops[method, "half_b"]),
+            "links_agree": agreement(tops[method, "half_a"], tops[method, "half_b"])
+            if method in METHODS
+            else np.nan,
         })  # fmt: skip
     table = pd.DataFrame(rows)
     folder = out / dataset / "metrics"
