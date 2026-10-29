@@ -1,17 +1,19 @@
-"""Held-out accuracy of E2G feature sets on the three K562 datasets, with models trained on Xu.
+"""Held-out accuracy of E2G feature sets on the three K562 datasets, with models trained on one.
 
-python accuracy.py OUT [train=all] NAME=feature,feature,... [NAME=...]
+python accuracy.py OUT [train=DATASET|all] NAME=feature,feature,... [NAME=...]
 
-With train=all the models are fitted on the CRISPR pairs of the three datasets pooled (each
-pair once per dataset, chromosomes still held out), instead of Xu's alone.
+Models are trained on Xu by default; train=DATASET trains them on another dataset, and train=all on
+the CRISPR pairs of the three datasets pooled (each pair once per dataset, chromosomes still held
+out).
 
-For each feature set, logistic regressions on Xu's CRISPR pairs leave out one chromosome at a time
+For each feature set, logistic regressions on the training CRISPR pairs leave out one chromosome at a time
 (sce2g.train.fit, as the v3 models were trained), and every dataset's pairs get the score of the
 model fitted without their chromosome (the full model where there is none). The AUPRC of these
 held-out scores on the paper's 9,686 CRISPR pairs (evaluate.crispr_scores and benchmark) is
-reported per dataset, without and with the TPM >= 1 gate of the multiome models, with paired
-differences from the first set. Stores: OUT/DATASET/store (feature stores of the paper-peak runs;
-extra columns are tables added with Store.add_features). Writes OUT/accuracy/<names>.tsv.
+reported per dataset, overall and per distance band of the CRISPR element from the TSS (BANDS),
+without and with the TPM >= 1 gate of the multiome models, with paired differences from the first
+set. Stores: OUT/DATASET/store (feature stores of the paper-peak runs; extra columns are tables
+added with Store.add_features). Writes OUT/accuracy/<names>[.train_DATASET].tsv.
 """
 
 import sys
@@ -27,6 +29,7 @@ from sce2g.store import Store
 
 TRAIN = "K562_Xu"
 KEYS = ["chr", "start", "end", "gene_id"]
+BANDS = {"<10k": (0, 1e4), "10k-50k": (1e4, 5e4), "50k-100k": (5e4, 1e5), ">=100k": (1e5, np.inf)}
 
 
 def held_out(store: Store, fit: train.Fit, table: pd.DataFrame) -> pd.DataFrame:
@@ -46,8 +49,9 @@ def held_out(store: Store, fit: train.Fit, table: pd.DataFrame) -> pd.DataFrame:
 
 def main(out, *sets):
     out = Path(out)
-    pooled = sets[0] == "train=all"
-    sets = sets[1:] if pooled else sets
+    trained_on = sets[0].removeprefix("train=") if sets[0].startswith("train=") else TRAIN
+    sets = sets[1:] if sets[0].startswith("train=") else sets
+    pooled = trained_on == "all"
     feature_sets = dict(s.split("=", 1) for s in sets)
     feature_sets = {name: columns.split(",") for name, columns in feature_sets.items()}
     crispr = train.read_crispr(ROOT / CRISPR)
@@ -57,7 +61,7 @@ def main(out, *sets):
     for name, columns in feature_sets.items():
         table = evaluate.feature_table(columns, stores[TRAIN])
         parts = []
-        for dataset in DATASETS if pooled else [TRAIN]:
+        for dataset in DATASETS if pooled else [trained_on]:
             keys = pd.read_parquet(stores[dataset].root / "pairs.parquet", columns=KEYS)
             features = pd.concat([keys, stores[dataset].features(columns)], axis=1)
             parts.append(evaluate.crispr_data(features, crispr, genes, table))
@@ -70,24 +74,32 @@ def main(out, *sets):
             pairs = evaluate.crispr_scores(scores, crispr, genes, ["score", "gated"])
             pairs = pairs.set_index(["dataset", "name"])
             if frames[dataset] is None:
-                frames[dataset] = pairs[["Regulated"]].copy()
+                tss = (pairs["startTSS"] + pairs["endTSS"]) / 2
+                distance = ((pairs["chromStart"] + pairs["chromEnd"]) / 2 - tss).abs()
+                frames[dataset] = pairs[["Regulated"]].assign(distance=distance)
             frames[dataset][name] = pairs["score"]
             frames[dataset][f"{name} gated"] = pairs["gated"]
     rows = []
     for dataset, frame in frames.items():
+        frame = frame.fillna(0).reset_index()
+        bands = [("all", frame)] + [
+            (band, frame[(frame["distance"] >= lo) & (frame["distance"] < hi)])
+            for band, (lo, hi) in BANDS.items()
+        ]
         for suffix in ("", " gated"):
             columns = [f"{name}{suffix}" for name in feature_sets]
-            bench = evaluate.benchmark(frame.fillna(0).reset_index(), columns)
-            rows.append(bench.assign(dataset=dataset, gate=bool(suffix)))
+            for band, part in bands:
+                bench = evaluate.benchmark(part, columns)
+                rows.append(bench.assign(dataset=dataset, gate=bool(suffix), band=band))
     table = pd.concat(rows, ignore_index=True)
     folder = out / "accuracy"
     folder.mkdir(parents=True, exist_ok=True)
-    stem = "+".join(feature_sets) + (".pooled" if pooled else "")
+    stem = "+".join(feature_sets) + ("" if trained_on == TRAIN else f".train_{trained_on}")
     table.to_csv(folder / f"{stem}.tsv", sep="\t", index=False)
     pd.set_option("display.width", 250)
-    columns = ["dataset", "gate", "score", "AUPRC", "AUPRC_low", "AUPRC_high", "delta_AUPRC",
-               "delta_AUPRC_low", "delta_AUPRC_high", "precision"]  # fmt: skip
-    print(table[columns].round(4).to_string(index=False))
+    columns = ["dataset", "gate", "band", "score", "AUPRC", "AUPRC_low", "AUPRC_high",
+               "delta_AUPRC", "delta_AUPRC_low", "delta_AUPRC_high", "precision"]  # fmt: skip
+    print(table.loc[table["band"] == "all", columns].round(4).to_string(index=False))
 
 
 if __name__ == "__main__":
