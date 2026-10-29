@@ -64,7 +64,7 @@ def weighted(pairs, crispr, genes):
     ia, ib = _intervals.overlap_by_gene(sites, pairs)
     e_start, e_end = pairs["start"].to_numpy()[ib], pairs["end"].to_numpy()[ib]
     inside = np.minimum(end[ia], e_end) - np.maximum(start[ia], e_start)
-    score = pairs["abc_score"].to_numpy()[ib] * inside / (e_end - e_start)
+    score = pairs["abc_score"].to_numpy()[ib] * (inside / (e_end - e_start))
     return crispr.assign(abc_score=np.bincount(ia, score, minlength=len(crispr)))
 
 
