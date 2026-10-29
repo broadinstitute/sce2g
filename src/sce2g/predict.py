@@ -72,7 +72,8 @@ def cluster(
     peaks
         Peaks with summits; called with MACS3 when not given.
     genes, tss, gene_classes
-        Gene bodies, TSS regions and gene classes; default to the reference directory (:mod:`sce2g.reference`).
+        Gene bodies, TSS regions and gene classes (one row per ``gene_id``); default to the
+        reference directory (:mod:`sce2g.reference`).
     gtf
         GTF of the RNA matrix gene names, to find their Ensembl IDs when the matrix has none
         (default: the reference directory's GENCODE v43 name table).
@@ -102,7 +103,11 @@ def cluster(
     gene_classes = (
         gene_classes if gene_classes is not None else pd.read_csv(ref.gene_classes, sep="\t")
     )
-    gene_classes = features.gene_classes_by_id(gene_classes, genes)
+    if GENE not in gene_classes or gene_classes[GENE].duplicated().any():
+        raise ValueError(
+            "gene classes need one row per gene_id; legacy tables (by gene name) convert with "
+            "sce2g.legacy.convert_table(source, target, 'gene_classes', genes)"
+        )
     loaded = [m if isinstance(m, model.Model) else model.Model.load(m) for m in models]
     if rna_counts is None:
         loaded = [m for m in loaded if not features.uses_rna(m.scoring_table)]

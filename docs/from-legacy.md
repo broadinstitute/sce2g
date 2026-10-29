@@ -40,7 +40,8 @@ Each fix is described with the problem, its effect on the example data and the f
 - **Missing values in aggregated external features.** R's `mean`/`max` returned `NA` when any
   value was missing; now aggregates of the available values.
 - **`ABC.Denominator` was the inverse of the denominator.** `abc_denominator` is now the sum of
-  the ABC numerators of the gene (not used by the v3 models).
+  the ABC numerators of the gene (not used by the v3 models); legacy tables lose `ABC.Denominator`
+  when renamed, and legacy models using it are not converted.
 - **Activity without reads.** Quantile normalization gave elements and promoters without reads
   an activity above 0, and self-promoters scored 1 even without activity; both are now 0. Few
   peaks have no reads (genome-wide K562 scATAC: 1 of 109,401 links changes).
@@ -202,7 +203,7 @@ below and renames legacy tables ({func}`sce2g.legacy.rename`).
 | `ubiqExpressed` | `gene_is_ubiquitous_uniform` |
 | `P2PromoterClass` | `promoter_is_p2` |
 | `ABC.Numerator` | `abc_numerator` |
-| `ABC.Denominator` | `abc_denominator` |
+| `ABC.Denominator` | not kept (1 / `abc_denominator`) |
 | `normalizedATAC_prom` | `promoter_atac_rpkm_quantile` |
 | `normalizedATAC_enh` | `element_atac_normalized` |
 | `contactFrequency` | `contact` |

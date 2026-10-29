@@ -98,11 +98,13 @@ def test_recreating_a_store_removes_added_tables(tmp_path):
     assert "added" not in store.provenance
 
 
-def test_recorded_params_are_reused(tmp_path):
+def test_recorded_params_do_not_replace_the_defaults(tmp_path):
     store = Store.create(tmp_path / "s", toy_inputs(), {})
-    mid = store.features(["n_tss_between"], {"anchor": "midpoint"})
-    pd.testing.assert_frame_equal(Store(tmp_path / "s").features(["n_tss_between"]), mid)
-    assert store.provenance["features"]["n_tss_between"]["params"] == {"anchor": "midpoint"}
+    near = store.features(["n_tss_between"], {"anchor": "near"})
+    again = Store(tmp_path / "s").features(["n_tss_between"])
+    assert near["n_tss_between"].tolist() == [2, 1, 1]
+    assert again["n_tss_between"].tolist() == [2, 2, 1]
+    assert store.provenance["features"]["n_tss_between"]["params"] == {"anchor": "far"}
 
 
 @pytest.mark.parametrize(

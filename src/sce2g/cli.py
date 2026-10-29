@@ -41,7 +41,7 @@ def run(config_file, cluster, force, threads) -> None:
     "-r",
     "--rna",
     type=click.Path(exists=True),
-    help="RNA counts (h5ad, 10x h5 or directory, csv.gz).",
+    help="RNA counts (h5ad, 10x h5 or directory, csv or csv.gz).",
 )
 @click.option("-n", "--name", required=True, help="Cluster name.")
 @click.option("-o", "--outdir", required=True, type=click.Path())

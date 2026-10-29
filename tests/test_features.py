@@ -132,6 +132,23 @@ def test_10x_readers_keep_gene_expression_only(tmp_path):
         assert counts.matrix.toarray().tolist() == [[1, 0], [3, 4]]
 
 
+def test_csv_counts_are_read_gzipped_or_not_whatever_the_name(tmp_path):
+    import gzip
+
+    from sce2g import rna
+
+    text = ",c1,c2\nA,1,0\nC,3,4\n"
+    (tmp_path / "plain.csv.gz").write_text(text)  # plain text despite the name
+    (tmp_path / "plain.csv").write_text(text)
+    with gzip.open(tmp_path / "packed.csv.gz", "wt") as f:
+        f.write(text)
+    for name in ("plain.csv.gz", "plain.csv", "packed.csv.gz"):
+        counts = rna.read_counts(tmp_path / name)
+        assert list(counts.genes) == ["A", "C"]
+        assert list(counts.cells) == ["c1", "c2"]
+        assert counts.matrix.toarray().tolist() == [[1, 0], [3, 4]]
+
+
 def ft(features, inputs, second=None):
     n = len(features)
     return pd.DataFrame(

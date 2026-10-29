@@ -31,6 +31,25 @@ Steps ({mod}`sce2g.train`):
    normalization against the training clusters' own distribution is close to the identity, the
    threshold on raw held-out scores is approximately the threshold on their normalized scores.
 
+## Benchmark
+
+{func}`sce2g.evaluate.crispr_scores` and {func}`sce2g.evaluate.benchmark` score predictions as the
+CRISPR benchmark of the scE2G paper (the CRISPR_comparison pipeline) does: CRISPR pairs with an
+outcome and a TSS, the element midpoint within 1 Mb of the TSS, genes in the annotation; each
+pair takes the largest score of the predicted pairs overlapping its element (0 without one).
+AUPRC counts one point per distinct score, without the lowest score's point, with trapezoids
+between points and a rectangle from recall 0 to the first point; precision is taken at the
+highest score cutoff reaching 70 % recall. Intervals come from bootstrap samples of the pairs
+(samples with one outcome only are left out), with precision at the cutoff found on all pairs.
+On the paper's K562 Xu predictions this gives its numbers exactly (multiome 0.6255, ATAC 0.5870;
+`validation/paper/k562_xu/benchmark.py`).
+
+Training metrics ({func}`~sce2g.train.auprc`, {func}`~sce2g.train.precision_at_recall`, used by
+`sce2g train` and {mod}`sce2g.evaluate`'s feature-set comparisons) keep the legacy ENCODE_rE2G
+definitions: scikit-learn's curve (ending at recall 0 with precision 1), and precision at the
+point closest to 70 % recall, above or below it, found again in each bootstrap sample. AUPRC
+differs from the benchmark's when tied scores open the curve.
+
 ## Differences from legacy ENCODE_rE2G
 
 - The fit is the exact likelihood maximum (Newton's method). Legacy used scikit-learn's lbfgs

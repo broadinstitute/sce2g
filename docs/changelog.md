@@ -18,7 +18,7 @@ lists every change for users of legacy scE2G and ABC.
 - Config files and sample tables in a new format, paths relative to the file;
   `sce2g convert-config` converts legacy scE2G and ABC configs. `sce2g run --root` is gone.
 - `abc_denominator` is the sum of the ABC numerators of the gene (legacy `ABC.Denominator` was
-  its inverse); `E2G.Score.qnorm.ignoreTPM`, `CellType`, per-file signal columns and derivable
+  its inverse, and {mod}`sce2g.legacy` drops it); `E2G.Score.qnorm.ignoreTPM`, `CellType`, per-file signal columns and derivable
   contact columns are not written.
 - `sce2g train -f` takes results folders.
 - Each model is scored on its own feature table, so models whose features share a name but not an

@@ -125,4 +125,8 @@ and others); see the abc-model documentation.
   this changes most candidate elements; the validation above uses the legacy peaks.
 - **Gene names** of RNA matrices are mapped to the annotation with the GENCODE v43 name
   table; a GTF can be given instead (`gtf=`). The legacy GTF is the same release.
+- **Gene classes** (`gene_is_ubiquitous_uniform`, `promoter_is_p2`) are joined to the pairs by
+  `gene_id`; legacy joined them by gene name. The class table (RefSeq names) gets its IDs once,
+  from the gene annotation by name and chromosome
+  ({func}`sce2g.legacy.convert_table`); with the reference annotation the classes are the same.
 - **Output files**: see {doc}`pipeline`.

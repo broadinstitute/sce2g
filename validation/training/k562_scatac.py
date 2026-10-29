@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from sce2g import elements, model, predict, reference, train
+from sce2g import elements, evaluate, model, predict, reference, train
 from sce2g.abc import io
 
 MODEL = "scATAC_powerlaw_v3"
@@ -20,29 +20,6 @@ MODEL = "scATAC_powerlaw_v3"
 
 def peak_gb() -> float:
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
-
-
-def benchmark(scores: pd.DataFrame, crispr: pd.DataFrame, tss: pd.DataFrame, column: str) -> dict:
-    """AUPRC and precision at 70 % recall of ``column`` on CRISPR pairs within 1 Mb (missing: 0)."""
-    table = pd.DataFrame(
-        {
-            "feature": [column],
-            "input": [column],
-            "aggregate": ["max"],
-            "fill": [0],
-        }
-    )
-    merged, missing = train.crispr_overlap(scores, crispr, table, tss)
-    pairs = pd.concat([merged, missing.assign(**{column: 0.0})], ignore_index=True)
-    pairs = pairs[pairs["Regulated"].notna()]
-    mid = (pairs["chromStart"] + pairs["chromEnd"]) / 2
-    pairs = pairs[np.abs(mid - pairs["startTSS"]) < 1_000_000]
-    y = pairs["Regulated"].astype(bool).astype(int).to_numpy()
-    s = pairs[column].fillna(0).to_numpy()
-    return {
-        "pairs": len(pairs), "positives": int(y.sum()),
-        "AUPRC": train.auprc(y, s), "precision_at_70_recall": train.precision_at_recall(y, s),
-    }  # fmt: skip
 
 
 def log(message: str) -> None:
@@ -79,15 +56,21 @@ def main(outdir, crispr_path, *fragment_files):
     t = time.perf_counter()
     result = predict.cluster(frags, name="K562_ENCODE_scATAC", models=[MODEL], threads=8)
     report["predict_s"] = time.perf_counter() - t
-    report["pairs"] = len(result.features)
+    features = result.predictions[MODEL]
+    report["pairs"] = len(features)
     report["peak_rss_gb_after_predict"] = peak_gb()
     log(f"predicted {report['pairs']} pairs in {report['predict_s']:.0f} s")
-    result.features.to_parquet(out / "genomewide_features.parquet")
+    features.to_parquet(out / "genomewide_features.parquet")
     crispr = train.read_crispr(crispr_path)
     tss = io.read_genes(reference.load().tss)
     shipped = model.Model.load(MODEL)
-    report["shipped"] = benchmark(result.predictions[MODEL], crispr, tss, "e2g_score")
-    merged, _ = train.crispr_overlap(result.features, crispr, shipped.feature_table, tss)
+    pairs = evaluate.crispr_scores(features, crispr, tss, ["e2g_score"])
+    shipped_row = evaluate.benchmark(pairs, ["e2g_score"]).iloc[0]
+    report["shipped"] = {
+        "pairs": int(shipped_row["pairs"]), "positives": int(shipped_row["positives"]),
+        "AUPRC": shipped_row["AUPRC"], "precision_at_70_recall": shipped_row["precision"],
+    }  # fmt: skip
+    merged, _ = train.crispr_overlap(features, crispr, shipped.feature_table, tss)
     data = train.for_training(merged, tss)
     t = time.perf_counter()
     fit = train.fit(data, shipped.feature_table)

@@ -85,15 +85,6 @@ def aggregate_hits(hits: pd.DataFrame, aggregate: Mapping[str, str]) -> pd.DataF
     return hits.groupby("_row").agg({c: aggregate[c] for c in hits.columns if c != "_row"})
 
 
-def gene_classes_by_id(gene_classes: pd.DataFrame, genes: pd.DataFrame) -> pd.DataFrame:
-    """Gene classes keyed by Ensembl ID; classes given by gene name are matched to ``genes``."""
-    if GENE in gene_classes:
-        return gene_classes
-    ids = genes.drop_duplicates("gene_name").set_index("gene_name")["gene_id"]
-    out = gene_classes.assign(**{GENE: ids.reindex(gene_classes["gene_name"]).to_numpy()})
-    return out[out[GENE].notna()].drop_duplicates(GENE)
-
-
 def final_features(df: pd.DataFrame, feature_table: pd.DataFrame) -> pd.DataFrame:
     """The core columns of ``df`` and the features of ``feature_table``, with fill values.
 

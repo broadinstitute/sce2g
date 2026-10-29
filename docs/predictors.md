@@ -80,7 +80,9 @@ counts, a typical value such as the median is often a better fill).
 
 {func}`sce2g.evaluate.from_stores` fits each feature set leaving out one chromosome at a time on
 the CRISPR-tested pairs, and reports the held-out AUPRC and precision at 70 % recall with
-bootstrap intervals, and their differences from the first set:
+bootstrap intervals, and their differences from the first set. Features are computed with the
+predictor defaults unless `params` are given; stored columns computed with other parameters are
+recomputed:
 
 ```python
 from sce2g import evaluate, reference, train

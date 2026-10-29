@@ -39,8 +39,9 @@ def read_counts(source, *, layer: str | None = None) -> Counts:
     """RNA counts from an AnnData object (e.g. from scanpy) or a file.
 
     Files can be ``.h5ad``, 10x ``.h5``, a 10x matrix directory (``Gene Expression`` features
-    only) or ``.csv.gz`` (genes as rows, names in the first column, cells as columns). For
-    AnnData, ``layer`` selects the raw counts (default: ``X``).
+    only) or ``.csv``/``.csv.gz`` (genes as rows, names in the first column, cells as columns;
+    gzipped or not, whatever the name). For AnnData, ``layer`` selects the raw counts (default:
+    ``X``).
     """
     if hasattr(source, "obs_names"):
         return from_anndata(source, layer=layer)
@@ -53,8 +54,10 @@ def read_counts(source, *, layer: str | None = None) -> Counts:
         return from_anndata(anndata.read_h5ad(path), layer=layer)
     if path.suffix == ".h5":
         return _read_10x_h5(path)
-    if path.name.endswith(".csv.gz"):
-        df = pd.read_csv(path, index_col=0)
+    if path.name.endswith((".csv", ".csv.gz")):
+        with open(path, "rb") as f:
+            gzipped = f.read(2) == b"\x1f\x8b"
+        df = pd.read_csv(path, index_col=0, compression="gzip" if gzipped else None)
         return Counts(
             sp.csc_matrix(df.to_numpy(np.float64)),
             df.index.to_numpy(object),
