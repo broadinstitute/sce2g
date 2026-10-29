@@ -7,8 +7,10 @@ gene's pairs. Its relocation background is the score n / (D_g' + n) the element 
 same distance from a gene g' on another chromosome in the same promoter activity decile (expressed
 genes), over all such genes: the pair's percentile (relocations scoring below it, ties half) and
 link share (relocations scoring at least 0.013). Expressed-gene pairs that are not self-promoters
-are tested. Elements with more relocation links than the pooled rate allows (one-sided binomial,
-100 nominal relocations per pair, p < 1e-3) are broad. Links above background per distance bin are
+are tested. Elements with more relocation links than expected at their pairs' distances are
+broad: 100 nominal relocations per pair, each expected to be a link at the pooled rate of the
+pair's distance bin, one-sided test of the element's links against that Poisson binomial (normal
+approximation with continuity correction), p < 1e-3. Links above background per distance bin are
 (cis rate - mean link share) / cis rate, with 95% intervals over 1,000 bootstrap draws of elements,
 with all elements and without the broad ones.
 
@@ -113,13 +115,18 @@ def main(out, dataset, element_set, threads="4"):
     percentile, share = relocation(d, decile, chrom, expressed[first], gene, n)
     link = n / d[gene] >= THRESHOLD
 
-    # broad-effect elements
+    # broad-effect elements: relocation links against those expected at each pair's distance
     element, ids = pd.factorize(pred["element_id"])
     e = element[tested]
+    b = np.searchsorted(EDGES, pred["distance"].to_numpy()[tested], "right")
+    rate = np.bincount(b, share, len(BINS)) / np.maximum(np.bincount(b, minlength=len(BINS)), 1)
     tests = RELOCATIONS * np.bincount(e, minlength=len(ids))
     calls = np.bincount(e, np.round(RELOCATIONS * share), minlength=len(ids)).astype(int)
-    rate = calls.sum() / tests.sum()
-    p_value = stats.binom.sf(calls - 1, tests, rate)
+    mean = RELOCATIONS * np.bincount(e, rate[b], len(ids))
+    sd = np.sqrt(RELOCATIONS * np.bincount(e, rate[b] * (1 - rate[b]), len(ids)))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        p_value = stats.norm.sf((calls - 0.5 - mean) / sd)
+    p_value = np.where(sd > 0, p_value, (calls <= mean).astype(float))
     broad = p_value < BROAD_P
 
     # links above background by distance, with all elements and without the broad ones
@@ -148,15 +155,15 @@ def main(out, dataset, element_set, threads="4"):
     pairs[expressed].reset_index(drop=True).to_parquet(folder / f"{element_set}.pairs.parquet")
     rows = np.unique(element, return_index=True)[1]
     pred.iloc[rows][["chr", "start", "end"]].reset_index(drop=True).assign(
-        tests=tests, calls=calls, p_value=p_value, broad=broad
+        tests=tests, calls=calls, expected=mean, p_value=p_value, broad=broad
     ).to_parquet(folder / f"{element_set}.elements.parquet")
     table.to_csv(folder / f"{element_set}.distance.tsv", sep="\t", index=False)
 
     pd.set_option("display.width", 250)
     print(table.round(4).to_string(index=False))
     print(
-        f"{dataset} {element_set}: {len(n)} pairs, {link.sum()} links, pooled relocation link "
-        f"rate {rate:.5f}, {broad.sum()} broad elements of {used.sum()}"
+        f"{dataset} {element_set}: {len(n)} pairs, {link.sum()} links, relocation link rate by "
+        f"distance {np.round(rate, 4).tolist()}, {broad.sum()} broad elements of {used.sum()}"
     )
 
 
