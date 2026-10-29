@@ -111,17 +111,17 @@ def estimate(w, tests, calls, bg_tests, bg_calls, gene_tests):
         return cis_rate, background, (cis_rate - background) / cis_rate
 
 
-def bootstrap(rng, mats, keeps, n_peaks, n_genes):
-    """Links above background of each bootstrap draw of peaks, for each vector of kept peaks."""
+def bootstrap(rng, mats, keep, n_genes):
+    """Links above background of each bootstrap draw of the kept peaks."""
+    kept, n_peaks = np.flatnonzero(keep), len(keep)
     block = max(1, min(DRAWS, BLOCK // n_peaks, BLOCK // (len(BINS) * n_genes)))
-    out = [[] for _ in keeps]
+    draws = []
     for start in range(0, DRAWS, block):
         k = min(block, DRAWS - start)
-        picks = rng.integers(0, n_peaks, (n_peaks, k)) * k + np.arange(k)
+        picks = kept[rng.integers(0, len(kept), (len(kept), k))] * k + np.arange(k)
         w = np.bincount(picks.ravel(), minlength=n_peaks * k).reshape(n_peaks, k).astype(float)
-        for draws, keep in zip(out, keeps, strict=True):
-            draws.append(estimate(w * keep[:, None], *mats)[2])
-    return [np.hstack(draws) for draws in out]
+        draws.append(estimate(w, *mats)[2])
+    return np.hstack(draws)
 
 
 def main(out, dataset, element_set, threads="4"):
@@ -186,9 +186,9 @@ def main(out, dataset, element_set, threads="4"):
         incidence(b_cis * n_genes + g_cis, p_cis, len(BINS) * n_genes, n_peaks),
     )
     keeps = {"all": np.ones(n_peaks), "without_broad": (~broad).astype(float)}
-    draws = bootstrap(rng, mats, list(keeps.values()), n_peaks, n_genes)
     tables = []
-    for (name, keep), above in zip(keeps.items(), draws, strict=True):
+    for name, keep in keeps.items():
+        above = bootstrap(rng, mats, keep, n_genes)
         cis_rate, background, point = (x[:, 0] for x in estimate(keep[:, None], *mats))
         low, high = np.nanpercentile(above, [2.5, 97.5], axis=1)
         tables.append(pd.DataFrame({
@@ -200,10 +200,8 @@ def main(out, dataset, element_set, threads="4"):
 
     z = np.full(len(cis), np.nan)
     z[tested] = (k_cis[tested] - mean_g[g_cis]) / sd_g[g_cis]
-    broad_cis = np.zeros(len(cis), bool)
-    broad_cis[tested] = broad[p_cis]
     result = cis[["chr", "start", "end", "peak_id", GENE, "distance", "kendall"]].assign(
-        z_gene=z, called=k_cis >= cutoff, broad=broad_cis
+        z_gene=z, called=k_cis >= cutoff, broad=cis["peak_id"].isin(peak_index[broad])
     )
     folder = out / dataset / "specificity" / "kendall"
     folder.mkdir(parents=True, exist_ok=True)
