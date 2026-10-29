@@ -21,19 +21,34 @@ REFERENCE = "paper_macs2"
 SMOKE = Path(
     os.environ.get("ROBUSTNESS_SMOKE", f"/scratch/{os.environ['USER']}/sce2g/abc_robustness/smoke")
 )
+# chr21 and chr22 of K562 Wang with the RNA of their genes, for testing the specificity scripts
+SMOKE_MULTIOME = SMOKE.with_name("smoke_multiome")
 
 
 def fragments(dataset: str) -> Path:
     """The paper's fragment file of ``dataset``."""
     if dataset == "smoke":
         return SMOKE / "atac_fragments.tsv.gz"
+    if dataset == "smoke_multiome":
+        return SMOKE_MULTIOME / "atac_fragments.tsv.gz"
     return ROOT / "Projects/scE2G/data/K562_260122" / dataset / "atac_fragments.tsv.gz"
 
 
 def chrom_sizes(dataset: str) -> dict[str, int]:
     """The reference chromosome sizes (only chr22 for the smoke dataset)."""
     sizes = io.read_chrom_sizes(reference.load().chrom_sizes)
-    return {"chr22": sizes["chr22"]} if dataset == "smoke" else sizes
+    if dataset == "smoke":
+        return {"chr22": sizes["chr22"]}
+    if dataset == "smoke_multiome":
+        return {c: sizes[c] for c in ("chr21", "chr22")}
+    return sizes
+
+
+def rna(dataset: str) -> Path:
+    """The paper's RNA count matrix of ``dataset``."""
+    if dataset == "smoke_multiome":
+        return SMOKE_MULTIOME / "rna_count_matrix.csv"
+    return ROOT / "Projects/scE2G/data/K562_260122" / dataset / "rna_count_matrix.csv.gz"
 
 
 def peak_file(out: Path, dataset: str, peak_set: str) -> Path:
@@ -41,6 +56,8 @@ def peak_file(out: Path, dataset: str, peak_set: str) -> Path:
     if peak_set == "paper_macs2":
         if dataset == "smoke":
             return SMOKE / "paper_macs2.narrowPeak.gz"
+        if dataset == "smoke_multiome":
+            return SMOKE_MULTIOME / "paper_macs2.narrowPeak.gz"
         return ROOT / RUN / f"{dataset}_pl/Peaks/macs2_peaks.narrowPeak.sorted"
     return out / dataset / "peaks" / f"{peak_set}.narrowPeak.gz"
 
