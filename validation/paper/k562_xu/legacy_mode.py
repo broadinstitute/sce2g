@@ -92,7 +92,13 @@ def main(root, out, collation="en_US.UTF-8"):
 
 def strongest_in(collation: str):
     """The harness's ``legacy_strongest``, with line ties compared in ``collation``."""
-    locale.setlocale(locale.LC_COLLATE, collation)
+    try:
+        locale.setlocale(locale.LC_COLLATE, collation)
+    except locale.Error as error:
+        raise SystemExit(
+            f"locale {collation} is not installed here (see `locale -a`); the paper's run used "
+            "en_US.UTF-8, and C gives the golden harness's order"
+        ) from error
 
     def strongest(peaks, counts, n, chrom_sizes):
         merged = harness._intervals.merge(
