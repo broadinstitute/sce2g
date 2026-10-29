@@ -1,15 +1,15 @@
 # Differences from the legacy pipeline
 
-`abc-model` 0.1 (the `legacy` branch) reproduces the legacy
+`abc-model` 0.1 (the `legacy` branch of the abc-model repository) reproduces the legacy
 [ABC pipeline](https://github.com/broadinstitute/ABC-Enhancer-Gene-Prediction) at commit `92ac503`.
 This page lists every intended difference of 0.1; later changes are in the {doc}`changelog`.
 
 ## Validation
 
-The legacy pipeline was run in a pinned environment (`validation/pixi.toml`: Python 3.10.14,
+The legacy pipeline was run in a pinned environment (`validation/abc/pixi.toml`: Python 3.10.14,
 pandas 2.2.2, NumPy 1.26.4, SciPy 1.13.1, pyranges 0.0.129, bedtools 2.26.0, MACS2 2.2.9.1,
 Snakemake 7.32.4) on the chr22 example data. With the fixes below reverted by test shims
-(`tests/golden/legacy.py`), every output file is identical to the legacy one as written to disk:
+(`tests/abc/golden/legacy.py`), every output file is identical to the legacy one as written to disk:
 all columns, at 6 decimals, ignoring row order.
 
 | Configuration | Inputs | Result with the shims |
@@ -27,7 +27,7 @@ all columns, at 6 decimals, ignoring row order.
 
 Peaks are taken from the legacy runs in these comparisons (see [peak calling](#peak-calling)).
 The genome-wide run used the C locale, whose tie order the shims reproduce.
-Smaller versions of b and c run in the unit tests (`tests/data/mini`).
+Smaller versions of b and c run in the unit tests (`tests/abc/data/mini`).
 
 ## Bug fixes
 
@@ -41,7 +41,7 @@ default settings.
 | bigWig library size was the chromosome length times the mean over covered bases, and failed on chromosomes without data | `neighborhoods.py:687` | sum of the signal | RPM scale of bigWig runs |
 | bigWig sums were written as text and parsed back by pandas, changing about a third of them in the last digit | `neighborhoods.py:463` | exact sums | order of tied RPKM quantiles of bigWig runs |
 | chrX/chrY doubling through `awk` rounded non-integer counts to 6 significant digits | `neighborhoods.py:424` | exact doubling | bigWig and averaged counts on chrX/chrY |
-| Strongest peaks were ranked with `sort -nr`, which reads `3.7e-05` as 3.7 and breaks ties by locale-dependent line order | `peaks.py:34` | numeric ranking, ties by genomic position | peaks kept at the cut-off; with 2,000 peaks on chr22, 1 of 2,142 regions differs; the scE2G paper's K562 Xu run (en_US.UTF-8) kept 9 of 155,174 regions other than the C locale does |
+| Strongest peaks were ranked with `sort -nr`, which reads `3.7e-05` as 3.7 and breaks ties by locale-dependent line order | `peaks.py:34` | numeric ranking, ties by genomic position | peaks kept at the cut-off; with 2,000 peaks on chr22, 1 of 2,142 regions differs; in the scE2G paper's K562 Xu run (en_US.UTF-8) the cut-off falls among 505 peaks of 237 reads, and the C locale keeps 9 of its 155,174 regions differently, sce2g's genomic-position order 116 |
 | Summit windows within 250 bp of a chromosome end were clipped to `[1, size - 1]` (bedtools pads zero-length summits by 1 bp before `slop`) | `peaks.py:41` | clipped to `[0, size]` | regions at chromosome ends (2 chrM regions in the genome-wide K562 run) |
 | Genes whose TSS window crossed a chromosome end were silently removed from `GeneList.txt` | `neighborhoods.py:180` | windows are clipped | none with the legacy gene files |
 | Elements and promoters without reads got a quantile and a normalized activity above 0: quantile normalization maps the lowest rank to the lowest reference value | `neighborhoods.py:787` | quantile 0 and activity 0 without reads | genome-wide K562 scATAC: 112 of 161,478 elements, 1 of 109,401 links, AUPRC unchanged; scoring regions without data (e.g. other chromosomes in the chr22 example) no longer gives them activity |
@@ -70,9 +70,10 @@ default settings.
   powerlaw predictions.
 - **Order.** Rows are sorted by chromosome (in chromosome-sizes order) and position.
 - **Files.** The bedpe output is always gzipped; `parameters.predict.txt` and `params.txt` are
-  replaced by `parameters.json`; gzip compression levels differ.
-- **Workflow.** Snakemake is replaced by `sce2g abc run`, which reads the legacy `config.yaml` and
-  biosample table and keeps the output layout and file names.
+  replaced by `provenance.json`; gzip compression levels differ.
+- **Workflow.** Snakemake is replaced by `sce2g abc run`, which reads its own config and sample
+  table (legacy ones convert with `sce2g convert-config`) and writes one results folder per sample
+  ({doc}`pipeline`).
 - **Documentation.** The legacy methods page described interpolating Hi-C bins with low SCALE
   factors; neither pipeline does this, and the description was dropped.
 - **Hi-C.** Local `.hic` files are read with hictkpy, URLs with hic-straw. The normalized counts
@@ -94,7 +95,7 @@ and the legacy MACS2 2.2.9.1 differ on the chr22 data:
 | legacy predictions with an overlapping new prediction for the same gene | 98.6% | 98.2% |
 
 For legacy peaks, run MACS2 instead: `sce2g abc call-peaks --executable macs2` or
-`params_macs: {executable: macs2}` in the config.
+`peaks: {executable: macs2}` in the config.
 
 ## Kept as in the legacy pipeline
 
@@ -110,8 +111,8 @@ These are method conventions; the published thresholds were calibrated with them
   number of mapped records.
 - Zero-length reads count as 1 bp on each side when counting overlaps, as in bedtools
   `coverage` (the same padding is no longer applied when extending summits, see the table above).
-- Column names are unchanged, e.g. `normalized_dhs_prom` holds the promoter RPKM quantile and
-  `NumEnhancersPerChrom` the median number of pairs per chromosome.
+- Column meanings are unchanged (names are snake_case since 0.2, see {mod}`sce2g.legacy`), e.g.
+  `promoter_dhs_rpkm_quantile` (legacy `normalized_dhs_prom`) holds the promoter RPKM quantile.
 
 ## Checked and unchanged
 

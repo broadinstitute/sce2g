@@ -37,6 +37,8 @@ Steps ({mod}`sce2g.train`):
 CRISPR benchmark of the scE2G paper (the CRISPR_comparison pipeline) does: CRISPR pairs with an
 outcome and a TSS, the element midpoint within 1 Mb of the TSS, genes in the annotation; each
 pair takes the largest score of the predicted pairs overlapping its element (0 without one).
+Genes are matched by ID and overlaps are half-open (CRISPR_comparison: by symbol, closed), which
+changes no K562 Xu pair.
 AUPRC counts one point per distinct score, without the lowest score's point, with trapezoids
 between points and a rectangle from recall 0 to the first point; precision is taken at the
 highest score cutoff reaching 70 % recall. Intervals come from bootstrap samples of the pairs

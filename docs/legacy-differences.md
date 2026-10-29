@@ -103,8 +103,8 @@ Legacy has 993 multiome and 8,546 scATAC links on chr22; all sce2g links are on 
 
 ### ABC steps
 
-The fixes of abc-model 0.1 apply (the first ubiquitously expressed gene, tagAlign library size,
-and others); see the abc-model documentation.
+The fixes of the ABC rewrite apply (the first ubiquitously expressed gene, tagAlign library size,
+and others); see {doc}`abc/legacy-differences`.
 
 ## Legacy behaviours kept
 
@@ -121,7 +121,7 @@ and others); see the abc-model documentation.
 
 ## Other differences
 
-- **Peaks** are called with MACS3 3.1 instead of MACS2 (see abc-model). On the chr22 example,
+- **Peaks** are called with MACS3 3.1 instead of MACS2 (see {doc}`abc/legacy-differences`). On the chr22 example,
   this changes most candidate elements; the validation above uses the legacy peaks.
 - **Gene names** of RNA matrices are mapped to the annotation with the GENCODE v43 name
   table; a GTF can be given instead (`gtf=`). The legacy GTF is the same release.

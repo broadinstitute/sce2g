@@ -2,7 +2,7 @@
 
 K562 DNase-seq (ENCFF860XAE) and H3K27ac ChIP-seq (ENCFF790GFL), whole genome, powerlaw contact,
 on 8 CPUs. Legacy: Snakemake pipeline at commit `92ac503` in its pinned environment
-(`validation/bench_genome.sh`).
+(`validation/abc/bench_genome.sh`).
 
 | Step | Legacy | sce2g |
 |---|---|---|
@@ -25,7 +25,7 @@ the reads in memory.
   DNase-seq BAM file (1.6 GB) are read in 3 s instead of 23 s with pysam in 8 processes. Files
   that are not plain BGZF-compressed BAM are read with pysam.
 - **Peak calling** is MACS3's own: threads to read the input and worker processes to call peaks,
-  up to `threads` (`params_macs`, `--threads`).
+  up to `threads` (the config's `threads`, or `--threads`).
   Fragments are passed to MACS3 in memory as the reads of ABC's tagAlign conversion (a + read
   at each start, a - read at each end), without writing or parsing text.
 - **Tables** are formatted by numba kernels and gzip-compressed by ISA-L, both on threads, with

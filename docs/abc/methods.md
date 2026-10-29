@@ -11,8 +11,10 @@ Defaults are given in parentheses.
 2. **Strongest peaks.** Reads are counted in each peak (averaged over replicates).
    Overlapping peaks are merged, keeping the maximum count, and the $N$ peaks with most reads are kept
    ($N$ = 150,000).
-3. **Fixed-width elements.** Each summit of the kept peaks is extended by 250 bp on both sides.
-   Overlapping regions are merged.
+3. **Summit windows.** Each summit of the kept peaks (a peak can have several) is extended by
+   250 bp on both sides. Overlapping or adjacent windows are merged, so elements are at least
+   500 bp: in the scE2G paper's K562 Xu run the median is 920 bp and 40 % are longer than 1 kb,
+   most of them single peaks with several summits.
 4. **Exclusion list and promoters.** Regions overlapping the exclusion list are removed.
    The TSS ± 250 bp of every gene is added (even if in the exclusion list), and overlapping regions are merged again.
 

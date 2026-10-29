@@ -78,8 +78,8 @@ is that transcript's first base. Of genes with the same name, a protein-coding g
 chrY are kept. GENCODE v44 gives 38,854 genes; of the 20,540 genes shared with the legacy RefSeq list,
 11% have the same TSS and 91% a TSS within 1 kb.
 
-The source, its sha256, the gene types and the number of genes are recorded under `annotation` in
-`provenance.json`. From Python: `sce2g.reference.genes_from_gtf` and
+The source, its sha256, the gene types and the number of genes are recorded in
+`<results_dir>/Reference/<name>.json` and under `config.annotation` in `provenance.json`. From Python: `sce2g.reference.genes_from_gtf` and
 `sce2g.reference.tss_regions`.
 
 ## Outputs

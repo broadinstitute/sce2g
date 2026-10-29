@@ -51,21 +51,28 @@ lists every change for users of legacy scE2G and ABC.
 - Evaluation (`sce2g.evaluate`, `sce2g evaluate`): feature sets compared on CRISPR pairs, held-out
   AUPRC and precision at 70 % recall with bootstrap intervals and paired differences.
 - abc-model is merged into sce2g as {mod}`sce2g.abc` (history kept); its commands are
-  `sce2g abc ...`. One reference directory (`$SCE2G_DATA`, see {doc}`install`) holds all
-  reference files and models; `ABCMODEL_DATA` is gone.
+  `sce2g abc ...`. One reference directory (`$SCE2G_DATA`, else `/scratch/$USER/reference/sce2g`,
+  else `$XDG_CACHE_HOME/sce2g`; see {doc}`install`) holds all reference files and models;
+  `ABCMODEL_DATA` is gone.
+- The CRISPR benchmark of the scE2G paper ({doc}`training`): `evaluate.crispr_scores` (its pairs
+  and overlap) and `evaluate.benchmark` (AUPRC and precision at 70 % recall as CRISPR_comparison
+  computes them, with bootstrap intervals and paired differences) reproduce its K562 Xu numbers.
 
 - Genes are matched by Ensembl ID everywhere (peak-gene pairs, RNA matrices, ARC-E2G,
   features, gene classes, the CRISPR overlap, gene lists and statistics); gene names are only
   shown. RNA matrices with Ensembl IDs (10x `.h5` and directories, AnnData `var["gene_ids"]`)
   are matched by ID; others by name through the GENCODE v43 names (or `gtf=`).
+- Gene class tables are keyed by `gene_id`: `predict.cluster` refuses a table by gene name or
+  with repeated IDs, and `sce2g.legacy.convert_table(..., "gene_classes", genes)` converts the
+  legacy table (by name and chromosome).
 - Models record the predictor parameters they were trained with (`params` in `model.json`,
   written by `sce2g train` and {func}`sce2g.legacy.convert_model`); `predict.cluster` computes
   the features with them and has no `tss_anchor` argument. `n_tss_between` (legacy
   `numTSSEnhGene`) counts from the far edge of the element, as the v3 models were trained.
-- Reference files and models are no longer part of the package; they are read from a
-  reference directory (`$SCE2G_DATA`, see {doc}`install`). Gene bodies and TSS regions come
-  from abc-model's reference directory. Requires abc-model 0.2 (genes by Ensembl ID).
-- Fragments are abc-model's `abcmodel.signal.Fragments` (integer chromosome and barcode codes;
+- Feature stores compute columns with the given parameters, else the predictor defaults, and
+  recompute columns recorded with other ones; they reused the recorded parameters (e.g.
+  `n_tss_between` with `anchor="midpoint"`, the default from 2026-10-23 to 2026-10-27).
+- Fragments are `sce2g.abc.signal.Fragments` (integer chromosome and barcode codes;
   `sce2g.elements.Fragments` is the same class); `#` header lines of Cell Ranger fragment files
   are skipped. `elements.abc` takes a `Fragments` instead of three arrays, MACS3 gets the reads
   in memory, and `ABC.reads` is gone.
@@ -89,8 +96,18 @@ lists every change for users of legacy scE2G and ABC.
   `kendall` or `arc_e2g_score` (`features.uses_rna`).
 - `Model.load` of an unknown model names the reference model directory and the available
   models.
-- `Reference.gtf()`, `Reference.models` and the `pooch` dependency are removed.
+- `Reference.gtf()` is removed.
+- RNA matrices named `.csv` or `.csv.gz` are read whether gzipped or not (detected from the
+  content).
 - `sce2g.train` is loaded lazily like the other submodules.
+
+## 0.1.1 (2026-10-23)
+
+- Reference files and models are no longer part of the package. They are read from
+  `$SCE2G_DATA`, else from `/scratch/$USER/reference/sce2g-0.1`, else from `~/.cache/sce2g-0.1`
+  (`genes.intGENCODEv43.bed.gz`, `tss500bp.intGENCODEv43.bed.gz`, `gene_classes.tsv.gz`,
+  `gene_names.gencode43.tsv.gz`, `models/`). Results are unchanged.
+- Requires abc-model 0.1.1 (reference files outside abc-model too).
 
 ## 0.1.0 (2026-10-23)
 

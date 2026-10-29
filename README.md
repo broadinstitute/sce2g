@@ -11,9 +11,10 @@ element accessibility with gene expression, and an E2G score from a logistic-reg
 ## Usage
 
 ```bash
-sce2g run --config config.yaml          # legacy scE2G config and cluster table
+sce2g convert-config legacy/config.yaml -o config.yaml   # once, from a legacy scE2G or ABC config
+sce2g run --config config.yaml          # config and sample table (docs/quickstart.md)
 sce2g predict -f fragments.tsv.gz -r rna.h5ad -n T_cells -o results
-sce2g abc run --config config.yaml      # bulk ABC (legacy ABC config and biosample table)
+sce2g abc run --config config.yaml      # bulk ABC (config and sample table, docs/abc/pipeline.md)
 ```
 
 Reference files and models live in a local directory (`$SCE2G_DATA`); see `docs/install.md`.

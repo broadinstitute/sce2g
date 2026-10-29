@@ -29,7 +29,9 @@ pip cannot override it, so snapatac2 and sce2g cannot be installed together with
 
 ## Reference files
 
-Reference files and models are not part of the package and are never downloaded by it. They are
+Reference files and models are not part of the package and are not downloaded by it, except a
+GENCODE release given to `sce2g abc run` (`reference: gencode`), which is downloaded once into
+`downloads/` of the reference directory. They are
 read from `$SCE2G_DATA`, else from `/scratch/$USER/reference/sce2g` when it exists, else from
 `$XDG_CACHE_HOME/sce2g` (default `~/.cache/sce2g`). A set-up script will follow; until then, copy
 the files below into that directory. "Legacy" is the

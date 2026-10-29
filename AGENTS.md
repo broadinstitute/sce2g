@@ -13,7 +13,9 @@ logistic-regression models (`src/sce2g/model.py`, `src/sce2g/train.py`).
 - `src/sce2g/outputs.py`, `src/sce2g/export.py`: the results folder and tables derived from it.
 - `src/sce2g/legacy.py`: legacy column names, and converters for legacy tables, models and
   configs.
-- `src/sce2g/evaluate.py`: compares feature sets on CRISPR-tested pairs.
+- `src/sce2g/evaluate.py`: compares feature sets on CRISPR-tested pairs (`evaluate`,
+  `from_stores`) and scores predictions as the scE2G paper's CRISPR benchmark (`crispr_scores`,
+  `benchmark`).
 - `src/sce2g/abc/`: ABC model (peaks, candidate elements, activity, contact, scores).
 - Reference files and models are not in the repository: `sce2g.reference.data_dir()`
   (`$SCE2G_DATA`). Never commit data files.
