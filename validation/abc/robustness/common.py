@@ -15,7 +15,14 @@ CRISPR = (
 DATASETS = ("K562_Xu", "K562_Wang", "K562_IGVF")
 # peak sets called by peaks.py; the paper's MACS2 peaks are read from its run
 CALLED = ("macs3", "macs3_p01", "sub50_s1", "sub50_s2", "half_a", "half_b")
-SETS = ("paper_macs2", *CALLED, "macs3_n100k", "macs3_n200k")
+SETS = (
+    "paper_macs2",
+    "hmmratac",
+    "hmmratac_sub50_s1",
+    "hmmratac_sub50_s2",
+    "hmmratac_half_a",
+    "hmmratac_half_b",
+)  # this branch: HMMRATAC element sets, against the paper's peaks
 REFERENCE = "paper_macs2"
 # chr22 of K562 Wang, for testing a variant in seconds (smoke.sbatch)
 SMOKE = Path(
