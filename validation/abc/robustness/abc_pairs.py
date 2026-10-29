@@ -18,7 +18,7 @@ from common import chrom_sizes, fragments, peak_file, peaks_of
 from sce2g import elements, reference
 from sce2g.abc import io, regions
 
-VARIANT = "abc"
+VARIANT = "macs3_bedpe"  # elements from MACS3 peaks of whole fragments; ABC as sce2g
 COLUMNS = [
     "chr", "start", "end", "element_class", "element_activity", "gene_id", "gene_tss",
     "distance", "contact", "abc_score", "is_self_promoter", "gene_is_expressed",
