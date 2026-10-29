@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from common import CALLED, chrom_sizes, fragments, peak_file
+from common import CALLED, SUBCALLS, chrom_sizes, fragments, peak_file
 
 from sce2g import elements
 from sce2g.abc import io, peaks
@@ -21,6 +21,9 @@ from sce2g.abc import io, peaks
 
 def subset(frags: elements.Fragments, peak_set: str) -> elements.Fragments:
     """The fragments a peak set is called on."""
+    if "_sub50_" in peak_set:  # e.g. half_a_sub50_s1: half of the fragments of half_a
+        half, sub = peak_set.split("_sub50_")
+        return subset(subset(frags, half), f"sub50_{sub}")
     if peak_set.startswith("sub50"):
         rng = np.random.default_rng(int(peak_set[-1]))
         return frags.take(rng.random(len(frags.starts)) < 0.5)
@@ -32,8 +35,8 @@ def subset(frags: elements.Fragments, peak_set: str) -> elements.Fragments:
 
 
 def main(out, dataset, peak_set, threads="4"):
-    if peak_set not in CALLED:
-        raise SystemExit(f"{peak_set}: not one of {', '.join(CALLED)}")
+    if peak_set not in CALLED + SUBCALLS:
+        raise SystemExit(f"{peak_set}: not one of {', '.join(CALLED + SUBCALLS)}")
     sizes = chrom_sizes(dataset)
     frags = subset(elements.read_fragments(fragments(dataset), sizes), peak_set)
     chroms = pd.Categorical.from_codes(frags.chrom_codes, frags.chroms)

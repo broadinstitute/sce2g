@@ -16,6 +16,8 @@ DATASETS = ("K562_Xu", "K562_Wang", "K562_IGVF")
 # peak sets called by peaks.py; the paper's MACS2 peaks are read from its run
 CALLED = ("macs3", "macs3_p01", "sub50_s1", "sub50_s2", "half_a", "half_b")
 SETS = ("paper_macs2", *CALLED, "macs3_n100k", "macs3_n200k")
+# four half-size calls within each barcode half, for consensus and bagged elements
+SUBCALLS = tuple(f"{h}_sub50_s{k}" for h in ("half_a", "half_b") for k in range(1, 5))
 REFERENCE = "paper_macs2"
 # chr22 of K562 Wang, for testing a variant in seconds (smoke.sbatch)
 SMOKE = Path(
