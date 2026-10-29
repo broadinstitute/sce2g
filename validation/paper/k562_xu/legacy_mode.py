@@ -1,15 +1,18 @@
 """PLAN.md 1.3 (attribution): sce2g with the legacy behaviours switched back on, against the paper.
 
-python legacy_mode.py ROOT OUT   (with the repository root on PYTHONPATH, for tests.golden)
+python legacy_mode.py ROOT OUT [COLLATION]   (with the repository root on PYTHONPATH)
 
 Runs the golden harness (tests/golden/legacy.py: the legacy shims of every documented sce2g fix,
 as validated against scE2G b76d206) on K562 Xu with the paper's peaks, and compares elements,
-Kendall correlations, features and scores with the paper's tables. What still differs comes from
-the older code the paper ran (scE2G 0545893, ENCODE_rE2G 64dcb0c), not from sce2g's fixes.
+Kendall correlations, features and scores with the paper's tables. Legacy ABC ranks the strongest
+peaks with `sort -nr`, whose ties depend on the locale: the harness emulates the C locale,
+COLLATION (default en_US.UTF-8, as the paper's run) is used here (see locale_ties.py).
 """
 
+import locale
 import sys
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -24,7 +27,7 @@ from tests.golden import legacy as harness
 MODELS = ("multiome_powerlaw_v3", "scATAC_powerlaw_v3")
 
 
-def main(root, out):
+def main(root, out, collation="en_US.UTF-8"):
     root, out = Path(root), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     paper = root / RUN / "K562_Xu_pl"
@@ -34,7 +37,8 @@ def main(root, out):
         rna=root / DATA / "rna_count_matrix.csv.gz",
         golden=paper,
     )
-    abc = harness.run_abc(cluster)
+    with mock.patch.object(harness, "legacy_strongest", strongest_in(collation)):
+        abc = harness.run_abc(cluster)
     kendall = harness.run_kendall(cluster, abc)
     arc = harness.run_arc(abc, kendall)
     activity = harness.run_activity_only(cluster, abc)
@@ -84,6 +88,28 @@ def main(root, out):
     bench.to_csv(out / "benchmark.tsv", sep="\t", index=False)
     print("4. benchmark (paper: multiome 0.6255 / 0.550, ATAC 0.5870 / 0.518)")
     print(bench[["model", "AUPRC", "precision"]].to_string(index=False))
+
+
+def strongest_in(collation: str):
+    """The harness's ``legacy_strongest``, with line ties compared in ``collation``."""
+    locale.setlocale(locale.LC_COLLATE, collation)
+
+    def strongest(peaks, counts, n, chrom_sizes):
+        merged = harness._intervals.merge(
+            peaks[["chr", "start", "end"]].assign(count=counts), value="count"
+        )
+        text = merged["count"].map(harness._number_text)
+        lines = (
+            merged["chr"] + "\t" + merged["start"].astype(str) + "\t"
+            + merged["end"].astype(str) + "\t" + text
+        ).tolist()  # fmt: skip
+        numeric = text.map(harness._sort_n).tolist()
+        order = sorted(
+            range(len(lines)), key=lambda i: (numeric[i], locale.strxfrm(lines[i])), reverse=True
+        )
+        return merged.iloc[order[:n]].reset_index(drop=True)
+
+    return strongest
 
 
 def features_for(table: pd.DataFrame, m: model.Model) -> pd.DataFrame:
