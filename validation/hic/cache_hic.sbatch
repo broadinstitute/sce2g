@@ -1,9 +1,10 @@
 #!/bin/bash
 #SBATCH -o /scratch/%u/sce2g/logs/%x-%j.out
 # Runs cache_hic.py with this worktree's environment (it has hic-straw) and reports time and memory:
-#   sbatch -J NAME -c 1 --mem M -t T cache_hic.sbatch HIC OUT [CHROM ...]
+#   sbatch -J NAME -c 1 --mem M -t T cache_hic.sbatch WORKTREE HIC OUT [CHROM ...]
 set -uo pipefail
-tree=$(cd "$(dirname "$0")/../.." && pwd)
+tree=$(realpath "$1")
+shift
 py=$(cd "$tree" && pixi run --frozen which python)
 git -C "$tree" log --oneline -1
 start=$(date +%s)
