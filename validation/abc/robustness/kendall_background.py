@@ -1,6 +1,6 @@
 """Kendall trans background of one element set: pysceptre's specificity check, with Kendall.
 
-python kendall_background.py OUT DATASET ELEMENT_SET [THREADS]
+python kendall_background.py OUT DATASET ELEMENT_SET [THREADS] [NULL]
 
 Cis tests are the peak-gene pairs of the baseline ABC's expressed genes, with Kendall as
 `predict.cluster` computes it. Background tests, on other chromosomes (seed 0): each gene with
@@ -9,8 +9,10 @@ percentile of the background. Per distance bin, links above background = (cis ra
 / cis rate, the background being the mean of each gene's background rate over the bin's cis
 tests, with 95% intervals from a bootstrap over peaks. Broad peaks (one-sided binomial test of
 their background calls against the pooled rate, p < 1e-3) are then removed from both sides, with
-the cutoff and the flags fixed. Writes
-OUT/DATASET/specificity/kendall/ELEMENT_SET.{pairs,genes,peaks}.parquet and .distance.tsv.
+the cutoff and the flags fixed. With NULL far_cis, background tests are on the same
+chromosome, at least 10 Mb away (drawn with replacement), so that confounders acting along a
+chromosome, such as copy number, are in the background too. Writes
+OUT/DATASET/specificity/kendall[_far_cis]/ELEMENT_SET.{pairs,genes,peaks}.parquet and .distance.tsv.
 """
 
 import sys
@@ -38,6 +40,7 @@ DRAWS = 1000
 EDGES = (10_000, 50_000, 100_000, 250_000, 1_000_000)
 BINS = ("0-10k", "10k-50k", "50k-100k", "100k-250k", "250k-1M", "1M-5M")
 BLOCK = 2**24  # numbers held per block of bootstrap draws
+FAR = 10_000_000  # least distance of far-cis background tests
 
 
 def cis_tests(abc, frags, counts, genes, threads):
@@ -82,6 +85,22 @@ def draw(rng, chrom, pool_chrom, n):
     return order[picks + (picks >= first) * own]
 
 
+def draw_far(rng, chrom, pos, pool_chrom, pool_pos, n):
+    """``n`` pool items for each row, with replacement, on its ``chrom`` at least FAR from ``pos``."""
+    order = np.lexsort((pool_pos, pool_chrom))
+    key = pool_chrom[order] * 1e10 + pool_pos[order]  # sorted by chromosome, then position
+    first = np.searchsorted(key, chrom * 1e10, "left")
+    last = np.searchsorted(key, (chrom + 1) * 1e10, "left")
+    below = np.searchsorted(key, chrom * 1e10 + pos - FAR, "right") - first
+    above = np.searchsorted(key, chrom * 1e10 + pos + FAR, "left")
+    eligible = below + last - above
+    if (eligible == 0).any():
+        raise ValueError(f"rows without items at least {FAR} bp away on their chromosome")
+    u = (rng.random((len(chrom), n)) * eligible[:, None]).astype(int)
+    picks = np.where(u < below[:, None], first[:, None] + u, above[:, None] + u - below[:, None])
+    return order[picks]
+
+
 def correlations(gene_rows, peak_rows, expression, access, threads):
     """Kendall of tests given as rows of ``expression`` and ``access``."""
     tests = pd.DataFrame({GENE: gene_rows, "peak_id": peak_rows})
@@ -124,7 +143,7 @@ def bootstrap(rng, mats, keep, n_genes):
     return np.hstack(draws)
 
 
-def main(out, dataset, element_set, threads="4"):
+def main(out, dataset, element_set, threads="4", null="trans"):
     out, threads = Path(out), int(threads)
     peak_set, n_strongest = peaks_of(element_set)
     sizes = chrom_sizes(dataset)
@@ -149,9 +168,16 @@ def main(out, dataset, element_set, threads="4"):
     # gene side: each gene with GENE_TESTS peaks; element side: each peak with PEAK_TESTS genes
     rng = np.random.default_rng(0)
     g_side = np.repeat(np.arange(n_genes), GENE_TESTS)
-    p_side = draw(rng, gene_chrom, peak_chrom, GENE_TESTS).ravel()
     p_elem = np.repeat(np.arange(n_peaks), PEAK_TESTS)
-    g_elem = draw(rng, peak_chrom, gene_chrom, PEAK_TESTS).ravel()
+    if null == "far_cis":
+        tss = abc.pred.drop_duplicates(GENE).set_index(GENE)["gene_tss"]
+        gene_pos = tss.reindex(gene_index).to_numpy(float)
+        peak_pos = ((peak_table["start"] + peak_table["end"]) / 2).to_numpy(float)
+        p_side = draw_far(rng, gene_chrom, gene_pos, peak_chrom, peak_pos, GENE_TESTS).ravel()
+        g_elem = draw_far(rng, peak_chrom, peak_pos, gene_chrom, gene_pos, PEAK_TESTS).ravel()
+    else:
+        p_side = draw(rng, gene_chrom, peak_chrom, GENE_TESTS).ravel()
+        g_elem = draw(rng, peak_chrom, gene_chrom, PEAK_TESTS).ravel()
     gene_rows = pd.Index(ids).get_indexer(gene_index)
     peak_rows = pd.Index(peak_ids).get_indexer(peak_index)
     k_bg = correlations(
@@ -203,7 +229,7 @@ def main(out, dataset, element_set, threads="4"):
     result = cis[["chr", "start", "end", "peak_id", GENE, "distance", "kendall"]].assign(
         z_gene=z, called=k_cis >= cutoff, broad=cis["peak_id"].isin(peak_index[broad])
     )
-    folder = out / dataset / "specificity" / "kendall"
+    folder = out / dataset / "specificity" / ("kendall" if null == "trans" else f"kendall_{null}")
     folder.mkdir(parents=True, exist_ok=True)
     result.to_parquet(folder / f"{element_set}.pairs.parquet")
     pd.DataFrame(
