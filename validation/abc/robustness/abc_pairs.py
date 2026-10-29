@@ -21,10 +21,10 @@ import pandas as pd
 from common import chrom_sizes, fragments, peak_file, peaks_of
 
 from sce2g import elements, reference
-from sce2g.abc import _intervals, io, regions
+from sce2g.abc import _intervals, activity, io, regions
 from sce2g.abc import signal as _signal
 
-VARIANT = "summit_split"
+VARIANT = "summit_split_no_qnorm"
 COLUMNS = [
     "chr", "start", "end", "element_class", "element_activity", "gene_id", "gene_tss",
     "distance", "contact", "abc_score", "is_self_promoter", "gene_is_expressed",
@@ -57,11 +57,22 @@ def candidates(peaks, signal, chrom_sizes, *, exclusion_list, include, n_stronge
     return out.astype({"start": np.int64, "end": np.int64})
 
 
+_normalize = activity.normalize
+
+
+def raw(elements_table, reference_table):
+    """`activity.normalize` without a reference: the activity is the RPM."""
+    return _normalize(elements_table, None)
+
+
 def run(frags, peaks, n_strongest, *, name, chrom_sizes, threads):
-    """ABC of the fragments with the summit-split elements of ``peaks``."""
+    """ABC of the fragments with the summit-split elements of ``peaks``, activity without qnorm."""
     ref = reference.load()
     split = partial(candidates, n_strongest=n_strongest)
-    with mock.patch.object(regions, "candidates", split):
+    with (
+        mock.patch.object(regions, "candidates", split),
+        mock.patch.object(activity, "normalize", raw),
+    ):
         return elements.abc(
             frags, name=name, genes=io.read_genes(ref.genes), tss=io.read_bed(ref.tss),
             chrom_sizes=chrom_sizes, cluster_peaks=peaks, threads=threads,
