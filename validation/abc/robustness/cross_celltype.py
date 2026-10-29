@@ -1,6 +1,6 @@
 """ABC's normalization against K562 in other cell types, on the validation CRISPR data.
 
-python cross_celltype.py OUT CELL_TYPE [THREADS] [ELEMENTS]
+python cross_celltype.py OUT CELL_TYPE [THREADS] [split]
 
 CELL_TYPE is HCT116, Jurkat, GM12878 or WTC11: MACS3 peaks on the fragments of its cells, then ABC
 with three normalizations of the activity on the same elements: rank matching to K562 (sce2g's
@@ -8,8 +8,9 @@ default), quantile matching (abc_pairs.normalize_quantile) and none (RPM). With 
 three are read from the panel's K562_Wang runs on the paper's peaks (variants abc, qnorm_quantile
 and no_qnorm). AUPRC on the cell type's pairs of the validation CRISPR file, scored as the paper's
 benchmark (max over the overlapping elements, 0 without), with paired differences from rank
-matching. With ELEMENTS summit_split, the elements are summit_split.py's (not for K562). Writes
-OUT/cross_celltype/CELL_TYPE[.summit_split].tsv.
+matching. With split (not for K562), the three are also computed on summit_split.py's elements,
+with differences from rank matching on the standard elements. Writes
+OUT/cross_celltype/CELL_TYPE[.split].tsv.
 """
 
 import sys
@@ -74,7 +75,7 @@ def scored(frags, cluster_peaks, name, sizes, threads, candidates=regions.candid
     return out
 
 
-def main(out, cell_type, threads="4", elements_kind="standard"):
+def main(out, cell_type, threads="4", split=""):
     out = Path(out)
     crispr = train.read_crispr(ROOT / VALIDATION).rename(columns={"Dataset": "dataset"})
     crispr = crispr[crispr["CellType"] == cell_type]
@@ -96,22 +97,22 @@ def main(out, cell_type, threads="4", elements_kind="standard"):
         cluster_peaks = peaks.call_fragments(
             chroms, frags.starts, frags.ends, name=cell_type, threads=int(threads)
         )
-        candidates = {"standard": regions.candidates, "summit_split": summit_split.candidates}
-        pairs = scored(
-            frags, cluster_peaks, cell_type, sizes, int(threads), candidates[elements_kind]
-        )
+        pairs = scored(frags, cluster_peaks, cell_type, sizes, int(threads))
+        if split:
+            cut = scored(
+                frags, cluster_peaks, cell_type, sizes, int(threads), summit_split.candidates
+            )
+            pairs |= {f"{how} split": table for how, table in cut.items()}
     frame = None
-    for how in NORMALIZATIONS:
-        scores = site_scores(pairs[how], crispr, genes, "max")
+    for how, table in pairs.items():
+        scores = site_scores(table, crispr, genes, "max")
         frame = scores[["Regulated"]].copy() if frame is None else frame
         frame[how] = scores["abc_score"]
-    table = evaluate.benchmark(frame.fillna(0).reset_index(), list(NORMALIZATIONS))
+    table = evaluate.benchmark(frame.fillna(0).reset_index(), list(pairs))
     folder = out / "cross_celltype"
     folder.mkdir(parents=True, exist_ok=True)
-    stem = cell_type if elements_kind == "standard" else f"{cell_type}.{elements_kind}"
-    table.assign(cell_type=cell_type, elements=elements_kind).to_csv(
-        folder / f"{stem}.tsv", sep="\t", index=False
-    )
+    stem = f"{cell_type}.split" if split else cell_type
+    table.assign(cell_type=cell_type).to_csv(folder / f"{stem}.tsv", sep="\t", index=False)
     columns = ["score", "pairs", "positives", "AUPRC", "AUPRC_low", "AUPRC_high", "delta_AUPRC",
                "delta_AUPRC_low", "delta_AUPRC_high"]  # fmt: skip
     print(cell_type)
