@@ -58,6 +58,31 @@ def test_benchmark_metrics_group_tied_scores():
     )
     assert evaluate.benchmark_precision(y, scores) == pytest.approx(1 / 2)
     assert evaluate.benchmark_precision(y, scores, recall=0.4) == pytest.approx(1 / 3)
+    # positives at the lowest score: points (1/3, 1), (1/3, 1/2) and the dropped (1, 3/5)
+    y = np.array([True, False, True, False, True])
+    assert evaluate.benchmark_auprc(y, [0.9, 0.5, 0, 0, 0]) == pytest.approx(1 / 3)
+    assert evaluate.benchmark_auprc([1, 0, 1], [np.inf, np.inf, 0.5]) == pytest.approx(1 / 4)
+    with pytest.raises(ValueError, match="missing"):
+        evaluate.benchmark_auprc([1, 0], [0.5, np.nan])
+
+
+def test_benchmark_intervals_take_precision_at_the_cutoff_of_all_pairs():
+    rng = np.random.default_rng(1)
+    y = rng.random(300) < 0.2
+    s = y + rng.normal(size=300)
+    row = evaluate.benchmark(pd.DataFrame({"Regulated": y, "s": s}), ["s"], n_boot=200, seed=5)
+    row = row.iloc[0]
+    assert row["cutoff"] == evaluate.benchmark_cutoff(y, s)
+    samples = np.random.default_rng(5).integers(0, 300, (200, 300))
+    precision = [y[i][s[i] >= row["cutoff"]].mean() for i in samples]
+    assert row["precision_low"] == pytest.approx(np.percentile(precision, 2.5))
+
+
+def test_benchmark_leaves_out_samples_of_one_outcome():
+    y = np.arange(60) < 3
+    pairs = pd.DataFrame({"Regulated": y, "s": -np.arange(60.0)})
+    row = evaluate.benchmark(pairs, ["s"], n_boot=500).iloc[0]
+    assert (row["AUPRC_low"], row["AUPRC_high"]) == (1.0, 1.0)
 
 
 def test_crispr_scores_take_the_largest_overlapping_score_and_zero_without_one():

@@ -122,15 +122,19 @@ def main(root, out):
     table = evaluate.benchmark(
         scores.assign(Regulated=paper_wide["Regulated"]).reset_index(), list(PREDICTORS)
     )
-    table.insert(1, "AUPRC_paper", summary.loc[table["score"], "AUPRC"].to_numpy())
-    table.insert(2, "precision_paper", summary.loc[table["score"], "PrecMinSens"].to_numpy())
+    paper_columns = {
+        "AUPRC_paper": "AUPRC", "AUPRC_paper_low": "AUPRC_lowerCi",
+        "AUPRC_paper_high": "AUPRC_upperCi", "precision_paper": "PrecMinSens",
+        "precision_paper_low": "PrecMinSens_lowerCi", "precision_paper_high": "PrecMinSens_upperCi",
+    }  # fmt: skip
+    for new, old in paper_columns.items():
+        table[new] = summary.loc[table["score"], old].to_numpy()
     table.to_csv(out / "benchmark.tsv", sep="\t", index=False)
-    print("\n4. AUPRC of the paper's predictions, overlapped by sce2g")
-    print(
-        table[["score", "AUPRC_paper", "AUPRC", "precision_paper", "precision"]].to_string(
-            index=False
-        )
-    )
+    print("\n4. AUPRC of the paper's predictions, overlapped by sce2g (intervals: bootstrap)")
+    columns = ["score", "AUPRC_paper", "AUPRC", "AUPRC_paper_low", "AUPRC_low", "AUPRC_paper_high"]
+    columns += ["AUPRC_high", "precision_paper", "precision", "precision_paper_low"]
+    columns += ["precision_low", "precision_paper_high", "precision_high"]
+    print(table[columns].round(4).to_string(index=False))
 
 
 if __name__ == "__main__":

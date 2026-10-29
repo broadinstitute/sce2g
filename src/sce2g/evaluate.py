@@ -90,61 +90,34 @@ def evaluate(
     scores = pd.DataFrame({name: f.predictions["e2g_score"].to_numpy() for name, f in fits.items()})
     keep = scores.notna().all(axis=1).to_numpy()
     y = data["Regulated"].astype(bool).to_numpy()[keep]
-    out = compare(
-        y, scores[keep].reset_index(drop=True), train.auprc, train.precision_at_recall,
-        recall=recall, n_boot=n_boot, seed=seed,
-    )  # fmt: skip
-    out = out.rename(columns={"score": "set"})
-    out.insert(1, "features", [len(cols) for cols in feature_sets.values()])
-    out["coefficients"] = [
-        dict(zip(cols, np.round(fits[name].coef, 4), strict=True))
-        for name, cols in feature_sets.items()
-    ]
-    return out
-
-
-def compare(
-    y: np.ndarray,
-    scores: pd.DataFrame,
-    auprc=None,
-    precision_at_recall=None,
-    *,
-    recall: float = 0.7,
-    n_boot: int = 1000,
-    seed: int = 0,
-) -> pd.DataFrame:
-    """AUPRC and precision at ``recall`` of each column of ``scores``, with 95 % intervals.
-
-    Bootstrap samples are shared by all columns, so differences from the first column are
-    paired. The metrics default to those of the CRISPR benchmark (:func:`benchmark_auprc`,
-    :func:`benchmark_precision`).
-    """
-    auprc = auprc or benchmark_auprc
-    precision_at_recall = precision_at_recall or benchmark_precision
-    y = np.asarray(y, dtype=bool)
+    scores = scores[keep].reset_index(drop=True)
     rng = np.random.default_rng(seed)
     samples = [rng.integers(0, len(y), len(y)) for _ in range(n_boot)]
     rows = []
     base = None
-    for name in scores.columns:
-        s = scores[name].to_numpy(np.float64)
-        boot_auprc = np.array([auprc(y[i], s[i]) for i in samples])
-        boot_precision = np.array([precision_at_recall(y[i], s[i], recall) for i in samples])
+    for name in feature_sets:
+        s = scores[name].to_numpy()
+        auprc = np.array([train.auprc(y[i], s[i]) for i in samples])
+        precision = np.array([train.precision_at_recall(y[i], s[i], recall) for i in samples])
         row = {
-            "score": name, "pairs": len(y), "positives": int(y.sum()),
-            "AUPRC": auprc(y, s), **_interval("AUPRC", boot_auprc),
-            "precision": precision_at_recall(y, s, recall),
-            **_interval("precision", boot_precision),
+            "set": name, "features": len(feature_sets[name]), "pairs": len(y), "positives": int(y.sum()),
+            "AUPRC": train.auprc(y, s), **_interval("AUPRC", auprc),
+            "precision": train.precision_at_recall(y, s, recall), **_interval("precision", precision),
         }  # fmt: skip
         if base is None:
-            base = (boot_auprc, boot_precision, row["AUPRC"], row["precision"])
+            base = (auprc, precision, row["AUPRC"], row["precision"])
         else:
             row |= {
                 "delta_AUPRC": row["AUPRC"] - base[2],
-                **_interval("delta_AUPRC", boot_auprc - base[0]),
-                "delta_precision": row["precision"] - base[3],
-                **_interval("delta_precision", boot_precision - base[1]),
+                **_interval("delta_AUPRC", auprc - base[0]),
             }
+            row |= {
+                "delta_precision": row["precision"] - base[3],
+                **_interval("delta_precision", precision - base[1]),
+            }
+        row["coefficients"] = dict(
+            zip(feature_sets[name], np.round(fits[name].coef, 4), strict=True)
+        )
         rows.append(row)
     return pd.DataFrame(rows)
 
@@ -176,11 +149,48 @@ def crispr_scores(
 
 
 def benchmark(
-    pairs: pd.DataFrame, columns: Sequence[str], *, recall: float = 0.7, **kwargs
+    pairs: pd.DataFrame,
+    columns: Sequence[str],
+    *,
+    recall: float = 0.7,
+    n_boot: int = 1000,
+    seed: int = 0,
 ) -> pd.DataFrame:
-    """:func:`compare` of score ``columns`` of :func:`crispr_scores` pairs (CRISPR benchmark metrics)."""
+    """AUPRC and precision at ``recall`` of score ``columns`` of :func:`crispr_scores` pairs.
+
+    As the CRISPR benchmark of the scE2G paper: :func:`benchmark_auprc`, and the precision at the
+    cutoff of :func:`benchmark_cutoff` on all pairs. 95 % intervals come from bootstrap samples of
+    the pairs (without the samples of one outcome only), with the precision at that same cutoff;
+    the samples are shared by all columns, so differences from the first column are paired.
+    """
     y = pairs["Regulated"].astype(bool).to_numpy()
-    return compare(y, pairs[list(columns)].fillna(0), recall=recall, **kwargs)
+    rng = np.random.default_rng(seed)
+    samples = [rng.integers(0, len(y), len(y)) for _ in range(n_boot)]
+    samples = [i for i in samples if 0 < y[i].sum() < len(i)]
+    rows = []
+    base = None
+    for name in columns:
+        s = pairs[name].fillna(0).to_numpy(np.float64)
+        cutoff = benchmark_cutoff(y, s, recall)
+        auprc = np.array([benchmark_auprc(y[i], s[i]) for i in samples])
+        precision = np.array([_precision_at(y[i], s[i], cutoff) for i in samples])
+        row = {
+            "score": name, "pairs": len(y), "positives": int(y.sum()),
+            "AUPRC": benchmark_auprc(y, s), **_interval("AUPRC", auprc),
+            "precision": _precision_at(y, s, cutoff), **_interval("precision", precision),
+            "cutoff": cutoff,
+        }  # fmt: skip
+        if base is None:
+            base = (auprc, precision, row["AUPRC"], row["precision"])
+        else:
+            row |= {
+                "delta_AUPRC": row["AUPRC"] - base[2],
+                **_interval("delta_AUPRC", auprc - base[0]),
+                "delta_precision": row["precision"] - base[3],
+                **_interval("delta_precision", precision - base[1]),
+            }
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 def benchmark_auprc(y, scores) -> float:
@@ -196,22 +206,31 @@ def benchmark_auprc(y, scores) -> float:
     return float(recall[0] * precision[0] + np.trapezoid(precision, recall))
 
 
+def benchmark_cutoff(y, scores, recall: float = 0.7) -> float:
+    """The highest score cutoff whose recall is at least ``recall``."""
+    _, rec, cutoffs = _pr_points(y, scores)
+    return float(cutoffs[np.argmax(rec >= recall)])
+
+
 def benchmark_precision(y, scores, recall: float = 0.7) -> float:
-    """Precision at the highest score cutoff whose recall is at least ``recall``."""
-    precision, rec, _ = _pr_points(y, scores)
-    reached = rec >= recall
-    if not reached.any():
-        return 0.0
-    return float(precision[rec == rec[reached].min()].max())
+    """Precision at :func:`benchmark_cutoff`."""
+    return _precision_at(y, scores, benchmark_cutoff(y, scores, recall))
+
+
+def _precision_at(y, scores, cutoff: float) -> float:
+    called = np.asarray(scores) >= cutoff
+    return float(np.asarray(y)[called].mean()) if called.any() else np.nan
 
 
 def _pr_points(y, scores) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Precision, recall and cutoff at each distinct score, highest first."""
     y = np.asarray(y, dtype=bool)
     scores = np.asarray(scores, dtype=np.float64)
+    if np.isnan(scores).any():
+        raise ValueError("scores are missing; fill them first")
     order = np.argsort(-scores, kind="stable")
     s, hits = scores[order], np.cumsum(y[order])
-    last = np.append(np.flatnonzero(np.diff(s)), len(s) - 1)
+    last = np.append(np.flatnonzero(s[1:] != s[:-1]), len(s) - 1)
     return hits[last] / (last + 1), hits[last] / max(y.sum(), 1), s[last]
 
 
