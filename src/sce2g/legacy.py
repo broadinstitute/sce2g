@@ -165,10 +165,31 @@ def rename(df: pd.DataFrame, table: str = "pairs") -> pd.DataFrame:
     return df[list(kept.index)].rename(columns=dict(kept))
 
 
-def convert_table(source: str | Path, target: str | Path, table: str) -> Path:
-    """Write a legacy tab-separated table (e.g. ``gene_classes.tsv.gz``) with sce2g names."""
-    rename(pd.read_csv(source, sep="\t"), table).to_csv(target, sep="\t", index=False)
+def convert_table(
+    source: str | Path, target: str | Path, table: str, genes: pd.DataFrame | None = None
+) -> Path:
+    """Write a legacy tab-separated table (e.g. ``gene_classes.tsv.gz``) with sce2g names.
+
+    Gene classes also need ``genes`` (see :func:`sce2g.abc.io.read_genes`) for their gene IDs
+    (:func:`gene_classes_by_id`).
+    """
+    df = rename(pd.read_csv(source, sep="\t"), table)
+    if table == "gene_classes":
+        if genes is None:
+            raise ValueError("gene classes need genes, to find their gene IDs")
+        df = gene_classes_by_id(df, genes)
+    df.to_csv(target, sep="\t", index=False)
     return Path(target)
+
+
+def gene_classes_by_id(classes: pd.DataFrame, genes: pd.DataFrame) -> pd.DataFrame:
+    """Gene classes keyed by gene name, with the ``gene_id`` of that name and chromosome in ``genes``.
+
+    Classes of names not in ``genes`` are dropped.
+    """
+    ids = genes[["gene_name", "chr", "gene_id"]].drop_duplicates("gene_id")
+    out = classes.merge(ids, on=["gene_name", "chr"]).drop_duplicates("gene_id")
+    return out[["gene_id", *classes.columns]].reset_index(drop=True)
 
 
 def convert_model(source: str | Path, target: str | Path) -> Path:

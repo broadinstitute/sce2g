@@ -67,6 +67,33 @@ def test_legacy_denominator_is_not_kept():
         legacy.feature_table(table)
 
 
+def test_gene_classes_get_the_id_of_their_name_and_chromosome():
+    classes = pd.DataFrame(
+        {
+            "gene_name": ["A", "A", "B", "C"],
+            "chr": ["chr1", "chr2", "chr1", "chr3"],
+            "gene_is_ubiquitous_uniform": [True, False, True, True],
+        }
+    )
+    genes = pd.DataFrame(
+        {
+            "chr": ["chr1", "chr2", "chr1", "chr4"],
+            "gene_name": ["A", "A", "B", "C"],
+            "gene_id": ["ENSG1", "ENSG2", "ENSG3", "ENSG4"],
+        }
+    )
+    out = legacy.gene_classes_by_id(classes, genes)
+    assert out["gene_id"].tolist() == ["ENSG1", "ENSG2", "ENSG3"]
+    assert out["gene_is_ubiquitous_uniform"].tolist() == [True, False, True]
+
+
+def test_gene_classes_need_genes(tmp_path):
+    source = tmp_path / "classes.tsv"
+    pd.DataFrame({"TargetGene": ["A"], "gene_chr": ["chr1"]}).to_csv(source, sep="\t", index=False)
+    with pytest.raises(ValueError, match="need genes"):
+        legacy.convert_table(source, tmp_path / "out.tsv", "gene_classes")
+
+
 def test_every_legacy_column_is_documented():
     page = (Path(__file__).parents[1] / "docs" / "from-legacy.md").read_text()
     for table in legacy.TABLES.values():

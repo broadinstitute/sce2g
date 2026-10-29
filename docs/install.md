@@ -47,13 +47,14 @@ the files below into that directory. "Legacy" is the
 | `ubiquitous_genes.txt` | ubiquitously expressed genes | legacy `reference/UbiquitouslyExpressedGenes.txt` |
 | `abc_thresholds.tsv` | recommended score thresholds | legacy `reference/abc_thresholds.tsv` |
 | `examples/chr22/` | example data of {func}`sce2g.abc.datasets.k562_chr22` | legacy `example_chr/chr22/` (BAMs, tagAlign and their indexes) |
-| `gene_classes.tsv.gz` | gene classes (ubiquitously expressed genes, promoter class) | scE2G ENCODE_rE2G `resources/external_features/gene_promoter_class_RefSeqCurated.170308.bed.CollapsedGeneBounds.hg38.TSS500bp.tsv`, gzipped |
+| `gene_classes.tsv.gz` | gene classes (ubiquitously expressed genes, promoter class) by `gene_id` | scE2G ENCODE_rE2G `resources/external_features/gene_promoter_class_RefSeqCurated.170308.bed.CollapsedGeneBounds.hg38.TSS500bp.tsv`, with the IDs of `hg38/genes.bed.gz` |
 | `gene_names.gencode43.tsv.gz` | GENCODE v43 gene names and Ensembl IDs | built from the GENCODE v43 GTF (`gene_name`, `gene_id` without version) |
 | `models/<name>/` | E2G models: `model.json`, `feature_table.tsv`, `qnorm_reference.tsv.gz` | scE2G `models/` (coefficients exported from the pickled models) |
 
 `qnorm_K562.tsv`, `gene_classes.tsv.gz`, `gene_names.gencode43.tsv.gz` and the models use
 sce2g column names; the legacy files convert with {func}`sce2g.legacy.convert_table` (tables
-`qnorm`, `gene_classes`, `gene_names`) and {func}`sce2g.legacy.convert_model`.
+`qnorm`, `gene_classes`, `gene_names`; gene classes also take the gene table, for their IDs) and
+{func}`sce2g.legacy.convert_model`.
 
 Each file except the examples and models can also be given in the config or as an argument. A
 file is only needed when it is used: `qnorm_K562.tsv` not with `use_qnorm: false`,

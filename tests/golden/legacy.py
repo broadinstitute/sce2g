@@ -319,7 +319,7 @@ def run_activity_only(cluster: Cluster, abc: elements.ABC, *, legacy: bool = Tru
         pred, elements_table = round_trip(pred), round_trip(elements_table)
     inputs = predictors.Inputs(
         pred, elements=elements_table, tss=io.read_bed(TSS), chrom_sizes=sizes,
-        genes=features.gene_classes_by_id(
+        genes=column_names.gene_classes_by_id(
             column_names.rename(pd.read_csv(GENE_CLASSES, sep="\t"), "gene_classes"),
             io.read_genes(GENES),
         ),
