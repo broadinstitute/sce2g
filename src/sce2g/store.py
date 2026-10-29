@@ -104,8 +104,8 @@ class Store:
         """The ``columns`` for every pair, computing only those missing or out of date.
 
         Columns added with :meth:`add_features` are read as they are; the others come from the
-        predictors, with ``params`` passed to those that take them (default: the parameters
-        their columns were computed with, else the predictor defaults).
+        predictors, with ``params`` passed to those that take them (default: the predictor
+        defaults). Columns computed with other parameters are recomputed.
         """
         provenance = self.provenance
         added = {
@@ -143,10 +143,8 @@ class Store:
         return out[[c for c in columns if c in out]]
 
     def _params(self, module, params: Mapping[str, object] | None) -> dict:
-        """Parameters of ``module``: given, else recorded, else its defaults."""
-        name = module.__name__.rsplit(".", 1)[-1]
-        recorded = self.provenance["features"].get(name, {}).get("params", {})
-        return {k: (params or {}).get(k, recorded.get(k, v)) for k, v in module.PARAMS.items()}
+        """Parameters of ``module``: given, else its defaults."""
+        return {k: (params or {}).get(k, v) for k, v in module.PARAMS.items()}
 
     def _entry(self, module, params: Mapping[str, object] | None) -> dict:
         """Version and parameters of ``module`` and of the predictors whose columns it uses."""
