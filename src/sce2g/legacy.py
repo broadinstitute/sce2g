@@ -83,7 +83,7 @@ FEATURES = {
     "ubiqExpressed": "gene_is_ubiquitous_uniform",
     "P2PromoterClass": "promoter_is_p2",
     "ABC.Numerator": "abc_numerator",
-    "ABC.Denominator": "abc_denominator",
+    "ABC.Denominator": None,  # 1 / abc_denominator
     "normalizedATAC_prom": "promoter_atac_rpkm_quantile",
     "normalizedATAC_enh": "element_atac_normalized",
     "contactFrequency": "contact",

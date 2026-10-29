@@ -49,6 +49,24 @@ def test_feature_table():
     assert new["input"].tolist() == ["n_tss_between", "powerlaw_abc_score"]
 
 
+def test_legacy_denominator_is_not_kept():
+    # legacy ABC.Denominator is 1 / abc_denominator
+    old = pd.DataFrame(columns=["ABC.Numerator", "ABC.Denominator"])
+    assert list(legacy.rename(old).columns) == ["abc_numerator"]
+    table = pd.DataFrame(
+        {
+            "feature": ["ABC.Denominator"],
+            "input_col": ["ABC.Denominator"],
+            "second_input": [None],
+            "aggregate_function": ["mean"],
+            "fill_value": [0],
+            "nice_name": ["a"],
+        }
+    )
+    with pytest.raises(ValueError, match=r"ABC\.Denominator"):
+        legacy.feature_table(table)
+
+
 def test_every_legacy_column_is_documented():
     page = (Path(__file__).parents[1] / "docs" / "from-legacy.md").read_text()
     for table in legacy.TABLES.values():
