@@ -15,7 +15,6 @@ _SUBMODULES = (
     "pl",
     "predict",
     "qc",
-    "reference",
     "regions",
     "sc",
     "score",
