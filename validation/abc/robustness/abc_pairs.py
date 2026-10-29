@@ -13,7 +13,7 @@ from functools import partial
 from pathlib import Path
 from unittest import mock
 
-from common import fragments, peak_file, peaks_of
+from common import chrom_sizes, fragments, peak_file, peaks_of
 
 from sce2g import elements, reference
 from sce2g.abc import io, regions
@@ -39,7 +39,7 @@ def run(frags, peaks, n_strongest, *, name, chrom_sizes, threads):
 def main(out, dataset, element_set, threads="4"):
     out = Path(out)
     peak_set, n_strongest = peaks_of(element_set)
-    sizes = io.read_chrom_sizes(reference.load().chrom_sizes)
+    sizes = chrom_sizes(dataset)
     frags = elements.read_fragments(fragments(dataset), sizes)
     peaks = io.read_narrowpeak(peak_file(out, dataset, peak_set))
     abc = run(frags, peaks, n_strongest, name=dataset, chrom_sizes=sizes, threads=int(threads))

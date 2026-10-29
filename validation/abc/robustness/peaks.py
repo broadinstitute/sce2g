@@ -13,9 +13,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from common import CALLED, fragments, peak_file
+from common import CALLED, chrom_sizes, fragments, peak_file
 
-from sce2g import elements, reference
+from sce2g import elements
 from sce2g.abc import io, peaks
 
 
@@ -34,7 +34,7 @@ def subset(frags: elements.Fragments, peak_set: str) -> elements.Fragments:
 def main(out, dataset, peak_set, threads="4"):
     if peak_set not in CALLED:
         raise SystemExit(f"{peak_set}: not one of {', '.join(CALLED)}")
-    sizes = io.read_chrom_sizes(reference.load().chrom_sizes)
+    sizes = chrom_sizes(dataset)
     frags = subset(elements.read_fragments(fragments(dataset), sizes), peak_set)
     chroms = pd.Categorical.from_codes(frags.chrom_codes, frags.chroms)
     called = peaks.call_fragments(
