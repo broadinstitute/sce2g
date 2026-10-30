@@ -2,6 +2,11 @@
 
 PYTHONPATH=src:validation/abc/robustness python -s encode_features.py \
     STORE_ROOT DATASETS BIOSAMPLE OUT_DIR [WORKERS]
+SCE2G_PYTHON=PYTHON sbatch -J encode -c 8 --mem 48G -t 6:00:00 run.sbatch WORKTREE \
+    encode_features.py STORE_ROOT DATASETS BIOSAMPLE OUT_DIR
+
+PYTHON's pyBigWig must read URLs (pyBigWig.remote, the bioconda build of pixi.lock); that of
+run.sbatch's default environment does not.
 
 DATASETS is a dataset, or several of one biosample comma-separated (the tracks are then streamed
 once for all). The elements of a dataset are STORE_ROOT/DATASET/store/elements.parquet, else the
@@ -10,9 +15,9 @@ encode_tracks.biosample (K562_Xu: K562, WTC11_d0: WTC11, Jurkat: "Jurkat, Clone 
 for the tracks of encode_tracks.py:
 
 - h3k27ac, h3k4me1, h3k4me3, h3k27me3, ctcf_signal: the mean fold change over the element's bases.
-  The bigWig is read over HTTP one chromosome at a time (WORKERS chromosomes at once, default 4)
-  into memory. Its records are half-open intervals; bases without one count as 0, as in ABC's
-  signal (so do all bases of a chromosome the file lacks).
+  The bigWig is read over HTTP one chromosome at a time (WORKERS chromosomes at once, default the
+  job's CPUs, else 4) into memory. Its records are half-open intervals; bases without one count
+  as 0, as in ABC's signal (so do all bases of a chromosome the file lacks).
 - ctcf_peak, ep300_peak: the largest signalValue of the IDR peaks overlapping the element, 0
   without one.
 
@@ -23,6 +28,7 @@ md5sum, size; no accession when missing), the share of the elements with a nonze
 seconds it took.
 """
 
+import os
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -37,6 +43,7 @@ import pyBigWig
 from sce2g.abc import _intervals
 
 ATTEMPTS = 3
+WORKERS = int(os.environ.get("SLURM_CPUS_PER_TASK", 4))
 
 
 def interval_means(starts, ends, values, element_starts, element_ends) -> np.ndarray:
@@ -118,7 +125,7 @@ def read_elements(root, dataset) -> pd.DataFrame:
     return pairs.drop_duplicates(ignore_index=True)
 
 
-def main(store_root, datasets, biosample, out_dir, workers="4"):
+def main(store_root, datasets, biosample, out_dir, workers=WORKERS):
     datasets = datasets.split(",")
     if biosample == "auto":
         (biosample,) = {encode_tracks.biosample(d) for d in datasets}  # one biosample for all
