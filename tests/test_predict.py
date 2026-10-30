@@ -114,3 +114,14 @@ def test_cluster_adds_the_kendall_background(monkeypatch, tmp_path):
     scored = result.predictions["toy"]
     assert scored["kendall_z_trans"].std() > 0
     assert (scored["arc_z_far_cis"] > 0).all()
+
+
+def test_kendall_null_without_kendall_correlations_is_ignored(monkeypatch):
+    args = toy_cluster(monkeypatch, ["abc_score"])
+    for rna_counts in (args.pop("rna_counts"), None):
+        with pytest.warns(UserWarning, match="kendall_null is ignored"):
+            result = predict.cluster(
+                **args, rna_counts=rna_counts, kendall_null="both", specificity=True
+            )
+        assert result.specificity is None
+        assert not result.genes.columns.str.startswith("kendall_null").any()

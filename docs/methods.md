@@ -40,6 +40,8 @@ models (`validation/export_models.py`) and give the same scores as `predict_prob
 With `kendall_null` (`trans`, `far_cis` or `both`; {func}`sce2g.predict.cluster`, `sce2g run`),
 the Kendall correlations are calibrated against correlations of pairs that cannot be cis-regulatory
 ({mod}`sce2g.background`). It is off by default and does not change the scores of the models.
+It needs RNA counts and a model that uses Kendall correlations; otherwise it is ignored, with a
+warning.
 
 - **Background tests.** Genes and peaks of the tested pairs (those with a Kendall correlation)
   are the pools. Each gene is correlated with 100 peaks of a null, with the cells of its cis
@@ -54,10 +56,9 @@ the Kendall correlations are calibrated against correlations of pairs that canno
   eighth of the cis correlations per null.
 - **Statistics** (`genes.parquet`, `kendall_null_<stat>_<null>`): the mean and standard
   deviation of the gene's background correlations; the call cutoff, the 99th percentile of the
-  background correlations of all genes; and the gene's call rate, the fraction of its background
-  at or above the cutoff. The phase-1 prototype (`kendall_background.py`, branch
-  `abc/specificity-farcis`) took the cutoff over the gene and element sides pooled; here it
-  comes from the gene side only, so it does not depend on the specificity report.
+  background correlations of all genes (the gene side only, so it does not depend on the
+  specificity report); and the gene's call rate, the fraction of its background at or above the
+  cutoff.
 - **Predictors.** `kendall_z_<null>` is `(kendall - mean) / sd`, where `kendall` is the largest
   correlation of the element's peaks. Within a gene z grows with Kendall, so this is also the
   largest z of those peaks. It is missing without a correlation, a background or a spread (filled

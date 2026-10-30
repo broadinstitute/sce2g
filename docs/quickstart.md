@@ -27,7 +27,7 @@ config keys are `models` (a list or comma-separated; default `multiome_powerlaw_
 (20000), `rna_filtered` (true), `score_column` (`e2g_score_qnorm`, the score that pairs are
 thresholded on; `e2g_score`, `e2g_score_cv` or `e2g_score_cv_qnorm`), `kendall_null` (none;
 `trans`, `far_cis` or `both` computes the Kendall background, see {doc}`methods`),
-`specificity` (false; true also writes its specificity report) and `reference` (`genes`, `tss`, `gtf`; by default the files
+`specificity` (false; true, with `kendall_null`, also writes its specificity report) and `reference` (`genes`, `tss`, `gtf`; by default the files
 of the reference directory, see {doc}`install`).
 
 A legacy scE2G config and cluster table convert with:

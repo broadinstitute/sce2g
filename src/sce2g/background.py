@@ -279,7 +279,8 @@ def report(
     called = k >= cutoff
     n_tests = np.bincount(peak_rows, minlength=n_peaks)
     n_called = np.bincount(peak_rows[called], minlength=n_peaks)
-    p_value = np.where(drawn, binom.sf(n_called - 1, n_tests, called.mean()), np.nan)
+    rate = called.mean() if called.size else np.nan
+    p_value = np.where(drawn, binom.sf(n_called - 1, n_tests, rate), np.nan)
     broad = p_value < BROAD_P
     peaks = pd.DataFrame(
         {"null": null, "peak_id": peak_pool["peak_id"], "n_tests": n_tests,
@@ -335,7 +336,7 @@ def _estimate(w, tests, calls, bg_tests, bg_calls, gene_tests):
         n = tests @ w
         cis_rate = (calls @ w) / n
         rate = np.nan_to_num((bg_calls @ w) / (bg_tests @ w))
-        by_gene = (gene_tests @ w).reshape(len(BINS), len(rate), -1)
+        by_gene = (gene_tests @ w).reshape(len(BINS), len(rate), w.shape[1])
         background = (by_gene * rate).sum(axis=1) / n
         return cis_rate, background, (cis_rate - background) / cis_rate
 

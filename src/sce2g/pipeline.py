@@ -72,6 +72,9 @@ def load_config(path: io.PathLike) -> Config:
     kendall_null = raw.get("kendall_null")
     if kendall_null not in (None, *background.NULLS, "both"):
         raise ValueError(f"{path}: kendall_null must be {', '.join(background.NULLS)} or both")
+    specificity = bool(raw.get("specificity", False))
+    if specificity and kendall_null is None:
+        raise ValueError(f"{path}: specificity needs kendall_null")
     return Config(
         clusters=io.read_samples(root / raw["samples"]),
         results_dir=root / raw.get("results_dir", "results"),
@@ -84,7 +87,7 @@ def load_config(path: io.PathLike) -> Config:
         score_column=score_column,
         models=io.model_list(raw.get("models", predict.DEFAULT_MODELS), root),
         kendall_null=kendall_null,
-        specificity=bool(raw.get("specificity", False)),
+        specificity=specificity,
     )
 
 

@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -10,8 +12,11 @@ from sce2g.features import GENE
 OFFSETS = (5_000, 1_500_000, 3_000_000, 4_500_000)  # peaks downstream of each TSS; the first drives
 
 
-def toy(seed=0, n_cells=300):
-    """Three chromosomes with 6 genes each, 4 cis peaks per gene; the nearest drives expression."""
+def toy(seed=0, n_cells=300, broad=None):
+    """Three chromosomes with 6 genes each, 4 cis peaks per gene; the nearest drives expression.
+
+    Peak ``broad`` also drives the genes of chr2.
+    """
     rng = np.random.default_rng(seed)
     rows = []
     for chrom in ("chr1", "chr2", "chr3"):
@@ -25,6 +30,8 @@ def toy(seed=0, n_cells=300):
     access = (rng.random((len(cis), n_cells)) < 0.3).astype(float)
     expression = rng.poisson(1.0, (len(genes), n_cells)).astype(float)
     expression += 3 * access[:: len(OFFSETS)]
+    if broad is not None:
+        expression[(genes["chr"] == "chr2").to_numpy()] += 3 * access[broad]
     matrices = kendall.Matrices(
         sp.csc_matrix(np.log1p(expression).T), genes[GENE].to_numpy(object),
         sp.csc_matrix(access.T), cis["peak_id"].to_numpy(object),
@@ -76,6 +83,55 @@ def test_trans_null_of_every_other_peak_is_exact():
         np.testing.assert_allclose(out.loc[gene, "kendall_null_sd_trans"], np.std(k, ddof=1))
         assert out.loc[gene, "kendall_null_rate_trans"] == np.mean(np.array(k) >= cutoff)
     np.testing.assert_allclose(out["kendall_null_cutoff_trans"], cutoff)
+
+
+def test_trans_report_of_every_trans_pair_is_exact():
+    cis, matrices, genes = toy(broad=1)
+    out, report = background.nulls(
+        cis, matrices, genes, "trans", specificity=True, gene_tests=48, peak_tests=12
+    )
+    gene, peak = np.divmod(np.arange(len(genes) * len(cis)), len(cis))
+    tau = kendall.tau(matrices.expression, matrices.accessibility, gene, peak)
+    tau = tau.reshape(len(genes), len(cis))
+    trans = genes["chr"].to_numpy()[:, None] != cis["chr"].to_numpy()  # genes by peaks
+    cutoff = np.quantile(tau[trans], background.QUANTILE)
+    calls = trans & (tau >= cutoff)
+    stored = out.set_index(GENE).loc[genes[GENE], "kendall_null_rate_trans"]
+    np.testing.assert_allclose(stored, calls.sum(axis=1) / trans.sum(axis=1))
+    peaks = report["peaks"].set_index("peak_id").loc[cis["peak_id"]]
+    assert (peaks["n_tests"] == 12).all()
+    n_called = calls.sum(axis=0)
+    np.testing.assert_array_equal(peaks["n_called"], n_called)
+    side = calls.sum() / trans.sum()
+    p_value = [stats.binomtest(k, 12, side, alternative="greater").pvalue for k in n_called]
+    np.testing.assert_allclose(peaks["p_value"], p_value)
+    assert np.flatnonzero(peaks["is_broad"]).tolist() == [1]
+    driver = np.tile(np.arange(len(OFFSETS)) == 0, len(genes))  # 0-10k from the TSS, others 1M-5M
+    called = cis["kendall"].to_numpy() >= cutoff
+    of_gene = pd.Index(genes[GENE]).get_indexer(cis[GENE])
+    kept = {"all": np.full(len(cis), True), "without_broad": np.arange(len(cis)) != 1}
+    distance = report["distance"].set_index(["peaks", "bin"])
+    for name, keep in kept.items():
+        rate = (calls & keep).sum(axis=1) / (trans & keep).sum(axis=1)
+        for label, tests in (("0-10k", driver & keep), ("1M-5M", ~driver & keep)):
+            row = distance.loc[(name, label)]
+            assert row["n_tests"] == tests.sum()
+            assert row["n_called"] == called[tests].sum()
+            np.testing.assert_allclose(row["background_rate"], rate[of_gene[tests]].mean())
+        assert distance.loc[name, "n_tests"].sum() == keep.sum()  # the other bins are empty
+
+
+def test_report_without_background_tests_is_empty():
+    cis, matrices, genes = toy()
+    for tested in (cis.assign(kendall=np.nan), cis[cis["chr"] == "chr1"]):  # none; one chromosome
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            out, report = background.nulls(tested, matrices, genes, "trans", specificity=True)
+        assert {w.category for w in caught} <= {UserWarning}
+        assert out.filter(like="kendall_null").isna().all().all()
+        assert (report["distance"]["n_tests"] == 0).all()
+        assert report["distance"]["background_rate"].isna().all()
+        assert not report["peaks"]["is_broad"].any()
 
 
 def test_planted_cis_links_are_above_background():

@@ -234,6 +234,9 @@ def test_config_kendall_null_and_specificity(tmp_path, monkeypatch):
     config.write_text("samples: samples.tsv\nkendall_null: cis\n")
     with pytest.raises(ValueError, match="kendall_null must be"):
         pipeline.load_config(config)
+    config.write_text("samples: samples.tsv\nspecificity: true\n")
+    with pytest.raises(ValueError, match="specificity needs kendall_null"):
+        pipeline.load_config(config)
 
 
 def test_specificity_tables_are_written_and_removed(tmp_path):

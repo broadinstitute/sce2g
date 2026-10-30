@@ -96,7 +96,8 @@ def cluster(
     kendall_null
         Kendall background computed with the Kendall correlations: ``trans``, ``far_cis`` or
         ``both`` (:func:`sce2g.background.nulls`). Its statistics are added to the genes, for
-        the ``kendall_z_*`` and ``arc_z_*`` predictors.
+        the ``kendall_z_*`` and ``arc_z_*`` predictors. Ignored, with a warning, without RNA
+        counts and a model that uses Kendall correlations.
     specificity
         Also compute the specificity report of each ``kendall_null`` (``Result.specificity``).
     store
@@ -173,6 +174,12 @@ def cluster(
         result.umi_count = int(used.matrix.sum())
         result.cells = cells
         inputs.kendall = result.kendall
+    elif kendall_null is not None:
+        warnings.warn(
+            f"{name}: kendall_null is ignored without RNA counts and a model that uses Kendall "
+            "correlations",
+            stacklevel=2,
+        )
     result.genes = gene_table
     params = model_params(loaded)
     columns = features.union([m.scoring_table for m in loaded])
