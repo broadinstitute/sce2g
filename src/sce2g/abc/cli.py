@@ -89,9 +89,21 @@ def call_peaks(files, outdir, pvalue, genome_size, threads, executable) -> None:
 )
 @click.option("--n-strongest", default=150_000, show_default=True)
 @click.option("--extend", default=250, show_default=True)
+@click.option(
+    "--split-summits", is_flag=True, help="Cut merged elements halfway between their summits."
+)
 @click.option("-o", "--out", required=True, type=click.Path())
 def candidates(
-    peak_file, signal, genome, chrom_sizes, exclusion_list, include, n_strongest, extend, out
+    peak_file,
+    signal,
+    genome,
+    chrom_sizes,
+    exclusion_list,
+    include,
+    n_strongest,
+    extend,
+    split_summits,
+    out,
 ) -> None:
     """Make candidate elements from peak summits."""
     from sce2g import reference
@@ -106,6 +118,7 @@ def candidates(
         include=include or ref.tss,
         n_strongest=n_strongest,
         extend=extend,
+        split_summits=split_summits,
     )
     io.write_bed(table, out)
 
@@ -121,6 +134,13 @@ def candidates(
 @click.option("--chrom-sizes", type=click.Path(exists=True))
 @click.option("--qnorm", type=click.Path(exists=True), help="Quantile-normalization reference.")
 @click.option("--no-qnorm", is_flag=True)
+@click.option(
+    "--qnorm-method",
+    type=click.Choice(["rank", "quantile"]),
+    default="rank",
+    show_default=True,
+    help="Match elements to the reference by rank or by quantile within their class.",
+)
 @click.option("--ubiquitous-genes", type=click.Path(exists=True))
 @click.option("-o", "--outdir", required=True, type=click.Path())
 def quantify(
@@ -134,6 +154,7 @@ def quantify(
     chrom_sizes,
     qnorm,
     no_qnorm,
+    qnorm_method,
     ubiquitous_genes,
     outdir,
 ) -> None:
@@ -163,6 +184,7 @@ def quantify(
         sizes,
         accessibility=accessibility,
         qnorm=None if no_qnorm else (qnorm or ref.qnorm),
+        qnorm_method=qnorm_method,
     )
     Path(outdir).mkdir(parents=True, exist_ok=True)
     enh.to_parquet(Path(outdir) / "elements.parquet", compression="zstd")

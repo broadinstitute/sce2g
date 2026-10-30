@@ -137,3 +137,42 @@ def test_quantify_without_reference_directory(tmp_path, mini, ref, monkeypatch):
     result = CliRunner().invoke(main, ["quantify", *map(str, options)])
     assert result.exit_code == 0, result.output
     assert (tmp_path / "out" / "genes.parquet").exists()
+
+
+def test_candidates_split_summits_tile_legacy_candidates(tmp_path, mini):
+    from sce2g.abc import _intervals, io
+
+    legacy = mini.parent / "legacy" / "mini_dhs"
+    peaks = tmp_path / "peaks.narrowPeak"
+    peaks.write_bytes(gzip.decompress((legacy / "macs2_peaks.narrowPeak.gz").read_bytes()))
+    out = tmp_path / "split.bed"
+    options = [
+        *("--peaks", peaks, "--signal", mini / "dhs.bam", "--include", mini / "tss.bed"),
+        *("--split-summits", "-o", out),
+    ]
+    result = CliRunner().invoke(main, ["candidates", *map(str, options)])
+    assert result.exit_code == 0, result.output
+    split = io.read_bed(out, ["chr", "start", "end"])
+    whole = io.read_bed(legacy / "candidateRegions.bed.gz", ["chr", "start", "end"])
+    assert len(split) > len(whole)
+    pd.testing.assert_frame_equal(_intervals.merge(split), whole, check_dtype=False)
+
+
+def test_quantify_qnorm_method(tmp_path, mini, ref):
+    from sce2g.abc import activity
+
+    legacy = mini.parent / "legacy" / "mini_dhs"
+    cand = tmp_path / "candidates.bed"
+    cand.write_bytes(gzip.decompress((legacy / "candidateRegions.bed.gz").read_bytes()))
+    for method in ("rank", "quantile"):
+        options = [
+            *("--regions", cand, "--dhs", mini / "dhs.bam", "--genes", mini / "genes.bed"),
+            *("--qnorm-method", method, "-o", tmp_path / method),
+        ]
+        result = CliRunner().invoke(main, ["quantify", *map(str, options)])
+        assert result.exit_code == 0, result.output
+    rank = pd.read_parquet(tmp_path / "rank" / "elements.parquet")
+    quantile = pd.read_parquet(tmp_path / "quantile" / "elements.parquet")
+    expected = activity.normalize(rank, ref.qnorm, method="quantile")["element_dhs_normalized"]
+    pd.testing.assert_series_equal(quantile["element_dhs_normalized"], expected)
+    assert not quantile["element_dhs_normalized"].equals(rank["element_dhs_normalized"])

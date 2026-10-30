@@ -211,3 +211,36 @@ def test_samples_without_rna_skip_rna_models(tmp_path, monkeypatch):
     (tmp_path / "a" / "scores" / "scATAC_powerlaw_v3.parquet").touch()
     pipeline.run_cluster(config, spec)
     assert len(calls) == 1
+
+
+def test_config_abc_options_reach_cluster(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from sce2g import model, pipeline, predict
+
+    (tmp_path / "samples.tsv").write_text("sample\tfragments\trna\na\tf.tsv.gz\trna.h5ad\n")
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        "samples: samples.tsv\n"
+        "abc:\n  split_summits: true\n  qnorm_method: quantile\n  accessibility_measure: density\n"
+    )
+    loaded = pipeline.load_config(config)
+    seen = {}
+    monkeypatch.setattr(model.Model, "load", lambda m: SimpleNamespace(name=m))
+    monkeypatch.setattr(predict, "cluster", lambda *a, **kw: seen.update(kw))
+    monkeypatch.setattr(pipeline, "write", lambda *a: None)
+    pipeline.run_cluster(loaded, loaded.clusters[0])
+    assert seen["split_summits"] is True
+    assert (seen["qnorm_method"], seen["accessibility_measure"]) == ("quantile", "density")
+    defaults = pipeline.Config([])
+    assert (defaults.split_summits, defaults.qnorm_method) == (False, "rank")
+    for text, message in (
+        ("abc:\n  split: true\n", "unknown keys"),
+        ("abc:\n  split_summits: true\n", "split_summits needs"),
+        ("abc:\n  qnorm_method: none\n", "qnorm_method must be one of"),
+    ):
+        config.write_text("samples: samples.tsv\n" + text)
+        with pytest.raises(ValueError, match=message):
+            pipeline.load_config(config)
+    config.write_text("samples: samples.tsv\nabc:\n  split_summits: true\n  qnorm_method: null\n")
+    assert pipeline.load_config(config).qnorm_method is None

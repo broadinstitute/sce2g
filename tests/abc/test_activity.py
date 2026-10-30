@@ -61,6 +61,90 @@ def test_normalize_gives_zero_without_reads(ref):
     assert (out["element_dhs_normalized"].iloc[2:] > 0).all()
 
 
+def test_normalize_by_quantile():
+    reference = pd.DataFrame(
+        {
+            "element_class": ["promoter", "promoter", "nonpromoter", "nonpromoter"],
+            "quantile": [0.5, 1.0, 0.5, 1.0],
+            "dhs_rpm": [1.0, 9.0, 10.0, 20.0],
+        }
+    )
+    df = pd.DataFrame(
+        {
+            "element_dhs_rpm": [0.0, 3.0, 1.0, 2.0, 1.0, 2.0, 3.0, 4.0],
+            "element_class": ["genic"] * 2 + ["intergenic"] * 2 + ["promoter"] * 4,
+        }
+    )
+    out = activity.normalize(df, reference, method="quantile")
+    # quantiles 1/4 (no reads), 1, 1/2, 3/4; promoters 1/4 (clipped at 0), 1/2, 3/4, 1
+    assert out["element_dhs_normalized"].tolist() == [0.0, 20.0, 10.0, 15.0, 0.0, 1.0, 5.0, 9.0]
+    with pytest.raises(ValueError, match="'quantile' column"):
+        activity.normalize(df, reference.drop(columns="quantile"), method="quantile")
+    with pytest.raises(ValueError, match="qnorm method"):
+        activity.normalize(df, reference, method="median")
+
+
+def test_quantile_method_keeps_activity_of_large_element_sets(ref):
+    rng = np.random.default_rng(0)
+    df = pd.DataFrame({"element_atac_rpm": rng.gamma(1, 5, 200_000) + 0.01})
+    df["element_class"] = "intergenic"
+    table = pd.read_csv(ref.qnorm, sep="\t")
+    rank = activity.normalize(df, table)["element_atac_normalized"]
+    quantile = activity.normalize(df, table, method="quantile")["element_atac_normalized"]
+    assert (rank == 0).sum() > 40_000  # ranks beyond the reference's clip to 0
+    assert (quantile > 0).all()
+
+
+def test_normalize_density_is_zero_without_reads():
+    df = pd.DataFrame(
+        {
+            "element_atac_rpm": [0.0, 1.0, 2.0, 3.0],
+            "element_atac_density": [5.0, 4.0, 3.0, 0.5],
+            "element_class": "genic",
+        }
+    )
+    out = activity.normalize(df, None, accessibility_measure="density")
+    assert out["element_atac_normalized"].tolist() == [0.0, 4.0, 3.0, 0.5]
+    reference = pd.DataFrame(
+        {"element_class": "nonpromoter", "quantile": [0.5, 1.0], "dhs_rpm": [10.0, 20.0]}
+    )
+    out = activity.normalize(df, reference, method="quantile", accessibility_measure="density")
+    assert out["element_atac_normalized"].tolist() == [0.0, 15.0, 10.0, 5.0]
+    with pytest.raises(ValueError, match="accessibility_measure"):
+        activity.normalize(df, None, accessibility_measure="cuts")
+
+
+def test_enhancers_with_midpoints_and_density():
+    frags = signal.Fragments(
+        "f", np.zeros(3, dtype=np.int32), np.array(["chr1"], dtype=object),
+        np.array([20, 90, 150], dtype=np.int32), np.array([40, 130, 170], dtype=np.int32),
+    )  # fmt: skip
+    source = signal._source("f", frags, "fragment", midpoints=True)
+    pieces = pd.DataFrame({"chr": "chr1", "start": [0, 100], "end": [100, 200]})
+    genes = activity.prepare_genes(
+        pd.DataFrame(
+            {"chr": ["chr1"], "start": [50_000], "end": [60_000], "gene_name": ["A"],
+             "gene_id": ["E1"], "strand": ["+"]}
+        ),
+        SIZES,
+    )  # fmt: skip
+    signals = {"ATAC": [source]}
+    out = activity.enhancers(
+        pieces, signals, genes, SIZES, accessibility="ATAC", midpoints=True,
+        accessibility_measure="density", fragments=frags,
+    )  # fmt: skip
+    assert out["element_atac_reads"].tolist() == [1, 2]  # [90, 130) counts in its midpoint's piece
+    np.testing.assert_array_equal(out["element_atac_density"], signal.density(frags, pieces))
+    np.testing.assert_array_equal(out["element_atac_normalized"], out["element_atac_density"])
+    overlap = activity.enhancers(pieces, signals, genes, SIZES, accessibility="ATAC")
+    assert overlap["element_atac_reads"].tolist() == [2, 2]
+    assert "element_atac_density" not in overlap
+    with pytest.raises(ValueError, match="needs the fragments"):
+        activity.enhancers(
+            pieces, signals, genes, SIZES, accessibility="ATAC", accessibility_measure="density"
+        )
+
+
 def test_quantiles_are_zero_without_reads():
     regions = pd.DataFrame(
         {"chr": ["chr1"] * 4, "start": [0, 100, 200, 300], "end": [100, 200, 300, 400]}

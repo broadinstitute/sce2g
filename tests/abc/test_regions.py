@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from sce2g.abc import regions, signal
+from sce2g.abc import _intervals, regions, signal
 
 SIZES = {"chr1": 100_000, "chr2": 50_000}
 
@@ -56,6 +56,62 @@ def test_candidates_from_summits():
     assert out.values.tolist() == [["chr1", 950, 1650], ["chr1", 50_000, 50_500]]
     out = regions.candidates(pk, [reads], SIZES, n_strongest=3)
     assert out.values.tolist() == [["chr1", 950, 1650], ["chr1", 8800, 9300], ["chr2", 0, 360]]
+
+
+def one_read():
+    return signal.Reads.from_intervals(
+        "r", np.array(["chr1"], dtype=object), np.array([1100]), np.array([1110]), 1
+    )
+
+
+def test_split_summits_cuts_halfway_between_summits():
+    pk = peaks(
+        [
+            ("chr1", 1000, 1400, 200),
+            ("chr1", 1300, 1700, 100),
+            ("chr1", 1300, 1700, 100),  # same summit
+            ("chr1", 9000, 9200, 50),
+            ("chr2", 0, 300, 0),
+            ("chr2", 0, 300, 1),  # cut at 0 is not inside [0, 251)
+        ]
+    )
+    include = pd.DataFrame(
+        {"chr": ["chr1", "chr1"], "start": [1600, 50_000], "end": [2100, 50_500]}
+    )
+    exclusion_list = pd.DataFrame({"chr": ["chr1"], "start": [9000], "end": [9100]})
+    out = regions.candidates(
+        pk, [one_read()], SIZES, exclusion_list=exclusion_list, include=include,
+        split_summits=True,
+    )  # fmt: skip
+    assert out.values.tolist() == [
+        ["chr1", 950, 1300],
+        ["chr1", 1300, 2100],  # the TSS window extends the outer piece
+        ["chr1", 50_000, 50_500],  # no summit: whole
+        ["chr2", 0, 251],
+    ]
+
+
+def test_split_pieces_tile_the_regions():
+    rng = np.random.default_rng(0)
+    starts = np.sort(rng.integers(0, 99_000, 300))
+    widths = rng.integers(50, 600, 300)
+    rows = zip(starts, starts + widths, rng.integers(0, 50, 300), strict=True)
+    pk = peaks([("chr1", s, e, o) for s, e, o in rows])
+    tss = rng.integers(0, 99_000, 30)
+    include = pd.DataFrame({"chr": "chr1", "start": tss, "end": tss + 500})
+    whole = regions.candidates(pk, [one_read()], SIZES, include=include)
+    split = regions.candidates(pk, [one_read()], SIZES, include=include, split_summits=True)
+    assert len(split) > len(whole)
+    assert (split["end"] > split["start"]).all()
+    assert (split["start"].to_numpy()[1:] >= split["end"].to_numpy()[:-1]).all()
+    pd.testing.assert_frame_equal(_intervals.merge(split), whole)
+
+
+def test_split_refuses_rank_qnorm():
+    with pytest.raises(ValueError, match="qnorm_method='quantile'"):
+        regions.check_split(True, "rank")
+    for split, method in ((True, "quantile"), (True, None), (False, "rank")):
+        regions.check_split(split, method)
 
 
 @pytest.mark.parametrize(

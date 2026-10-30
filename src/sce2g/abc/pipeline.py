@@ -67,6 +67,7 @@ class Config:
     ubiquitous_genes: str | None = None
     qnorm: str | None = None
     use_qnorm: bool = True
+    qnorm_method: str = "rank"
     thresholds: str | None = None
     macs_pvalue: float = 0.1
     macs_genome_size: str = "hs"
@@ -131,7 +132,7 @@ SECTIONS = {
     "reference": {"chrom_sizes", "exclusion_list", "genes", "tss", "gencode", "gene_types",
                   "ubiquitous_genes", "qnorm", "abc_thresholds"},
     "peaks": {"pvalue", "genome_size", "executable", "extend", "n_strongest"},
-    "activity": {"use_qnorm"},
+    "activity": {"use_qnorm", "qnorm_method"},
     "contact": {"gamma", "scale", "pseudocount_distance", "scale_hic_using_powerlaw",
                 "include_chry"},
     "links": {"score_column", "threshold", "include_self_promoter", "only_expressed_genes"},
@@ -225,6 +226,7 @@ def load_config(path: io.PathLike) -> Config:
         ubiquitous_genes=file(ref.get("ubiquitous_genes")),
         qnorm=file(ref.get("qnorm")),
         use_qnorm=act.get("use_qnorm", True),
+        qnorm_method=act.get("qnorm_method", "rank"),
         thresholds=file(ref.get("abc_thresholds")),
         macs_pvalue=macs.get("pvalue", 0.1),
         macs_genome_size=str(macs.get("genome_size", "hs")),
@@ -374,6 +376,7 @@ class Run:
             self.chrom_sizes,
             accessibility=sample.accessibility,
             qnorm=self.config.qnorm if self.config.use_qnorm else None,
+            qnorm_method=self.config.qnorm_method,
         )
         enh.to_parquet(self.file("elements.parquet"), compression="zstd")
         gene_table.to_parquet(self.file("genes.parquet"), compression="zstd")

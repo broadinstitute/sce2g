@@ -42,6 +42,7 @@ def candidates(
     include: pd.DataFrame | io.PathLike | None = None,
     n_strongest: int = 150_000,
     extend: int = 250,
+    split_summits: bool = False,
 ) -> pd.DataFrame:
     """Candidate elements from peak summits.
 
@@ -62,10 +63,13 @@ def candidates(
         Number of peak clusters kept, ranked by read count.
     extend
         Bases added on each side of a summit.
+    split_summits
+        Cut the merged regions halfway between consecutive summits (:func:`split_at_summits`).
 
     Returns
     -------
-    Sorted, merged regions with ``chr``, ``start`` and ``end``.
+    Sorted, merged regions with ``chr``, ``start`` and ``end``; with ``split_summits``, book-ended
+    pieces of them.
     """
     peaks = prepare_peaks(peaks, chrom_sizes)
     sources = [s if isinstance(s, _signal.Source) else _signal.load(s) for s in signal]
@@ -87,7 +91,51 @@ def candidates(
         extra = extra[_intervals.in_bounds(extra, chrom_sizes)]
         regions = pd.concat([regions, extra[["chr", "start", "end"]]], ignore_index=True)
     regions = _intervals.merge(_intervals.sort(regions, chrom_sizes))
+    if split_summits:
+        regions = split_at_summits(regions, kept["chr"].to_numpy(), summit, chrom_sizes)
     return regions.astype({"start": np.int64, "end": np.int64})
+
+
+def split_at_summits(
+    regions: pd.DataFrame,
+    chroms: np.ndarray,
+    summits: np.ndarray,
+    chrom_sizes: Mapping[str, int],
+) -> pd.DataFrame:
+    """Cut sorted, disjoint regions halfway between consecutive summits inside them.
+
+    Summits are deduplicated; a cut at ``(a + b) // 2`` is kept when it is strictly inside the
+    region. Regions with fewer than two summits stay whole.
+    """
+    points = pd.DataFrame({"chr": chroms, "start": summits, "end": summits + 1})
+    points = _intervals.sort(points, chrom_sizes).drop_duplicates(ignore_index=True)
+    ip, ir = _intervals.overlap_pairs(points, regions)
+    at = points["start"].to_numpy()[ip]
+    same = ir[1:] == ir[:-1]
+    row, cut = ir[:-1][same], (at[:-1][same] + at[1:][same]) // 2
+    inside = cut > regions["start"].to_numpy()[row]
+    row, cut = row[inside], cut[inside]
+    piece = np.repeat(np.arange(len(regions)), 1 + np.bincount(row, minlength=len(regions)))
+    first = np.ones(len(piece), dtype=bool)
+    first[1:] = piece[1:] != piece[:-1]
+    last = np.ones(len(piece), dtype=bool)
+    last[:-1] = first[1:]
+    start = regions["start"].to_numpy()[piece]
+    end = regions["end"].to_numpy()[piece]
+    start[~first] = cut
+    end[~last] = cut
+    return pd.DataFrame({"chr": regions["chr"].to_numpy()[piece], "start": start, "end": end})
+
+
+def check_split(split_summits: bool, qnorm_method: str | None) -> None:
+    """Refuse rank quantile normalization of summit-split elements."""
+    if split_summits and qnorm_method == "rank":
+        raise ValueError(
+            "split_summits needs qnorm_method='quantile' or no qnorm: rank qnorm matches element "
+            "ranks to the reference's (K562: 132,610 non-promoter ranks, extrapolated to 0 near "
+            "rank 143,500), and split element sets are larger, so their weakest elements get "
+            "activity 0"
+        )
 
 
 def _as_regions(obj: pd.DataFrame | io.PathLike) -> pd.DataFrame:

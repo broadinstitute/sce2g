@@ -13,10 +13,17 @@ Defaults are given in parentheses.
    ($N$ = 150,000).
 3. **Summit windows.** Each summit of the kept peaks (a peak can have several) is extended by
    250 bp on both sides. Overlapping or adjacent windows are merged, so elements are at least
-   500 bp: in the scE2G paper's K562 Xu run the median is 920 bp and 40 % are longer than 1 kb,
-   most of them single peaks with several summits.
+   500 bp (unless split, step 5): in the scE2G paper's K562 Xu run the median is 920 bp and 40 %
+   are longer than 1 kb, most of them single peaks with several summits.
 4. **Exclusion list and promoters.** Regions overlapping the exclusion list are removed.
    The TSS ± 250 bp of every gene is added (even if in the exclusion list), and overlapping regions are merged again.
+5. **Summit split** (`split_summits`, off by default). Each element is cut halfway between
+   consecutive summits inside it, at $\lfloor (a + b) / 2 \rfloor$ for summits $a < b$ (each
+   position once); only cuts strictly inside the element are kept. Elements with fewer than two
+   summits, such as TSS windows, stay whole, and a TSS window merged into an element extends its
+   outer piece. Pieces can be shorter than 500 bp. For element signal, each read then counts in
+   the element holding its midpoint $s + \lfloor (e - s) / 2 \rfloor$, so a read that crosses a
+   cut counts once; the peak ranking, gene bodies and promoters keep overlap counts.
 
 ## Activity
 
@@ -41,6 +48,25 @@ where $f_{\mathrm{ref}}$ linearly interpolates (and extrapolates) the reference 
 the reference rank. ATAC-seq uses the DNase-seq reference when the reference has no ATAC column.
 Elements without reads have normalized signal 0, and regions without reads have RPM and RPKM
 quantile 0 (ties are otherwise ranked by their average rank).
+
+This rank method matches absolute ranks. The K562 reference has 132,610 non-promoter ranks and its
+extrapolation reaches 0 near rank 143,500, so in larger element sets the weakest elements get 0;
+summit-split elements (step 5) are such sets, and the rank method refuses them. With
+`qnorm_method="quantile"`, $\hat{x} = \max\left(0,\; g_{\mathrm{ref}}(q)\right)$, where
+$g_{\mathrm{ref}}$ interpolates the reference signal as a function of the reference quantile, which
+does not depend on $n$.
+
+**Cut-site density** (`accessibility_measure="density"`, fragment files only). Tn5 cut sites
+(fragment start and end − 1) are counted in 10 bp bins and smoothed with a Gaussian kernel of
+σ = 100 bp truncated at 4σ. The density of an element is the maximum of the smoothed counts $k_b$
+over its bins, doubled on chrX and chrY, per 500 bp and per million cut sites:
+
+$$
+D = 10^6 \, \frac{500}{10} \, \frac{\max_b k_b}{2 N_{\mathrm{fragments}}}.
+$$
+
+It is stored as `element_atac_density` and normalized in place of the accessibility RPM; H3K27ac,
+gene bodies and promoters keep read counts, and elements without reads still get 0.
 
 **Activity.**
 
