@@ -7,7 +7,8 @@ Its columns are added to ROOT/DATASET/store as table `encode` (by element overla
 signals, the max for peaks; 0 without a match). With them, as bulk ABC defines activity:
 `abc_h3k27ac` = sqrt(element_activity x h3k27ac) x contact over the gene's sum of the same, self
 promoters 1 (sce2g.abc.score.scores), and `arc_h3k27ac`, its ARC-E2G with the pair's Kendall
-(arc.integrate). The contact is the store's (power law or Hi-C). Added as table `encode_abc`.
+(arc.integrate). The contact is the store's (power law or Hi-C). Added as table `encode_abc`,
+unless FEATURES has no h3k27ac (ENCODE has none of Jurkat).
 """
 
 import sys
@@ -31,6 +32,9 @@ def main(root, dataset, features):
         tracks, "encode", aggregate={c: "max" if c.endswith("peak") else "mean" for c in columns},
         fill=dict.fromkeys(columns, 0.0),
     )  # fmt: skip
+    if "h3k27ac" not in columns:
+        print(f"{dataset}: added {columns}; no h3k27ac, so no abc_h3k27ac, arc_h3k27ac")
+        return
     pairs = pd.read_parquet(store.root / "pairs.parquet")
     values = store.features(["h3k27ac", "kendall"])
     activity = np.sqrt(pairs["element_activity"].to_numpy(float) * values["h3k27ac"].to_numpy())
