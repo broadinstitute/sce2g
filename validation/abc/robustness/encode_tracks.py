@@ -2,13 +2,14 @@
 
 python encode_tracks.py BIOSAMPLE
 
-TRACKS are histone ChIP-seq fold change over control (bigWig), and for CTCF and EP300 TF ChIP-seq
-conservative IDR thresholded peaks (bed) and the CTCF fold change. Each is searched among the
-released files of the biosample's unperturbed experiments (the portal's JSON search); the file used
-is ENCODE's preferred default, else the one with the most biological replicates, then the newest.
-Tracks without a file are reported missing. ENCODE's download links redirect to S3 and libBigWig
-does not follow redirects, so each file also gets the redirect target (`stream`, a signed URL that
-expires; manifests keep the download link `url`).
+TRACKS are the fold change over control (bigWig) of histone marks, from Histone ChIP-seq or
+Mint-ChIP-seq (WTC11 has only the latter), and for CTCF and EP300 TF ChIP-seq conservative IDR
+thresholded peaks (bed) and the CTCF fold change. Each is searched among the released files of the
+biosample's unperturbed experiments (the portal's JSON search); the file used is ENCODE's preferred
+default, else the one with the most biological replicates, then the newest, and `assay` is its
+experiment's. Tracks without a file are reported missing (`assay`: the assays searched). ENCODE's
+download links redirect to S3 and libBigWig does not follow redirects, so each file also gets the
+redirect target (`stream`, a signed URL that expires; manifests keep the download link `url`).
 """
 
 import sys
@@ -19,14 +20,16 @@ import requests
 PORTAL = "https://www.encodeproject.org"
 SIGNAL = "fold change over control"
 PEAKS = "conservative IDR thresholded peaks"
+HISTONE = ["Histone ChIP-seq", "Mint-ChIP-seq"]
+TF = ["TF ChIP-seq"]
 TRACKS = {
-    "h3k27ac": ("Histone ChIP-seq", "H3K27ac", SIGNAL),
-    "h3k4me1": ("Histone ChIP-seq", "H3K4me1", SIGNAL),
-    "h3k4me3": ("Histone ChIP-seq", "H3K4me3", SIGNAL),
-    "h3k27me3": ("Histone ChIP-seq", "H3K27me3", SIGNAL),
-    "ctcf_signal": ("TF ChIP-seq", "CTCF", SIGNAL),
-    "ctcf_peak": ("TF ChIP-seq", "CTCF", PEAKS),
-    "ep300_peak": ("TF ChIP-seq", "EP300", PEAKS),
+    "h3k27ac": (HISTONE, "H3K27ac", SIGNAL),
+    "h3k4me1": (HISTONE, "H3K4me1", SIGNAL),
+    "h3k4me3": (HISTONE, "H3K4me3", SIGNAL),
+    "h3k27me3": (HISTONE, "H3K27me3", SIGNAL),
+    "ctcf_signal": (TF, "CTCF", SIGNAL),
+    "ctcf_peak": (TF, "CTCF", PEAKS),
+    "ep300_peak": (TF, "EP300", PEAKS),
 }
 FORMATS = {SIGNAL: "bigWig", PEAKS: "bed"}
 FIELDS = ["accession", "href", "dataset", "biological_replicates", "preferred_default",
@@ -72,24 +75,27 @@ def resolve(url: str) -> str:
 
 
 def tracks(biosample: str) -> pd.DataFrame:
-    """One row per track: the file used, its download ``url`` and ``stream`` URL, or no accession."""
+    """One row per track: the file used, its ``url`` and ``stream`` URL, or no accession."""
     rows = []
-    for track, (assay, target, output) in TRACKS.items():
-        where = {"assay_title": assay, "target.label": target,
+    for track, (assays, target, output) in TRACKS.items():
+        where = {"assay_title": assays, "target.label": target,
                  "biosample_ontology.term_name": biosample}  # fmt: skip
-        experiments = search(type="Experiment", perturbed="false", field="accession", **where)
+        experiments = search(
+            type="Experiment", perturbed="false", field=["accession", "assay_title"], **where
+        )
+        assay = {e["@id"]: e["assay_title"] for e in experiments}
         files = search(
             type="File", assembly="GRCh38", output_type=output, file_format=FORMATS[output],
             field=FIELDS, **where,
         )  # fmt: skip
-        files = [f for f in files if f["dataset"] in {e["@id"] for e in experiments}]
-        row = {"track": track, "biosample": biosample, "assay": assay, "target": target,
-               "output_type": output}  # fmt: skip
+        files = [f for f in files if f["dataset"] in assay]
+        row = {"track": track, "biosample": biosample, "assay": ", ".join(assays),
+               "target": target, "output_type": output}  # fmt: skip
         if files:
             file = choose(files)
             url = PORTAL + file["href"]
             row |= {
-                "accession": file["accession"], "url": url,
+                "assay": assay[file["dataset"]], "accession": file["accession"], "url": url,
                 "replicates": ",".join(map(str, file["biological_replicates"])),
                 "date": file["date_created"][:10], "experiment": file["dataset"].split("/")[2],
                 "md5sum": file["md5sum"], "file_size": file["file_size"], "stream": resolve(url),

@@ -1,10 +1,11 @@
-"""Toy tests of encode_features.py (no network).
+"""Toy tests of encode_features.py and encode_tracks.py (no network).
 
 PYTHONPATH=src:validation/abc/robustness python -m pytest \
     validation/abc/robustness/test_encode_features.py
 """
 
 import encode_features as ef
+import encode_tracks as et
 import numpy as np
 import pandas as pd
 import pyBigWig
@@ -72,3 +73,26 @@ def test_peak_max_takes_the_largest_overlapping_peak():
     )  # fmt: skip
     # the last peak starts at the end of the third element (half-open): no overlap
     np.testing.assert_array_equal(ef.peak_max(elements, peaks), [2.0, 7.0, 0.0, 0.0])
+
+
+def test_tracks_take_mint_chip_files_of_unperturbed_experiments(monkeypatch):
+    experiments = [{"@id": "/experiments/E1/", "assay_title": "Mint-ChIP-seq"}]  # E2: perturbed
+    file = {"href": "/files/F/@@download/F.bigWig", "date_created": "2021-05-11", "md5sum": "0",
+            "file_size": 1}  # fmt: skip
+    files = [
+        file | {"accession": "F1", "dataset": "/experiments/E1/", "biological_replicates": [1]},
+        file | {"accession": "F2", "dataset": "/experiments/E1/", "biological_replicates": [1, 2]},
+        file | {"accession": "F3", "dataset": "/experiments/E2/", "biological_replicates": [1, 2]},
+    ]
+
+    def search(**params):  # the portal has H3K27ac Mint-ChIP-seq only
+        if params["target.label"] != "H3K27ac" or "Mint-ChIP-seq" not in params["assay_title"]:
+            return []
+        return experiments if params["type"] == "Experiment" else files
+
+    monkeypatch.setattr(et, "search", search)
+    monkeypatch.setattr(et, "resolve", lambda url: url)
+    table = et.tracks("WTC11").set_index("track")
+    assert table.loc["h3k27ac", ["accession", "assay"]].tolist() == ["F2", "Mint-ChIP-seq"]
+    assert table.loc["h3k4me1", "assay"] == "Histone ChIP-seq, Mint-ChIP-seq"
+    assert table["accession"].drop("h3k27ac").isna().all()
