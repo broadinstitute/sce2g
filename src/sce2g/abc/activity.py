@@ -14,6 +14,8 @@ from sce2g.abc import signal as _signal
 
 ACCESSIBILITY = ("DHS", "ATAC")
 NORMALIZED = {a: f"element_{a.lower()}_normalized" for a in ("DHS", "ATAC", "H3K27ac")}
+QNORM_METHODS = ("rank", "quantile")
+MEASURES = ("reads", "density")
 Signals = Mapping[str, Sequence[_signal.Source]]
 
 
@@ -30,11 +32,14 @@ def load_signals(
     return _signal.load_all(ordered, cache)
 
 
-def quantify(regions: pd.DataFrame, signals: Signals, entity: str) -> pd.DataFrame:
+def quantify(
+    regions: pd.DataFrame, signals: Signals, entity: str, *, midpoints: bool = False
+) -> pd.DataFrame:
     """Add reads, RPM, RPKM and RPM and RPKM quantiles per assay, as ``<entity>_<assay>_<measure>``.
 
     Reads are summed over the files of an assay, RPM and RPKM averaged. Regions without reads
-    have quantile 0.
+    have quantile 0. With ``midpoints``, each read counts in the region holding its midpoint
+    (sources built with midpoints).
     """
     out = regions.copy()
     n = float(len(out))
@@ -43,7 +48,7 @@ def quantify(regions: pd.DataFrame, signals: Signals, entity: str) -> pd.DataFra
         prefix = f"{entity}_{assay.lower()}"
         reads, rpm, rpkm = 0, 0.0, 0.0
         for source in sources:
-            counts = _signal.count(source, out)
+            counts = _signal.count(source, out, midpoints=midpoints)
             reads = reads + counts
             rpm_file = 1e6 * counts / float(source.total)
             rpm = rpm + rpm_file
@@ -148,6 +153,10 @@ def enhancers(
     accessibility: str,
     qnorm: pd.DataFrame | io.PathLike | None = None,
     tss_slop: int = 500,
+    qnorm_method: str | None = "rank",
+    accessibility_measure: str = "reads",
+    midpoints: bool = False,
+    fragments: _signal.Fragments | None = None,
 ) -> pd.DataFrame:
     """Candidate elements with signal, class, normalized signal and activity.
 
@@ -167,11 +176,27 @@ def enhancers(
         Quantile-normalization reference; without it the normalized signal is the RPM.
     tss_slop
         Elements within this distance of a TSS are promoters.
+    qnorm_method
+        ``"rank"`` or ``"quantile"``, see :func:`normalize`.
+    accessibility_measure
+        Accessibility signal that is normalized: ``"reads"`` (the RPM) or ``"density"``, the
+        cut-site density of ``fragments`` (:func:`sce2g.abc.signal.density`), added as
+        ``element_<accessibility>_density``.
+    midpoints
+        Count each read in the element holding its midpoint, for book-ended elements (sources
+        built with midpoints).
+    fragments
+        Fragments of the accessibility signal, for the density.
     """
     _check_accessibility(accessibility, signals)
-    out = quantify(regions[["chr", "start", "end"]].reset_index(drop=True), signals, "element")
+    regions = regions[["chr", "start", "end"]].reset_index(drop=True)
+    out = quantify(regions, signals, "element", midpoints=midpoints)
+    if accessibility_measure == "density":
+        if fragments is None:
+            raise ValueError("accessibility_measure='density' needs the fragments")
+        out[f"element_{accessibility.lower()}_density"] = _signal.density(fragments, out)
     out = classify(out, genes, chrom_sizes, tss_slop=tss_slop)
-    out = normalize(out, qnorm)
+    out = normalize(out, qnorm, method=qnorm_method, accessibility_measure=accessibility_measure)
     return add_activity(out, accessibility)
 
 
@@ -206,20 +231,36 @@ def classify(
     return out
 
 
-def normalize(elements: pd.DataFrame, reference: pd.DataFrame | io.PathLike | None) -> pd.DataFrame:
-    """Quantile-normalize assay RPMs to a reference, separately for promoters and the rest.
+def normalize(
+    elements: pd.DataFrame,
+    reference: pd.DataFrame | io.PathLike | None,
+    *,
+    method: str | None = "rank",
+    accessibility_measure: str = "reads",
+) -> pd.DataFrame:
+    """Quantile-normalize assay signals to a reference, separately for promoters and the rest.
 
-    Adds ``element_<assay>_normalized``; without a reference it equals the RPM, and elements
-    without reads get 0. The reference has
-    ``element_class`` (``promoter``, ``nonpromoter``), ``rank`` and ``<assay>_rpm`` columns; ATAC
-    uses ``dhs_rpm`` when it has no ``atac_rpm``.
+    Adds ``element_<assay>_normalized`` from ``element_<assay>_rpm``, or for DHS and ATAC from
+    ``element_<assay>_density`` with ``accessibility_measure="density"``; without a reference it
+    equals that signal. Elements without reads get 0. ``method="rank"`` matches each element's
+    rank to the reference ``rank``, ``"quantile"`` its quantile within the class to the
+    reference ``quantile``. The reference has ``element_class`` (``promoter``,
+    ``nonpromoter``), ``rank``, ``quantile`` and ``<assay>_rpm`` columns; ATAC uses ``dhs_rpm``
+    when it has no ``atac_rpm``.
     """
+    if accessibility_measure not in MEASURES:
+        raise ValueError(f"accessibility_measure must be one of {MEASURES}")
     out = elements.copy()
     assays = [a for a in NORMALIZED if f"element_{a.lower()}_rpm" in out]
+    measure = "density" if accessibility_measure == "density" else "rpm"
+    signal = {a: f"element_{a.lower()}_{measure if a in ACCESSIBILITY else 'rpm'}" for a in assays}
     if reference is None:
         for assay in assays:
-            out[NORMALIZED[assay]] = out[f"element_{assay.lower()}_rpm"]
+            rpm = out[f"element_{assay.lower()}_rpm"]
+            out[NORMALIZED[assay]] = _zero_without_signal(out[signal[assay]].to_numpy(), rpm)
         return out
+    if method not in QNORM_METHODS:
+        raise ValueError(f"the qnorm method must be one of {QNORM_METHODS}, not {method!r}")
     if not isinstance(reference, pd.DataFrame):
         reference = pd.read_csv(reference, sep="\t")
     reference = reference.copy()
@@ -228,6 +269,8 @@ def normalize(elements: pd.DataFrame, reference: pd.DataFrame | io.PathLike | No
             "the qnorm reference needs element_class, rank and <assay>_rpm columns; "
             "convert a legacy reference with sce2g.legacy.convert_table(source, target, 'qnorm')"
         )
+    if method not in reference:
+        raise ValueError(f"the qnorm method {method!r} needs a {method!r} column in the reference")
     is_promoter = (out["element_class"] == "promoter").to_numpy()
     for assay in assays:
         col = f"{assay.lower()}_rpm"
@@ -237,10 +280,9 @@ def normalize(elements: pd.DataFrame, reference: pd.DataFrame | io.PathLike | No
             ref = reference[reference["element_class"] == group]
             n = int(rows.sum())
             rpm = out.loc[rows, f"element_{assay.lower()}_rpm"]
-            quantile = _rank(rpm) / n
-            values = _interp_extrapolate(
-                ref["rank"].to_numpy(float), ref[col].to_numpy(float), (1 - quantile) * n
-            )
+            quantile = _rank(out.loc[rows, signal[assay]]) / n
+            at = (1 - quantile) * n if method == "rank" else quantile
+            values = _interp_extrapolate(ref[method].to_numpy(float), ref[col].to_numpy(float), at)
             out.loc[rows, NORMALIZED[assay]] = _zero_without_signal(np.clip(values, 0, None), rpm)
     return out
 

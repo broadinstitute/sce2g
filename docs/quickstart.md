@@ -25,8 +25,18 @@ models`) or model directories, comma-separated, and defaults to the config's `mo
 config keys are `models` (a list or comma-separated; default `multiome_powerlaw_v3` and
 `scATAC_powerlaw_v3`; samples without RNA run only the models that need none), `max_cells`
 (20000), `rna_filtered` (true), `score_column` (`e2g_score_qnorm`, the score that pairs are
-thresholded on; `e2g_score`, `e2g_score_cv` or `e2g_score_cv_qnorm`) and `reference` (`genes`, `tss`, `gtf`; by default the files
-of the reference directory, see {doc}`install`).
+thresholded on; `e2g_score`, `e2g_score_cv` or `e2g_score_cv_qnorm`), `reference` (`genes`, `tss`, `gtf`; by default the files
+of the reference directory, see {doc}`install`) and `abc`, the candidate elements and activity
+({doc}`abc/methods`):
+
+```yaml
+abc:
+  split_summits: false           # cut elements between summits; needs qnorm_method quantile or null
+  qnorm_method: rank             # rank, quantile, or null for no quantile normalization
+  accessibility_measure: reads   # reads, or density: the cut-site density at the element's peak
+```
+
+The v3 models were trained on the defaults.
 
 A legacy scE2G config and cluster table convert with:
 

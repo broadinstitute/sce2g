@@ -52,6 +52,7 @@ peaks:
   n_strongest: 150000
 activity:
   use_qnorm: true
+  qnorm_method: rank             # or quantile: match the reference by quantile, not rank
 contact:
   gamma: 1.024238616787792
   scale: 5.9594510043736655

@@ -11,7 +11,7 @@ import pandas as pd
 
 from sce2g import elements, features, kendall, matrix, model, predictors, rna
 from sce2g import reference as _reference
-from sce2g.abc import io
+from sce2g.abc import io, regions
 from sce2g.abc import signal as _signal
 from sce2g.features import GENE
 from sce2g.store import Store
@@ -53,6 +53,9 @@ def cluster(
     store=None,
     workdir=None,
     threads: int | None = None,
+    split_summits: bool = False,
+    qnorm_method: str | None = "rank",
+    accessibility_measure: str = "reads",
 ) -> Result:
     """Predict enhancer-gene links of one cluster.
 
@@ -95,7 +98,10 @@ def cluster(
         are then computed through it.
     workdir, threads
         Directory for MACS3 files and number of threads.
+    split_summits, qnorm_method, accessibility_measure
+        ABC options (:func:`sce2g.elements.abc`), recorded in the store's provenance.
     """
+    regions.check_split(split_summits, qnorm_method)
     ref = _reference.load()
     sizes = chrom_sizes or io.read_chrom_sizes(ref.chrom_sizes)
     genes = genes if genes is not None else io.read_genes(ref.genes)
@@ -117,9 +123,14 @@ def cluster(
     fragments_source = fragments if not isinstance(fragments, elements.Fragments) else "in memory"
     if not isinstance(fragments, elements.Fragments):
         fragments = elements.read_fragments(fragments, sizes)
+    options = {
+        "split_summits": split_summits,
+        "qnorm_method": qnorm_method,
+        "accessibility_measure": accessibility_measure,
+    }
     abc = elements.abc(
         fragments, name=name, genes=genes, tss=tss, chrom_sizes=sizes,
-        cluster_peaks=peaks, hic=hic, workdir=workdir, threads=threads,
+        cluster_peaks=peaks, hic=hic, workdir=workdir, threads=threads, **options,
     )  # fmt: skip
     pred = abc.pred[abc.pred["gene_is_expressed"].astype(bool)]
     classes = [c for c in predictors.gene_classes.COLUMNS if c in gene_classes]
@@ -164,6 +175,7 @@ def cluster(
             "fragments": str(fragments_source),
             "peaks": "given" if peaks is not None else "MACS3",
             "hic": None if hic is None else str(getattr(hic, "path", hic)),
+            "abc": options,
         }
         table = Store.create(store, inputs, source).inputs_table(columns, params)
     for m in loaded:

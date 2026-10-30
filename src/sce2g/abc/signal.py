@@ -27,13 +27,15 @@ class Reads:
     """Read intervals per chromosome, sorted for overlap counting.
 
     ``starts`` and ``ends`` are sorted independently; ``name`` labels the source (a file or a
-    cell group) and ``total`` is the library size for RPM normalization.
+    cell group) and ``total`` is the library size for RPM normalization. ``midpoints``, when
+    built (``_source(..., midpoints=True)``), are the sorted read midpoints.
     """
 
     name: str
     starts: dict[str, np.ndarray]
     ends: dict[str, np.ndarray]
     total: float
+    midpoints: dict[str, np.ndarray] | None = None
 
     @classmethod
     def from_intervals(
@@ -52,6 +54,20 @@ class Reads:
                 out[idx] = _intervals.count_overlaps(
                     self.starts[chrom],
                     self.ends[chrom],
+                    regions["start"].to_numpy()[idx],
+                    regions["end"].to_numpy()[idx],
+                )
+        return out
+
+    def count_midpoints(self, regions: pd.DataFrame) -> np.ndarray:
+        """Number of reads whose midpoint is in each region, so book-ended regions share none."""
+        if self.midpoints is None:
+            raise ValueError(f"{self.name}: the reads were built without midpoints")
+        out = np.zeros(len(regions), dtype=np.int64)
+        for chrom, idx in _intervals.by_chrom(regions):
+            if chrom in self.midpoints:
+                out[idx] = _in_range(
+                    self.midpoints[chrom],
                     regions["start"].to_numpy()[idx],
                     regions["end"].to_numpy()[idx],
                 )
@@ -235,9 +251,17 @@ def count(
     regions: pd.DataFrame,
     *,
     double_sex_chromosomes: bool = True,
+    midpoints: bool = False,
 ) -> np.ndarray:
-    """Counts of ``source`` over ``regions``; chrX and chrY counts are doubled by default."""
-    values = source.count(regions)
+    """Counts of ``source`` over ``regions``; chrX and chrY counts are doubled by default.
+
+    With ``midpoints``, reads are counted by their midpoint (:meth:`Reads.count_midpoints`);
+    bigWig sums are additive already and unchanged.
+    """
+    if midpoints and not isinstance(source, BigWig):
+        values = source.count_midpoints(regions)
+    else:
+        values = source.count(regions)
     if double_sex_chromosomes:
         values = values * np.where(sex_chromosomes(regions["chr"]), 2, 1)
     return values
@@ -466,6 +490,37 @@ def count_fragments(
     return counts
 
 
+DENSITY_BIN, DENSITY_SIGMA = 10, 100  # bp
+
+
+def density(fragments: Fragments, regions: pd.DataFrame) -> np.ndarray:
+    """Peak smoothed cut-site density of each region, per 500 bp and million cut sites.
+
+    Tn5 cut sites (fragment ``start`` and ``end - 1``) are counted in 10 bp bins and smoothed
+    with a Gaussian of 100 bp truncated at 4 sigma; a region gets the maximum over its bins (0
+    without bins). chrX and chrY are doubled, as read counts are.
+    """
+    from scipy import ndimage
+
+    chrom_rows = _split(fragments.chrom_codes, len(fragments.chroms))
+    rows = dict(zip(fragments.chroms, chrom_rows, strict=True))
+    out = np.zeros(len(regions))
+    for chrom, idx in _intervals.by_chrom(regions):
+        if chrom not in rows:
+            continue
+        r = rows[chrom]
+        cuts = np.concatenate([fragments.starts[r], fragments.ends[r] - 1]) // DENSITY_BIN
+        lo = regions["start"].to_numpy()[idx] // DENSITY_BIN
+        hi = (regions["end"].to_numpy()[idx] - 1) // DENSITY_BIN + 1
+        counts = np.bincount(cuts, minlength=hi.max()).astype(float)
+        smooth = ndimage.gaussian_filter1d(
+            counts, DENSITY_SIGMA / DENSITY_BIN, truncate=4.0, mode="constant"
+        )
+        out[idx] = [smooth[a:b].max() if b > a else 0.0 for a, b in zip(lo, hi, strict=True)]
+    out *= np.where(sex_chromosomes(regions["chr"]), 2, 1)
+    return 1e6 * out * (500 / DENSITY_BIN) / (2 * len(fragments))
+
+
 def _split(codes: np.ndarray, n: int) -> list[slice | np.ndarray]:
     """Rows of each code ``0..n-1`` in input order; negative codes are dropped."""
     bounds = np.cumsum(np.bincount(codes + 1, minlength=n + 1))
@@ -475,8 +530,13 @@ def _split(codes: np.ndarray, n: int) -> list[slice | np.ndarray]:
     return [order[bounds[i] : bounds[i + 1]] for i in range(n)]
 
 
-def _source(name: str, fragments: Fragments, flavor: str) -> Source:
-    """Source of ``flavor``, built and sorted per chromosome on threads."""
+def _source(name: str, fragments: Fragments, flavor: str, *, midpoints: bool = False) -> Source:
+    """Source of ``flavor``, built and sorted per chromosome on threads.
+
+    With ``midpoints``, reads also keep their midpoints ``start + (end - start) // 2``.
+    """
+    if midpoints and flavor == "paired-insertion":
+        raise ValueError("paired insertions have no read midpoints")
     rows = _split(fragments.chrom_codes, len(fragments.chroms))
     present = [i for i, r in enumerate(rows) if fragments.starts[r].size]
 
@@ -493,19 +553,20 @@ def _source(name: str, fragments: Fragments, flavor: str) -> Source:
             s = np.concatenate([s, e - 1])
             e = s + 1
         s, e = _intervals._padded(s, e)
+        if midpoints:
+            return np.sort(s), np.sort(e), np.sort(s + (e - s) // 2)
         return np.sort(s), np.sort(e)
 
     with ThreadPoolExecutor(_cpus.available()) as pool:
         parts = list(pool.map(build, present))
     chroms = [str(fragments.chroms[i]) for i in present]
-    width = 3 if flavor == "paired-insertion" else 2
+    width = 3 if flavor == "paired-insertion" or midpoints else 2
     columns = [{c: p[k] for c, p in zip(chroms, parts, strict=True)} for k in range(width)]
     n = len(fragments)
     if flavor == "paired-insertion":
         return PairedInsertions(name, *columns, float(n))
-    return Reads(
-        name, columns[0], columns[1], float(2 * n if flavor in ("abc", "insertion") else n)
-    )
+    total = float(2 * n if flavor in ("abc", "insertion") else n)
+    return Reads(name, columns[0], columns[1], total, *columns[2:])
 
 
 def _fragment_source(name, chroms, starts, ends, flavor) -> Source:

@@ -1,3 +1,5 @@
+import itertools
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -56,6 +58,91 @@ def test_candidates_from_summits():
     assert out.values.tolist() == [["chr1", 950, 1650], ["chr1", 50_000, 50_500]]
     out = regions.candidates(pk, [reads], SIZES, n_strongest=3)
     assert out.values.tolist() == [["chr1", 950, 1650], ["chr1", 8800, 9300], ["chr2", 0, 360]]
+
+
+def one_read():
+    return signal.Reads.from_intervals(
+        "r", np.array(["chr1"], dtype=object), np.array([1100]), np.array([1110]), 1
+    )
+
+
+def test_split_summits_cuts_halfway_between_summits():
+    pk = peaks(
+        [
+            ("chr1", 1000, 1400, 200),
+            ("chr1", 1300, 1700, 100),
+            ("chr1", 1300, 1700, 100),  # same summit
+            ("chr1", 9000, 9200, 50),
+            ("chr1", 20_000, 20_400, 100),
+            ("chr1", 20_200, 20_600, 200),
+            ("chr1", 29_900, 30_600, 100),  # three summits of one peak
+            ("chr1", 29_900, 30_600, 300),
+            ("chr1", 29_900, 30_600, 600),
+            ("chr2", 0, 300, 0),
+            ("chr2", 0, 300, 1),  # cut at 0 is not inside [0, 251)
+        ]
+    )
+    include = pd.DataFrame(
+        {"chr": ["chr1", "chr1"], "start": [1600, 50_000], "end": [2100, 50_500]}
+    )
+    # [20_500, 20_550) overlaps one piece of [19_850, 20_650); the whole region is removed
+    exclusion_list = pd.DataFrame(
+        {"chr": ["chr1", "chr1"], "start": [9000, 20_500], "end": [9100, 20_550]}
+    )
+    out = regions.candidates(
+        pk, [one_read()], SIZES, exclusion_list=exclusion_list, include=include,
+        split_summits=True,
+    )  # fmt: skip
+    assert out.values.tolist() == [
+        ["chr1", 950, 1300],
+        ["chr1", 1300, 2100],  # the TSS window extends the outer piece
+        ["chr1", 29_750, 30_100],
+        ["chr1", 30_100, 30_350],
+        ["chr1", 30_350, 30_750],
+        ["chr1", 50_000, 50_500],  # no summit: whole
+        ["chr2", 0, 251],
+    ]
+
+
+def brute_split(whole, chroms, summits):
+    """Pieces of each region, cut halfway between consecutive distinct summits inside it."""
+    out = []
+    for chrom, start, end in whole.itertuples(index=False):
+        inside = sorted(
+            {s for c, s in zip(chroms, summits, strict=True) if c == chrom and start <= s < end}
+        )
+        cuts = [(a + b) // 2 for a, b in itertools.pairwise(inside)]
+        bounds = [start, *(cut for cut in cuts if start < cut < end), end]
+        out += [[chrom, a, b] for a, b in itertools.pairwise(bounds)]
+    return out
+
+
+def test_split_pieces_match_brute_force():
+    rng = np.random.default_rng(0)
+    starts = np.sort(rng.integers(0, 99_000, 300))
+    widths = rng.integers(50, 600, 300)
+    rows = zip(starts, starts + widths, rng.integers(0, 50, 300), strict=True)
+    pk = peaks([("chr1", s, e, o) for s, e, o in rows])
+    tss = rng.integers(0, 99_000, 30)
+    include = pd.DataFrame({"chr": "chr1", "start": tss, "end": tss + 500})
+    whole = regions.candidates(pk, [one_read()], SIZES, include=include)
+    split = regions.candidates(pk, [one_read()], SIZES, include=include, split_summits=True)
+    summits = (pk["start"] + pk["summit"]).tolist()  # every peak is kept
+    assert split.values.tolist() == brute_split(whole, pk["chr"].tolist(), summits)
+    assert len(split) > len(whole)
+
+
+def test_split_refuses_rank_qnorm():
+    with pytest.raises(ValueError, match="qnorm_method='quantile'"):
+        regions.check_split(True, "rank")
+    for split, method in ((True, "quantile"), (True, None), (False, "rank")):
+        regions.check_split(split, method)
+    table = pd.DataFrame(
+        {"chr": ["chr1", "chr2", "chr1"], "start": [500, 0, 0], "end": [900, 500, 100]}
+    )
+    assert not regions.book_ended(table)  # chr2 ends where a chr1 region starts
+    table.loc[2, "end"] = 500
+    assert regions.book_ended(table)
 
 
 @pytest.mark.parametrize(

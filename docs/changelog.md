@@ -101,6 +101,24 @@ lists every change for users of legacy scE2G and ABC.
   content).
 - `sce2g.train` is loaded lazily like the other submodules.
 
+- ABC options, off by default ({doc}`abc/methods`):
+  - `split_summits` cuts candidate elements halfway between their summits, and each read
+    counts in the element holding its midpoint (`signal.Reads.midpoints`), so reads crossing a
+    cut count once;
+  - `qnorm_method="quantile"` matches elements to the qnorm reference by quantile within their
+    class instead of by rank; `None` skips quantile normalization. Split elements refuse the
+    rank method, whose extrapolation gives 0 beyond the reference's ranks;
+  - `accessibility_measure="density"` normalizes the smoothed Tn5 cut-site density at the
+    element's peak ({func}`sce2g.abc.signal.density`, `element_atac_density`) instead of the
+    RPM.
+
+  They are keywords of `elements.abc`, `predict.cluster` (recorded in the store's provenance,
+  `source.abc`) and `abc.sc.predict_groups`, and an `abc:` section of the `sce2g run` config.
+  `sce2g abc run` takes `activity.qnorm_method`, checked when the config is read;
+  `sce2g abc candidates --split-summits` and `sce2g abc quantify --qnorm-method`.
+  `sce2g abc quantify` counts reads by overlap, split elements too, and refuses the rank method
+  for book-ended elements.
+
 ## 0.1.1 (2026-10-23)
 
 - Reference files and models are no longer part of the package. They are read from
