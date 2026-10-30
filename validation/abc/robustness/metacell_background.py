@@ -3,14 +3,16 @@
 python metacell_background.py OUT DATASET [THREADS]
 
 The cis pairs, cells and matrices are kendall_background.py's (expressed genes of the baseline ABC
-on the paper's peaks). Cells are pooled as ArchR's peak-to-gene links pool them: an LSI of the
+on the paper's peaks, or for a validation cell line of common.LINES on MACS3 peaks called on its
+fragments). Cells are pooled as ArchR's peak-to-gene links pool them: an LSI of the
 accessibility (TF-IDF, COMPONENTS components, the first dropped), then AGGREGATES seed cells in
 random order, each with its K - 1 nearest neighbours, a seed kept only if it shares at most OVERLAP
 of its cells with every kept aggregate. Per aggregate, accessibility and RNA counts are summed and
 log-normalized (per 10,000), and each pair gets the Pearson correlation of the two across
 aggregates (r). Each gene's null is the correlations of GENE_TESTS peaks drawn on other chromosomes
 (trans) or at least 10 Mb away on its own (far): z = (r - null mean) / max(null sd, median null sd
-over genes). Writes OUT/DATASET/specificity/metacell/paper_macs2.{pairs,genes}.parquet.
+over genes). Writes OUT/DATASET/specificity/metacell/PEAKS.{pairs,genes}.parquet, PEAKS being
+paper_macs2 or, for the lines, macs3.
 """
 
 import sys
@@ -20,14 +22,14 @@ import abc_pairs
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
-from common import chrom_sizes, fragments, peak_file, peaks_of
+from common import LINES, chrom_sizes, fragments, peak_file, peaks_of
 from common import rna as rna_path
 from kendall_background import MAX_CELLS, cis_tests, draw, draw_far
 from sklearn.decomposition import TruncatedSVD
 from sklearn.neighbors import NearestNeighbors
 
 from sce2g import elements, matrix, reference, rna
-from sce2g.abc import io
+from sce2g.abc import io, peaks
 from sce2g.features import GENE
 
 AGGREGATES, K, OVERLAP = 500, 50, 0.8
@@ -85,8 +87,17 @@ def main(out, dataset, threads="4"):
     peak_set, n_strongest = peaks_of("paper_macs2")
     sizes = chrom_sizes(dataset)
     frags = elements.read_fragments(fragments(dataset), sizes)
-    peaks = io.read_narrowpeak(peak_file(out, dataset, peak_set))
-    abc = abc_pairs.run(frags, peaks, n_strongest, name=dataset, chrom_sizes=sizes, threads=threads)
+    if dataset in LINES:
+        peak_set = "macs3"
+        chroms = pd.Categorical.from_codes(frags.chrom_codes, frags.chroms)
+        called = peaks.call_fragments(
+            chroms, frags.starts, frags.ends, name=dataset, threads=threads
+        )
+    else:
+        called = io.read_narrowpeak(peak_file(out, dataset, peak_set))
+    abc = abc_pairs.run(
+        frags, called, n_strongest, name=dataset, chrom_sizes=sizes, threads=threads
+    )
     counts = rna.read_counts(rna_path(dataset))
     genes = io.read_genes(reference.load().genes)
     cis, _, ids, access, peak_ids = cis_tests(abc, frags, counts, genes, threads)
@@ -134,8 +145,8 @@ def main(out, dataset, threads="4"):
     folder.mkdir(parents=True, exist_ok=True)
     keep = ["chr", "start", "end", "peak_id", GENE, "distance", "kendall", "r_meta", "z_meta_trans",
             "z_meta_far"]  # fmt: skip
-    cis[keep].to_parquet(folder / "paper_macs2.pairs.parquet")
-    stats.to_parquet(folder / "paper_macs2.genes.parquet")
+    cis[keep].to_parquet(folder / f"{peak_set}.pairs.parquet")
+    stats.to_parquet(folder / f"{peak_set}.genes.parquet")
     both = cis[["kendall", "r_meta"]].dropna()
     print(
         f"{dataset}: {len(cells)} cells in {members.shape[1]} aggregates of {K}; {len(cis)} cis "
