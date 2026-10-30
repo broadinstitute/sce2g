@@ -1,12 +1,12 @@
 """K562-trained E2G feature sets on the validation cell lines, scored on their own CRISPR pairs.
 
-python celltypes.py ROOT NAME=feature,feature,... [NAME=...]
+python celltypes.py ROOT [lines=LINE,LINE] NAME=feature,feature,... [NAME=...]
 
 Models are fitted on the CRISPR pairs of ROOT/K562_Xu/store (all chromosomes, as accuracy.py's
 full models) and score ROOT/LINE/store of each validation line (common.LINES, pipeline outputs on
-its own MACS3 peaks). AUPRC on the line's pairs of the validation CRISPR file (WTC11 pairs for both
-WTC11 samples), without and with the TPM >= 1 gate, with paired differences from the first set.
-Writes ROOT/celltypes/<names>.tsv.
+its own MACS3 peaks; lines= takes a subset). AUPRC on the line's pairs of the validation CRISPR
+file (WTC11 pairs for both WTC11 samples), without and with the TPM >= 1 gate, with paired
+differences from the first set. Writes ROOT/celltypes/<names>.tsv.
 """
 
 import dataclasses
@@ -25,12 +25,14 @@ from sce2g.store import Store
 
 def main(root, *sets):
     root = Path(root)
+    lines = sets[0].removeprefix("lines=").split(",") if sets[0].startswith("lines=") else LINES
+    sets = sets[1:] if sets[0].startswith("lines=") else sets
     feature_sets = {name: cols.split(",") for name, cols in (s.split("=", 1) for s in sets)}
     crispr = train.read_crispr(ROOT / CRISPR)
     screens = train.read_crispr(ROOT / VALIDATION).rename(columns={"Dataset": "dataset"})
     genes = io.read_genes(reference.load().tss)
     k562 = Store(root / TRAIN / "store")
-    frames = dict.fromkeys(LINES)
+    frames = dict.fromkeys(lines)
     for name, columns in feature_sets.items():
         table = evaluate.feature_table(columns, k562)
         keys = pd.read_parquet(k562.root / "pairs.parquet", columns=KEYS)
@@ -38,7 +40,7 @@ def main(root, *sets):
         full = dataclasses.replace(
             train.fit(evaluate.crispr_data(features, crispr, genes, table), table), cv={}
         )
-        for line in LINES:
+        for line in lines:
             cell_type = line.split("_")[0]
             truth = screens[screens["CellType"] == cell_type]
             scores = held_out(Store(root / line / "store"), full, table)
