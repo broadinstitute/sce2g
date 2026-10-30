@@ -2,7 +2,7 @@
 
 PYTHONPATH=src:validation/abc/robustness python -s encode_features.py \
     STORE_ROOT DATASETS BIOSAMPLE OUT_DIR [WORKERS]
-SCE2G_PYTHON=PYTHON sbatch -J encode -c 8 --mem 48G -t 6:00:00 run.sbatch WORKTREE \
+SCE2G_PYTHON=PYTHON sbatch -J encode -c 8 --mem 32G -t 4:00:00 run.sbatch WORKTREE \
     encode_features.py STORE_ROOT DATASETS BIOSAMPLE OUT_DIR
 
 PYTHON's pyBigWig must read URLs (pyBigWig.remote, the bioconda build of pixi.lock); that of
