@@ -21,7 +21,7 @@ Relative paths are read from the table's folder.
 | `sample` | Name, used for the output folder. |
 | `dhs` / `atac` | Accessibility files, comma-separated: BAM, tagAlign, bigWig, or one fragment file (`*fragments*.tsv.gz`, read as in the legacy scATAC-seq conversion). Give exactly one of the two. |
 | `h3k27ac` | Optional H3K27ac files. |
-| `hic`, `hic_resolution` | Optional `.hic` file or URL, `5000`. Without them contact is the powerlaw. |
+| `hic`, `hic_resolution` | Optional `.hic` file, URL or Hi-C cache directory ({doc}`methods`), `5000`. Without them contact is the powerlaw. |
 | `tss`, `genes` | Optional promoter regions and gene annotation replacing the defaults. |
 | `expression` | Optional expression tables (gene, value; no header), comma-separated. |
 | `peaks` | Optional peak file used instead of calling peaks (needed for bigWig inputs): narrowPeak with summits, or BED, whose peak centers are used as summits. |

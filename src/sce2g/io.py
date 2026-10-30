@@ -107,7 +107,7 @@ class ClusterSpec:
     name: str
     fragments: Path
     rna: Path | None = None
-    hic: Path | None = None
+    hic: Path | str | None = None
     hic_resolution: int | None = None
     tss: Path | None = None
     genes: Path | None = None
@@ -117,9 +117,9 @@ class ClusterSpec:
 def read_samples(path: PathLike) -> list[ClusterSpec]:
     """Read a sample table; relative paths are taken from its folder.
 
-    Columns: ``sample`` and ``fragments``, and optionally ``rna``, ``hic`` (a ``.hic`` file),
-    ``hic_resolution``, ``tss``, ``genes`` and ``models`` (comma-separated model names or
-    directories).
+    Columns: ``sample`` and ``fragments``, and optionally ``rna``, ``hic`` (a ``.hic`` file or URL,
+    or a cache directory, see :class:`sce2g.abc.contact.HiC`), ``hic_resolution``, ``tss``,
+    ``genes`` and ``models`` (comma-separated model names or directories).
     """
     root = Path(path).parent
     table = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
@@ -137,7 +137,7 @@ def read_samples(path: PathLike) -> list[ClusterSpec]:
             name=row["sample"],
             fragments=file(row["fragments"]),
             rna=file(row.get("rna")),
-            hic=file(row.get("hic")),
+            hic=row["hic"] if "://" in row.get("hic", "") else file(row.get("hic")),
             hic_resolution=int(row["hic_resolution"]) if row.get("hic_resolution") else None,
             tss=file(row.get("tss")),
             genes=file(row.get("genes")),

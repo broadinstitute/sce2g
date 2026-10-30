@@ -91,7 +91,12 @@ lists every change for users of legacy scE2G and ABC.
 - The pixi environment has snapatac2, with its MACS3 requirement overridden to MACS3 3.1.
 - `score_column` (legacy `final_score_col`) now also selects the score that pairs are thresholded on,
   as in legacy scE2G; `predict.cluster` has a `score_column` argument.
-- Hi-C must be a `.hic` file; `ClusterSpec.hic_type` is removed.
+- Hi-C must be a `.hic` file or a cache of one; `ClusterSpec.hic_type` is removed.
+- {class}`sce2g.abc.contact.HiC` reads a Hi-C cache directory (backend `"table"`, chosen for a
+  directory): the normalized contacts of a `.hic` file within 5 Mb, one Parquet table per
+  chromosome, and a manifest, written by `validation/hic/cache_hic.py` ({doc}`abc/methods`).
+  It gives the same contacts and powerlaw fit as the `.hic` file without reading it again.
+- A URL in the `hic` column of a `sce2g run` sample table stays a URL (it was read as a path).
 - Models need RNA counts when they use any of `rna_mean_log_norm`, `rna_tpm`, `rna_pct_cells`,
   `kendall` or `arc_e2g_score` (`features.uses_rna`).
 - `Model.load` of an unknown model names the reference model directory and the available
