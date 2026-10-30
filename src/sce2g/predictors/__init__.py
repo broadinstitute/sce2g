@@ -28,9 +28,11 @@ import pandas as pd
 from sce2g.predictors import (
     abc_scores,
     arc_e2g,
+    arc_z,
     expression,
     gene_classes,
     kendall,
+    kendall_z,
     n_elements_between,
     n_tss_between,
     nearby_elements,
@@ -45,6 +47,8 @@ MODULES = (
     expression,
     kendall,
     arc_e2g,
+    kendall_z,
+    arc_z,
 )
 REGISTRY = {column: module for module in MODULES for column in module.COLUMNS}
 

@@ -6,7 +6,7 @@
 |---|---|
 | `peaks.narrowPeak.gz` | MACS3 peaks (or the given ones) |
 | `elements.parquet` | candidate elements with their signal, class and activity |
-| `genes.parquet` | genes with their promoter signal, classes and, with RNA, RNA metrics |
+| `genes.parquet` | genes with their promoter signal, classes and, with RNA, RNA metrics (and with `kendall_null`, the Kendall background statistics) |
 | `pairs.parquet` | element-gene pairs of expressed genes with distance, contact and ABC score |
 | `kendall.parquet` | peak-gene Kendall correlations (RNA models) |
 | `tss.parquet` | TSS regions used by the predictors |
@@ -15,6 +15,8 @@
 | `links/<model>.tsv.gz` | pairs at or above the model threshold, with features and scores |
 | `links/<model>.bedpe.gz` | the same links for genome browsers (IGV) |
 | `qc.tsv.gz` | one row of statistics per model, with fragment, cell and UMI counts |
+| `specificity/distance.tsv.gz` | with `specificity`: links above the Kendall background by distance, per null ({doc}`methods`) |
+| `specificity/peaks.parquet` | with `specificity`: element-side tests, calls, p-value and broad flag of each peak, per null |
 | `provenance.json` | sce2g version, inputs, chromosome sizes, predictor versions and parameters, model thresholds |
 
 The folder is also the cluster's feature store ({mod}`sce2g.store`, {doc}`predictors`): new

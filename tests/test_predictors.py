@@ -86,7 +86,7 @@ def test_unknown_column_is_explained():
 
 
 def test_rna_predictors_without_rna_return_nothing():
-    out = predictors.compute(toy_inputs(), ["kendall", "rna_tpm"])
+    out = predictors.compute(toy_inputs(), ["kendall", "rna_tpm", "kendall_z_trans", "arc_z_trans"])
     assert list(out.columns) == []
 
 
@@ -104,6 +104,25 @@ def test_rna_metrics_come_from_the_genes_not_kendall():
     np.testing.assert_array_equal(alone["arc_e2g_score"], want)
     inputs.kendall["kendall"] = np.nan
     assert predictors.compute(inputs, ["rna_tpm"])["rna_tpm"].tolist() == [2.0, 2.0, 2.0]
+
+
+def test_kendall_z_per_null_and_arc_z():
+    from sce2g import arc
+
+    inputs = toy_rna_inputs()
+    inputs.pairs["abc_score"] = [0.2, 0.4, 0.6]
+    inputs.genes = inputs.genes.assign(kendall_null_mean_trans=0.1, kendall_null_sd_trans=0.05)
+    out = predictors.compute(
+        inputs, ["kendall_z_trans", "kendall_z_far_cis", "arc_z_trans", "arc_z_far_cis"]
+    )
+    assert list(out.columns) == ["kendall_z_trans", "arc_z_trans"]  # no far-cis statistics
+    np.testing.assert_allclose(out["kendall_z_trans"].iloc[:2], [0.0, 4.0])
+    assert np.isnan(out["kendall_z_trans"].iloc[2])  # no Kendall correlation
+    want = arc.integrate(inputs.pairs["abc_score"].to_numpy(), out["kendall_z_trans"].to_numpy())
+    np.testing.assert_array_equal(out["arc_z_trans"], want)
+    assert out["arc_z_trans"].iloc[1] > 0.4  # raised by its z
+    inputs.genes["kendall_null_sd_trans"] = 0.0
+    assert predictors.compute(inputs, ["kendall_z_trans"])["kendall_z_trans"].isna().all()
 
 
 def test_template_follows_the_contract():

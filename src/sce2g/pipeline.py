@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from sce2g import features, io, model, outputs, predict, qc
+from sce2g import background, features, io, model, outputs, predict, qc
 from sce2g.abc import io as abc_io
 from sce2g.features import GENE
 from sce2g.store import Store
@@ -33,10 +33,12 @@ class Config:
     tss: Path | None = None
     score_column: str = "e2g_score_qnorm"
     models: Sequence[str] = field(default_factory=lambda: list(predict.DEFAULT_MODELS))
+    kendall_null: str | None = None
+    specificity: bool = False
 
 
 KEYS = {"samples", "results_dir", "threads", "models", "max_cells", "rna_filtered",
-        "score_column", "reference"}  # fmt: skip
+        "score_column", "kendall_null", "specificity", "reference"}  # fmt: skip
 REFERENCE_KEYS = {"genes", "tss", "gtf"}
 SCORE_COLUMNS = ("e2g_score", "e2g_score_qnorm", "e2g_score_cv", "e2g_score_cv_qnorm")
 
@@ -46,8 +48,9 @@ def load_config(path: io.PathLike) -> Config:
 
     Keys: ``samples`` (the sample table, see :func:`sce2g.io.read_samples`), and optionally
     ``results_dir``, ``threads``, ``models`` (for samples without their own), ``max_cells``,
-    ``rna_filtered``, ``score_column`` and ``reference`` (``genes``, ``tss``, ``gtf``). Legacy
-    scE2G configs are converted with ``sce2g convert-config``.
+    ``rna_filtered``, ``score_column``, ``kendall_null`` and ``specificity`` (see
+    :func:`sce2g.predict.cluster`) and ``reference`` (``genes``, ``tss``, ``gtf``). Legacy scE2G
+    configs are converted with ``sce2g convert-config``.
     """
     import yaml
 
@@ -66,6 +69,9 @@ def load_config(path: io.PathLike) -> Config:
     score_column = raw.get("score_column", "e2g_score_qnorm")
     if score_column not in SCORE_COLUMNS:
         raise ValueError(f"{path}: score_column must be one of {', '.join(SCORE_COLUMNS)}")
+    kendall_null = raw.get("kendall_null")
+    if kendall_null not in (None, *background.NULLS, "both"):
+        raise ValueError(f"{path}: kendall_null must be {', '.join(background.NULLS)} or both")
     return Config(
         clusters=io.read_samples(root / raw["samples"]),
         results_dir=root / raw.get("results_dir", "results"),
@@ -77,6 +83,8 @@ def load_config(path: io.PathLike) -> Config:
         tss=file(ref.get("tss")),
         score_column=score_column,
         models=io.model_list(raw.get("models", predict.DEFAULT_MODELS), root),
+        kendall_null=kendall_null,
+        specificity=bool(raw.get("specificity", False)),
     )
 
 
@@ -124,6 +132,8 @@ def run_cluster(config: Config, spec: io.ClusterSpec, *, force: bool = False) ->
         rna_cells_only=config.rna_filtered,
         hic=hic,
         score_column=config.score_column,
+        kendall_null=config.kendall_null,
+        specificity=config.specificity,
         store=root,
         threads=config.threads,
     )
@@ -157,6 +167,7 @@ def write(
         )  # fmt: skip
         stats.append(row)
     io.write_table(pd.concat(stats, ignore_index=True), root / "qc.tsv.gz")
+    outputs.write_specificity(result.specificity, root)
     store = Store(root)
     provenance = store.provenance
     provenance["models"] = {

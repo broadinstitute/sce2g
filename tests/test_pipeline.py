@@ -211,3 +211,42 @@ def test_samples_without_rna_skip_rna_models(tmp_path, monkeypatch):
     (tmp_path / "a" / "scores" / "scATAC_powerlaw_v3.parquet").touch()
     pipeline.run_cluster(config, spec)
     assert len(calls) == 1
+
+
+def test_config_kendall_null_and_specificity(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from sce2g import model, pipeline, predict
+
+    (tmp_path / "samples.tsv").write_text("sample\tfragments\trna\na\tf.tsv.gz\tr.h5ad\n")
+    config = tmp_path / "config.yaml"
+    config.write_text("samples: samples.tsv\n")
+    default = pipeline.load_config(config)
+    assert (default.kendall_null, default.specificity) == (None, False)
+    config.write_text("samples: samples.tsv\nkendall_null: both\nspecificity: true\n")
+    loaded = pipeline.load_config(config)
+    seen = {}
+    monkeypatch.setattr(model.Model, "load", lambda m: SimpleNamespace(name=m))
+    monkeypatch.setattr(predict, "cluster", lambda *a, **kw: seen.update(kw))
+    monkeypatch.setattr(pipeline, "write", lambda *a: None)
+    pipeline.run_cluster(loaded, loaded.clusters[0])
+    assert (seen["kendall_null"], seen["specificity"]) == ("both", True)
+    config.write_text("samples: samples.tsv\nkendall_null: cis\n")
+    with pytest.raises(ValueError, match="kendall_null must be"):
+        pipeline.load_config(config)
+
+
+def test_specificity_tables_are_written_and_removed(tmp_path):
+    from sce2g import outputs
+
+    tables = {
+        "distance": pd.DataFrame({"null": ["trans"], "bin": ["0-10k"], "cis_rate": [0.5]}),
+        "peaks": pd.DataFrame({"null": ["trans"], "peak_id": ["p"], "is_broad": [True]}),
+    }
+    outputs.write_specificity(tables, tmp_path)
+    distance = pd.read_csv(tmp_path / "specificity" / "distance.tsv.gz", sep="\t")
+    pd.testing.assert_frame_equal(distance, tables["distance"])
+    peaks = pd.read_parquet(tmp_path / "specificity" / "peaks.parquet")
+    pd.testing.assert_frame_equal(peaks, tables["peaks"])
+    outputs.write_specificity(None, tmp_path)
+    assert list((tmp_path / "specificity").iterdir()) == []

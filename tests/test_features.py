@@ -165,6 +165,7 @@ def ft(features, inputs, second=None):
         (ft(["abc_score", "atac"], ["abc_score", "element_atac_normalized"]), False),
         (ft(["expression"], ["rna_tpm"]), True),
         (ft(["kendall_x_abc"], ["abc_score"], ["kendall"]), True),
+        (ft(["arc_z"], ["arc_z_far_cis"]), True),
     ],
 )
 def test_uses_rna_reads_the_inputs(table, expected):
