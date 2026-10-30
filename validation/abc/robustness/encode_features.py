@@ -1,6 +1,6 @@
 """ENCODE chromatin tracks of each candidate element, streamed from the portal (never on disk).
 
-PYTHONPATH=src:validation/abc/robustness:validation/encode python -s encode_features.py \
+PYTHONPATH=src:validation/abc/robustness python -s encode_features.py \
     STORE_ROOT DATASETS BIOSAMPLE OUT_DIR [WORKERS]
 
 DATASETS is a dataset, or several of one biosample comma-separated (the tracks are then streamed

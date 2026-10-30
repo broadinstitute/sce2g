@@ -1,6 +1,6 @@
 """Toy tests of encode_features.py (no network).
 
-PYTHONPATH=src:validation/abc/robustness:validation/encode python -m pytest \
+PYTHONPATH=src:validation/abc/robustness python -m pytest \
     validation/abc/robustness/test_encode_features.py
 """
 
