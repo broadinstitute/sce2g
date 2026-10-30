@@ -6,7 +6,8 @@ DATASET is a K562 dataset of the panel (run on the paper's MACS2 peaks) or a val
 (common.LINES; MACS3 peaks called on its fragments). CONTACT is powerlaw, megamap (the cache of the
 pan-tissue tissues.hic, validation/hic/cache_hic.py) or k562_hic (ENCODE K562 intact Hi-C).
 OPTIONS are sce2g's ABC options (ABC_OPTIONS): reads (the default elements and activity), density
-(kernel activity) or split (summit-split elements, activity as RPM). Every run computes both Kendall
+(kernel activity), split (summit-split elements, activity as RPM) or splitq (summit-split
+elements, quantile qnorm). Every run computes both Kendall
 nulls; the power-law runs with read counts also write the specificity report. Writes
 OUT/CONTACT[_OPTIONS]/DATASET/store and its specificity/ tables.
 """
@@ -28,6 +29,7 @@ ABC_OPTIONS = {
     "reads": {},
     "density": {"accessibility_measure": "density"},
     "split": {"split_summits": True, "qnorm_method": None},
+    "splitq": {"split_summits": True, "qnorm_method": "quantile"},
 }
 MODELS = {"powerlaw": ("multiome_powerlaw_v3", "scATAC_powerlaw_v3"),
           "hic": ("multiome_megamap_v3", "scATAC_megamap_v3")}  # fmt: skip
