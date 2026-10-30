@@ -48,19 +48,24 @@ def test_rank_in_ranks_largest_first_with_ties_best():
     np.testing.assert_allclose(ranks, [3, 1, 1, np.nan, 1])
 
 
+@pytest.mark.parametrize("saturating", [False, True])
 @pytest.mark.parametrize("block", [1 << 24, 60])
-def test_dispersion_matches_brute_force(monkeypatch, block):
+def test_dispersion_matches_brute_force(monkeypatch, block, saturating):
     monkeypatch.setattr(esf, "BLOCK", block)  # 60: blocks of two rows
     rng = np.random.default_rng(0)
     x = (rng.random((7, 30)) < rng.random((7, 1))).astype(float)
     x[3] = 0
     x[5] = 1
-    p, depth = x.mean(axis=1), x.sum(axis=0)
+    p, relative = x.mean(axis=1), x.sum(axis=0) / x.sum(axis=0).mean()
     expected = np.full(7, np.nan)
     for e in np.flatnonzero(p > 0):
-        mu = [min(max(p[e] * d / depth.mean(), 1e-6), 1 - 1e-6) for d in depth]
-        expected[e] = np.mean([(v - m) ** 2 / (m * (1 - m)) for v, m in zip(x[e], mu, strict=True)])
-    np.testing.assert_allclose(esf.dispersion(sp.csc_matrix(x)), expected)
+        terms = []
+        for v, r in zip(x[e], relative, strict=True):
+            m = 1 - (1 - p[e]) ** r if saturating else p[e] * r
+            m = min(max(m, 1e-6), 1 - 1e-6)
+            terms.append((v - m) ** 2 / (m * (1 - m)))
+        expected[e] = np.mean(terms)
+    np.testing.assert_allclose(esf.dispersion(sp.csc_matrix(x), saturating), expected)
 
 
 def test_short_share_counts_fragments_under_147_bp():

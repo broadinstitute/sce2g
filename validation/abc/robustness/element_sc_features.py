@@ -13,6 +13,8 @@ OUT_DIR/element_sc/DATASET.parquet, one row per element of the store (chr, start
 - access_dispersion: mean over cells of (x - mu)^2 / (mu (1 - mu)), with x the element's binary
   accessibility in the cell, mu = p * depth / mean depth clipped to [1e-6, 1 - 1e-6], p the share
   of cells where the element is accessible and depth the cell's number of accessible elements.
+- access_dispersion_saturating: the same with mu = 1 - (1 - p)^(depth / mean depth), below 1 (the
+  linear mu passes 1 in deep cells for p above about 0.2, and these cells dominate its tail).
 - short_fragment_share: share of the fragments overlapping the element (all fragments of the
   dataset) shorter than 147 bp, the nucleosome-free ones.
 
@@ -88,8 +90,12 @@ def rank_in(values, groups):
     return pd.Series(values).groupby(np.asarray(groups)).rank(ascending=False, method="min")
 
 
-def dispersion(x):
-    """Depth-corrected dispersion of each row of a binary elements by cells matrix; NaN if empty."""
+def dispersion(x, saturating=False):
+    """Depth-corrected dispersion of each row of a binary elements by cells matrix; NaN if empty.
+
+    The expected probability is p * relative depth, or 1 - (1 - p) ** relative depth with
+    ``saturating``.
+    """
     x = sp.csr_matrix(x)
     p = np.asarray(x.mean(axis=1)).ravel()
     depth = np.asarray(x.sum(axis=0)).ravel()
@@ -97,7 +103,8 @@ def dispersion(x):
     out = np.full(x.shape[0], np.nan)
     step = max(1, BLOCK // x.shape[1])
     for lo in range(0, x.shape[0], step):
-        mu = np.clip(np.outer(p[lo : lo + step], relative), CLIP, 1 - CLIP)
+        q = p[lo : lo + step, None]
+        mu = np.clip(1 - (1 - q) ** relative if saturating else q * relative, CLIP, 1 - CLIP)
         dense = x[lo : lo + step].toarray()
         out[lo : lo + step] = ((dense - mu) ** 2 / (mu * (1 - mu))).mean(axis=1)
     out[p == 0] = np.nan
@@ -195,11 +202,15 @@ def main(store_root, dataset, out_dir):
 
     frags = read_fragments(fragments(dataset), store.provenance["chrom_sizes"])
     cells = matrix.select_cells(rna_cells(rna(dataset)), MAX_CELLS)
-    x = matrix.accessibility(frags, elements, cells)
+    x = sp.csr_matrix(matrix.accessibility(frags, elements, cells))
     depth = np.asarray(x.sum(axis=0)).ravel()
     print(f"{dataset}: {len(frags)} fragments, {len(cells)} cells ({(depth == 0).sum()} without "
           f"accessible elements), {x.nnz} accessible element-cells")  # fmt: skip
-    element_table = elements[LOC].assign(z_best_any=best, access_dispersion=dispersion(x))
+    element_table = elements[LOC].assign(
+        z_best_any=best,
+        access_dispersion=dispersion(x),
+        access_dispersion_saturating=dispersion(x, saturating=True),
+    )
     del x
     element_table["short_fragment_share"] = short_share(frags, elements)
     del frags
