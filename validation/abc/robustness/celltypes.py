@@ -6,7 +6,8 @@ Models are fitted on the CRISPR pairs of ROOT/K562_Xu/store (all chromosomes, as
 full models) and score ROOT/LINE/store of each validation line (common.LINES, pipeline outputs on
 its own MACS3 peaks; lines= takes a subset). AUPRC on the line's pairs of the validation CRISPR
 file (WTC11 pairs for both WTC11 samples), without and with the TPM >= 1 gate, with paired
-differences from the first set. Writes ROOT/celltypes/<names>.tsv.
+differences from the first set. Writes ROOT/celltypes/<names>.tsv, and the CRISPR pairs with their
+scores as <names>.pairs.parquet.
 """
 
 import dataclasses
@@ -47,7 +48,7 @@ def main(root, *sets):
             hits = evaluate.crispr_scores(scores, truth, genes, ["score", "gated"])
             hits = hits.set_index(["dataset", "name"])
             if frames[line] is None:
-                frames[line] = hits[["Regulated"]].copy()
+                frames[line] = hits[["Regulated", "measuredGeneSymbol"]].copy()
             frames[line][name] = hits["score"]
             frames[line][f"{name} gated"] = hits["gated"]
     rows = []
@@ -59,7 +60,9 @@ def main(root, *sets):
     table = pd.concat(rows, ignore_index=True)
     folder = root / "celltypes"
     folder.mkdir(parents=True, exist_ok=True)
-    table.to_csv(folder / ("+".join(feature_sets) + ".tsv"), sep="\t", index=False)
+    stem = "+".join(feature_sets)
+    table.to_csv(folder / f"{stem}.tsv", sep="\t", index=False)
+    pd.concat(frames, names=["line"]).reset_index().to_parquet(folder / f"{stem}.pairs.parquet")
     pd.set_option("display.width", 250)
     columns = ["line", "gate", "score", "pairs", "positives", "AUPRC", "AUPRC_low", "AUPRC_high",
                "delta_AUPRC", "delta_AUPRC_low", "delta_AUPRC_high"]  # fmt: skip

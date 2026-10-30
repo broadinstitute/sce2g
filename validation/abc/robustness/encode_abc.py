@@ -26,20 +26,21 @@ from sce2g.store import Store
 KEYS = ["chr", "start", "end", "gene_id"]
 
 
-def main(root, dataset, features, kendall_floor=None):
-    store = Store(Path(root) / dataset / "store")
-    tracks = pd.read_parquet(features)
+def add(store, tracks, kendall_floor=None, suffix=""):
+    """Add the tracks, then the H3K27ac ABC, to `store`; added columns and tables end in `suffix`."""
     columns = [c for c in tracks.columns if c not in ("chr", "start", "end")]
     store.add_features(
-        tracks, "encode", aggregate={c: "max" if c.endswith("peak") else "mean" for c in columns},
-        fill=dict.fromkeys(columns, 0.0),
+        tracks.rename(columns={c: c + suffix for c in columns}), "encode" + suffix,
+        aggregate={c + suffix: "max" if c.endswith("peak") else "mean" for c in columns},
+        fill={c + suffix: 0.0 for c in columns},
     )  # fmt: skip
     if "h3k27ac" not in columns:
-        print(f"{dataset}: added {columns}; no h3k27ac, so no abc_h3k27ac, arc_h3k27ac")
+        print(f"{store.root.parent.name}: added {columns}; no h3k27ac, so no abc_h3k27ac")
         return
     pairs = pd.read_parquet(store.root / "pairs.parquet")
-    values = store.features(["h3k27ac", "kendall"])
-    activity = np.sqrt(pairs["element_activity"].to_numpy(float) * values["h3k27ac"].to_numpy())
+    values = store.features(["h3k27ac" + suffix, "kendall"])
+    h3k27ac = values["h3k27ac" + suffix].to_numpy()
+    activity = np.sqrt(pairs["element_activity"].to_numpy(float) * h3k27ac)
     abc = score.scores(
         activity * pairs["contact"].to_numpy(float), score.gene_groups(pairs),
         pairs["is_self_promoter"].to_numpy(bool),
@@ -51,11 +52,17 @@ def main(root, dataset, features, kendall_floor=None):
         z = pd.read_parquet(kendall_floor, columns=[*KEYS, "kendall_zf_far_cis"])
         z = pairs[KEYS].merge(z, on=KEYS, how="left")["kendall_zf_far_cis"].to_numpy()
         table["arc_zf_h3k27ac"] = arc.integrate(abc, z)
+    table = table.rename(columns={c: c + suffix for c in table.columns[len(KEYS) :]})
     added = table.columns[len(KEYS) :]
     store.add_features(
-        table, "encode_abc", aggregate=dict.fromkeys(added, "mean") | {"abc_h3k27ac": "sum"}
-    )
-    print(f"{dataset}: added {columns} and {', '.join(added)}")
+        table, "encode_abc" + suffix,
+        aggregate=dict.fromkeys(added, "mean") | {"abc_h3k27ac" + suffix: "sum"},
+    )  # fmt: skip
+    print(f"{store.root.parent.name}: added {columns} and {', '.join(added)}")
+
+
+def main(root, dataset, features, kendall_floor=None):
+    add(Store(Path(root) / dataset / "store"), pd.read_parquet(features), kendall_floor)
 
 
 if __name__ == "__main__":

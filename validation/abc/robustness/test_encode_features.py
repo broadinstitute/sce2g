@@ -5,6 +5,7 @@ PYTHONPATH=src:validation/abc/robustness python -m pytest \
 """
 
 import encode_features as ef
+import encode_qnorm as eq
 import encode_tracks as et
 import numpy as np
 import pandas as pd
@@ -96,3 +97,11 @@ def test_tracks_take_mint_chip_files_of_unperturbed_experiments(monkeypatch):
     assert table.loc["h3k27ac", ["accession", "assay"]].tolist() == ["F2", "Mint-ChIP-seq"]
     assert table.loc["h3k4me1", "assay"] == "Histone ChIP-seq, Mint-ChIP-seq"
     assert table["accession"].drop("h3k27ac").isna().all()
+
+
+def test_qnorm_maps_the_reference_onto_itself_and_ties_to_their_middle_rank():
+    reference = np.array([2.0, 0.0, 5.0, 0.0, 1.0])
+    np.testing.assert_allclose(eq.qnorm(reference, reference), reference)
+    # the three zeros share rank 2 of 4, fraction 1/3: the reference's quantile there is 1/3
+    mapped = eq.qnorm(np.array([0.0, 3.0, 0.0, 0.0]), reference)
+    np.testing.assert_allclose(mapped, [1 / 3, 5, 1 / 3, 1 / 3])
