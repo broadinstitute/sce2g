@@ -91,7 +91,7 @@ def nulls(
         out[f"kendall_null_mean_{kind}"] = by_gene.mean(axis=1)
         out[f"kendall_null_sd_{kind}"] = by_gene.std(axis=1, ddof=1)
         out[f"kendall_null_rate_{kind}"] = np.where(drawn, (by_gene >= cutoff).mean(axis=1), np.nan)
-        out[f"kendall_null_cutoff_{kind}"] = cutoff
+        out[f"kendall_null_cutoff_{kind}"] = np.where(drawn, cutoff, np.nan)
         if specificity:
             tables = report(
                 rng, kind, tested, gene_pool, peak_pool, (gene_rows, picks.ravel(), k >= cutoff),

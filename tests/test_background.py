@@ -109,6 +109,11 @@ def test_genes_without_eligible_peaks_get_nan():
     with pytest.warns(UserWarning, match="trans Kendall background"):
         out, _ = background.nulls(cis, matrices, genes, "trans", gene_tests=49)
     assert out["kendall_null_mean_trans"].isna().all()
+    with pytest.warns(UserWarning, match="9 of 18 genes"):  # the middle genes of each chromosome
+        out, _ = background.nulls(cis, matrices, genes, "far_cis", far=22_000_000)
+    found = out.filter(like="kendall_null").notna()
+    assert found.sum(axis=1).isin([0, 4]).all()
+    assert found.all(axis=1).sum() == 9
 
 
 def test_draws_are_reproducible():
