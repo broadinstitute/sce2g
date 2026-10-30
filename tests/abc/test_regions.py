@@ -83,9 +83,11 @@ def test_split_summits_cuts_halfway_between_summits():
         ]
     )
     include = pd.DataFrame(
-        {"chr": ["chr1", "chr1"], "start": [1600, 50_000], "end": [2100, 50_500]}
-    )
-    # [20_500, 20_550) overlaps one piece of [19_850, 20_650); the whole region is removed
+        {"chr": ["chr1", "chr1", "chr1"], "start": [1600, 20_000, 50_000],
+         "end": [2100, 20_500, 50_500]}
+    )  # fmt: skip
+    # [20_500, 20_550) overlaps one piece of [19_850, 20_650); the whole region is removed, and its
+    # summits do not cut the TSS window [20_000, 20_500)
     exclusion_list = pd.DataFrame(
         {"chr": ["chr1", "chr1"], "start": [9000, 20_500], "end": [9100, 20_550]}
     )
@@ -96,6 +98,7 @@ def test_split_summits_cuts_halfway_between_summits():
     assert out.values.tolist() == [
         ["chr1", 950, 1300],
         ["chr1", 1300, 2100],  # the TSS window extends the outer piece
+        ["chr1", 20_000, 20_500],  # summits of an excluded region: whole
         ["chr1", 29_750, 30_100],
         ["chr1", 30_100, 30_350],
         ["chr1", 30_350, 30_750],

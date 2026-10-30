@@ -86,13 +86,18 @@ def candidates(
     if exclusion_list is not None:
         excluded = _as_regions(exclusion_list)
         regions = regions[~_intervals.overlaps_any(regions, excluded)]
+    if split_summits:  # only the summits of regions kept after exclusion cut
+        points = pd.DataFrame({"chr": kept["chr"].to_numpy(), "start": summit, "end": summit + 1})
+        cutting = _intervals.overlaps_any(points, regions)
     if include is not None:
         extra = _as_regions(include)
         extra = extra[_intervals.in_bounds(extra, chrom_sizes)]
         regions = pd.concat([regions, extra[["chr", "start", "end"]]], ignore_index=True)
     regions = _intervals.merge(_intervals.sort(regions, chrom_sizes))
     if split_summits:
-        regions = split_at_summits(regions, kept["chr"].to_numpy(), summit, chrom_sizes)
+        regions = split_at_summits(
+            regions, kept["chr"].to_numpy()[cutting], summit[cutting], chrom_sizes
+        )
     return regions.astype({"start": np.int64, "end": np.int64})
 
 
