@@ -21,9 +21,9 @@ Defaults are given in parentheses.
    halfway between consecutive summits of the kept peaks (step 2) inside it, at
    $\lfloor (a + b) / 2 \rfloor$ for summits $a < b$ (each position once); only cuts strictly
    inside the element are kept. Elements with fewer than two summits stay whole, and a TSS window
-   merged into an element extends its outer piece. Summits of peaks removed by the exclusion list
-   count too, so a TSS window on the exclusion list can be cut, and a TSS window joining two
-   summit windows is cut halfway between their summits. Pieces can be shorter than 500 bp. In
+   merged into an element extends its outer piece. Only the summits of regions kept after the
+   exclusion list cut, so a TSS window over an excluded region stays whole; a TSS window joining
+   two summit windows is cut halfway between their summits. Pieces can be shorter than 500 bp. In
    `elements.abc` (`predict.cluster`, `sce2g run`) and `sc.predict_groups`, each read then counts
    in the element holding its midpoint $s + \lfloor (e - s) / 2 \rfloor$, so a read that crosses a
    cut counts once; the peak ranking, gene bodies and promoters keep overlap counts.
