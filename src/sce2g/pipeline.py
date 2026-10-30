@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from sce2g import features, io, model, outputs, predict, qc
+from sce2g import background, features, io, model, outputs, predict, qc
 from sce2g.abc import activity, regions
 from sce2g.abc import io as abc_io
 from sce2g.features import GENE
@@ -37,10 +37,12 @@ class Config:
     split_summits: bool = False
     qnorm_method: str | None = "rank"
     accessibility_measure: str = "reads"
+    kendall_null: str | None = None
+    specificity: bool = False
 
 
 KEYS = {"samples", "results_dir", "threads", "models", "max_cells", "rna_filtered",
-        "score_column", "reference", "abc"}  # fmt: skip
+        "score_column", "kendall_null", "specificity", "reference", "abc"}  # fmt: skip
 REFERENCE_KEYS = {"genes", "tss", "gtf"}
 ABC_KEYS = {"split_summits", "qnorm_method", "accessibility_measure"}
 SCORE_COLUMNS = ("e2g_score", "e2g_score_qnorm", "e2g_score_cv", "e2g_score_cv_qnorm")
@@ -51,7 +53,8 @@ def load_config(path: io.PathLike) -> Config:
 
     Keys: ``samples`` (the sample table, see :func:`sce2g.io.read_samples`), and optionally
     ``results_dir``, ``threads``, ``models`` (for samples without their own), ``max_cells``,
-    ``rna_filtered``, ``score_column``, ``reference`` (``genes``, ``tss``, ``gtf``) and ``abc``
+    ``rna_filtered``, ``score_column``, ``kendall_null`` and ``specificity`` (see
+    :func:`sce2g.predict.cluster`), ``reference`` (``genes``, ``tss``, ``gtf``) and ``abc``
     (``split_summits``, ``qnorm_method``, ``accessibility_measure``; see
     :func:`sce2g.elements.abc`). Legacy scE2G configs are converted with
     ``sce2g convert-config``.
@@ -82,6 +85,12 @@ def load_config(path: io.PathLike) -> Config:
             f"abc.accessibility_measure one of {activity.MEASURES}"
         )
     regions.check_split(split, method)
+    kendall_null = raw.get("kendall_null")
+    if kendall_null not in (None, *background.NULLS, "both"):
+        raise ValueError(f"{path}: kendall_null must be {', '.join(background.NULLS)} or both")
+    specificity = bool(raw.get("specificity", False))
+    if specificity and kendall_null is None:
+        raise ValueError(f"{path}: specificity needs kendall_null")
     return Config(
         clusters=io.read_samples(root / raw["samples"]),
         results_dir=root / raw.get("results_dir", "results"),
@@ -96,6 +105,8 @@ def load_config(path: io.PathLike) -> Config:
         split_summits=split,
         qnorm_method=method,
         accessibility_measure=measure,
+        kendall_null=kendall_null,
+        specificity=specificity,
     )
 
 
@@ -143,6 +154,8 @@ def run_cluster(config: Config, spec: io.ClusterSpec, *, force: bool = False) ->
         rna_cells_only=config.rna_filtered,
         hic=hic,
         score_column=config.score_column,
+        kendall_null=config.kendall_null,
+        specificity=config.specificity,
         store=root,
         threads=config.threads,
         split_summits=config.split_summits,
@@ -179,6 +192,7 @@ def write(
         )  # fmt: skip
         stats.append(row)
     io.write_table(pd.concat(stats, ignore_index=True), root / "qc.tsv.gz")
+    outputs.write_specificity(result.specificity, root)
     store = Store(root)
     provenance = store.provenance
     provenance["models"] = {

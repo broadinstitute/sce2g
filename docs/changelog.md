@@ -100,6 +100,17 @@ lists every change for users of legacy scE2G and ABC.
 - RNA matrices named `.csv` or `.csv.gz` are read whether gzipped or not (detected from the
   content).
 - `sce2g.train` is loaded lazily like the other submodules.
+- Kendall background ({mod}`sce2g.background`, {doc}`methods`): `predict.cluster(kendall_null=)`
+  and the `sce2g run` key `kendall_null` (`trans`, `far_cis` or `both`; default none) correlate
+  each gene with peaks of other chromosomes or of its own at least 10 Mb away, and add the mean,
+  standard deviation, call rate and call cutoff of these background correlations to
+  `genes.parquet`. New predictors `kendall_z_trans`, `kendall_z_far_cis`, `arc_z_trans` and
+  `arc_z_far_cis`. `specificity=True` (key `specificity`) also writes the specificity report,
+  `specificity/distance.tsv.gz` and `specificity/peaks.parquet`. Results without these options
+  are unchanged.
+- `kendall.expression_tests` also returns the matrices the correlations come from, and
+  `kendall.tau` correlates their columns; `predict.cluster` frees the accessibility matrix after
+  the Kendall correlations.
 
 - ABC options, off by default ({doc}`abc/methods`):
   - `split_summits` cuts candidate elements halfway between their summits, and each read

@@ -3,12 +3,14 @@
 A results folder is a feature store (:mod:`sce2g.store`: ``pairs.parquet``, ``elements.parquet``,
 ``genes.parquet``, ``tss.parquet``, ``kendall.parquet`` with RNA, ``features/`` and
 ``provenance.json``) with also ``peaks.narrowPeak.gz``, ``scores/<model>.parquet`` (E2G models),
-``links/<model>.tsv.gz`` and ``.bedpe.gz`` (``links/abc.*`` for ABC) and ``qc.tsv.gz``. Text files
+``links/<model>.tsv.gz`` and ``.bedpe.gz`` (``links/abc.*`` for ABC), ``qc.tsv.gz`` and, with the
+specificity report, ``specificity/distance.tsv.gz`` and ``specificity/peaks.parquet``. Text files
 are gzipped; Parquet tables keep full precision except the model scores.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import pandas as pd
@@ -16,6 +18,8 @@ import pandas as pd
 from sce2g import io
 from sce2g.abc import io as abc_io
 
+# tables of the Kendall specificity report (sce2g.background.report)
+SPECIFICITY = {"distance": "specificity/distance.tsv.gz", "peaks": "specificity/peaks.parquet"}
 # columns of the pair table; with Hi-C also hic_contact and powerlaw_abc_score
 PAIRS = [
     "chr", "start", "end", "element_id", "element_class", "element_activity", "gene_name",
@@ -67,3 +71,12 @@ def write_links(links: pd.DataFrame, score_column: str, path: Path, threads=None
     path.parent.mkdir(parents=True, exist_ok=True)
     io.write_table(links, path.with_name(f"{path.name}.tsv.gz"), threads=threads)
     abc_io.write_bed(bedpe(links, score_column), path.with_name(f"{path.name}.bedpe.gz"))
+
+
+def write_specificity(tables: Mapping[str, pd.DataFrame] | None, root: Path) -> None:
+    """The tables of the specificity report; without them, removes those of an earlier run."""
+    for name, path in SPECIFICITY.items():
+        if tables is None:
+            (root / path).unlink(missing_ok=True)
+        else:
+            io.write_table(tables[name], root / path)

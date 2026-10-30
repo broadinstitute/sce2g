@@ -34,3 +34,43 @@ annotation when it has none.
 
 The models are the scE2G v3 models; their coefficients were exported from the pickled scikit-learn
 models (`validation/export_models.py`) and give the same scores as `predict_proba`.
+
+## Kendall background
+
+With `kendall_null` (`trans`, `far_cis` or `both`; {func}`sce2g.predict.cluster`, `sce2g run`),
+the Kendall correlations are calibrated against correlations of pairs that cannot be cis-regulatory
+({mod}`sce2g.background`). It is off by default and does not change the scores of the models.
+It needs RNA counts and a model that uses Kendall correlations; otherwise it is ignored, with a
+warning.
+
+- **Background tests.** Genes and peaks of the tested pairs (those with a Kendall correlation)
+  are the pools. Each gene is correlated with 100 peaks of a null, with the cells of its cis
+  correlations:
+  - `trans`: distinct peaks on other chromosomes;
+  - `far_cis`: peaks on the gene's chromosome whose midpoint is at least 10 Mb from its TSS,
+    drawn with repeats. Confounders acting along a chromosome, such as copy number in aneuploid
+    cells, are then in the background too.
+
+  Draws use seed 0 for each null. Genes with fewer than 100 peaks on other chromosomes (trans)
+  or none 10 Mb away (far-cis) get no statistics, with a warning. This gene side costs about an
+  eighth of the cis correlations per null.
+- **Statistics** (`genes.parquet`, `kendall_null_<stat>_<null>`): the mean and standard
+  deviation of the gene's background correlations; the call cutoff, the 99th percentile of the
+  background correlations of all genes (the gene side only, so it does not depend on the
+  specificity report); and the gene's call rate, the fraction of its background at or above the
+  cutoff.
+- **Predictors.** `kendall_z_<null>` is `(kendall - mean) / sd`, where `kendall` is the largest
+  correlation of the element's peaks. Within a gene z grows with Kendall, so this is also the
+  largest z of those peaks. It is missing without a correlation, a background or a spread (filled
+  with 0). `arc_z_<null>` combines it with ABC as ARC-E2G combines Kendall. Models fit
+  `log(|x| + 0.01)`, so a strongly negative z of `kendall_z_<null>` alone counts as much as a
+  positive one.
+- **Specificity report** (`specificity`): each peak is also correlated with 50 genes of the null
+  (the element side, about 70 % of the cis correlations). A peak is broad when its calls
+  exceed the element side's call rate (one-sided binomial test, p < 10⁻³). Per bin of distance
+  between peak midpoint and TSS (0–10 kb, 10–50 kb, 50–100 kb, 100–250 kb, 250 kb–1 Mb and
+  beyond), the cis call rate of genes with a background is compared with the background rate
+  (each gene's call rate, averaged over its cis tests): links above background are
+  `(cis rate - background) / cis rate`, with 95 % intervals from 1,000 bootstrap draws of the
+  peaks. Rows `without_broad` leave broad peaks out of both sides, with the cutoff and the flags
+  fixed. `sce2g run` writes `specificity/distance.tsv.gz` and `specificity/peaks.parquet`.
