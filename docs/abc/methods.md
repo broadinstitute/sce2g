@@ -88,9 +88,11 @@ $\gamma_{\mathrm{ref}}$ = 0.87 and $s_{\mathrm{ref}} = -4.80 + 11.63 \, \gamma_{
 
 **Hi-C cache.** `validation/hic/cache_hic.py` writes the contacts of a `.hic` file after steps 1
 and 2, within 5 Mb, to a directory: one `<chrom>.parquet` per chromosome (`bin1`, `bin2`,
-`contact`) and a `manifest.json` with the source, resolution, normalization, maximum distance
-and chromosome lengths. {class}`sce2g.abc.contact.HiC` reads the directory in place of the file
-and gives the same contacts and powerlaw fit, so a remote `.hic` file is streamed only once.
+`contact`) and a `manifest.json` with the source, its size (and ETag for a URL), resolution,
+normalization, TSS contribution (`tss_hic_contribution`), maximum distance and chromosome
+lengths. {class}`sce2g.abc.contact.HiC` reads the directory in place of the file and gives the
+same contacts and powerlaw fit, so a remote `.hic` file is streamed only once. Contacts beyond
+the maximum distance raise an error.
 
 ## ABC score
 

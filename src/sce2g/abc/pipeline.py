@@ -142,8 +142,8 @@ def read_biosamples(path: io.PathLike) -> list[Biosample]:
     """Read and validate a sample table; relative paths are taken from its folder.
 
     Columns: ``sample``, ``dhs`` or ``atac`` (comma-separated files), and optionally ``h3k27ac``,
-    ``hic`` (a ``.hic`` file or URL), ``hic_resolution`` (5000), ``tss``, ``genes``,
-    ``expression`` and ``peaks``.
+    ``hic`` (a ``.hic`` file or URL, or a Hi-C cache directory), ``hic_resolution`` (5000),
+    ``tss``, ``genes``, ``expression`` and ``peaks``.
     """
     root = Path(path).parent
     table = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)

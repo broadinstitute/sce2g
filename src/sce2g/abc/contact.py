@@ -48,8 +48,8 @@ class HiC:
     :meth:`matrix` within a maximum distance, one ``<chrom>.parquet`` per chromosome (``bin1``,
     ``bin2``, ``contact``), and a ``manifest.json`` with the source, ``resolution``,
     ``normalization``, ``tss_hic_contribution``, ``max_distance`` and chromosome lengths. Its
-    values are used as they are; the parameters must match the manifest. Pairs farther apart than
-    ``max_distance`` have no contact.
+    values are used as they are; the parameters must match the manifest. Queries for bins farther
+    apart than ``max_distance`` raise ``ValueError``.
 
     With ``cache``, each chromosome is read once and kept in memory, for repeated queries such as
     one prediction per group of cells. A chromosome missing from the file has no contacts.
@@ -81,8 +81,14 @@ class HiC:
         self._cached = {}
 
     def contacts(self, chrom: str, bin1: np.ndarray, bin2: np.ndarray) -> np.ndarray:
-        """Normalized contact between bins ``bin1 <= bin2``; NaN where the matrix has no entry."""
-        query = _bin_key(np.asarray(bin1, np.int64), np.asarray(bin2, np.int64))
+        """Normalized contact between bins ``bin1 <= bin2``; NaN where the matrix has no entry.
+
+        For a cache directory, raises ``ValueError`` if bins are farther apart than its
+        ``max_distance``.
+        """
+        bin1, bin2 = np.asarray(bin1, np.int64), np.asarray(bin2, np.int64)
+        self._check_distance(np.max(bin2 - bin1, initial=0) * self.resolution)
+        query = _bin_key(bin1, bin2)
         out = np.full(len(query), np.nan)
         for keys, values in self._normalized(chrom):
             pos = np.minimum(np.searchsorted(keys, query), len(keys) - 1)
@@ -91,10 +97,11 @@ class HiC:
         return out
 
     def matrix(self, chrom: str, max_distance: float = np.inf) -> pd.DataFrame:
-        """Normalized upper-triangle contacts (``bin1``, ``bin2``, ``contact``) within ``max_distance``."""
-        limit = self._manifest["max_distance"] if self.backend == "table" else np.inf
-        if max_distance > limit:
-            raise ValueError(f"{self.path} holds contacts within {limit} bp")
+        """Normalized upper-triangle contacts (``bin1``, ``bin2``, ``contact``) within ``max_distance``.
+
+        For a cache directory, raises ``ValueError`` if ``max_distance`` exceeds its own.
+        """
+        self._check_distance(max_distance)
         parts = []
         for keys, values in self._normalized(chrom):
             b1, b2 = keys >> 32, keys & 0xFFFFFFFF
@@ -118,6 +125,12 @@ class HiC:
         import hicstraw
 
         return {c.name: c.length for c in hicstraw.HiCFile(self.path).getChromosomes()}
+
+    def _check_distance(self, distance: float) -> None:
+        """Raise if a cache directory holds no contacts at ``distance``."""
+        limit = self._manifest["max_distance"] if self.backend == "table" else np.inf
+        if distance > limit:
+            raise ValueError(f"{self.path} holds contacts within {limit} bp")
 
     def _normalized(self, chrom: str) -> list[tuple[np.ndarray, np.ndarray]]:
         """Non-empty blocks of sorted bin keys and normalized values, from the cache if kept."""
