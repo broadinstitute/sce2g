@@ -2,6 +2,9 @@
 name = "sce2g"
 channels = ["conda-forge", "bioconda"]
 platforms = ["linux-64"]
+# bioconda's builds satisfy sce2g's own PyPI requirements, so pixi does not add PyPI wheels on top
+# (the PyPI pyBigWig wheel cannot read URLs)
+conda-pypi-map = { "bioconda" = "bioconda-pypi-map.json" }
 
 [dependencies]
 python = ">=3.12,<3.14"
