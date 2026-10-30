@@ -15,8 +15,9 @@ import pandas as pd
 from sce2g.store import Store
 
 AGGREGATE = {
-    "z_best_any": "max", "access_dispersion": "mean", "short_fragment_share": "mean",
-    "element_ctcf_motif_score": "max", "is_other_promoter": "max", "z_gene_rank": "min",
+    "z_best_any": "max", "access_dispersion": "mean", "access_dispersion_saturating": "mean",
+    "short_fragment_share": "mean", "element_ctcf_motif_odds": "max", "is_other_promoter": "max",
+    "z_gene_rank": "min",
     "z_gap": "max", "abc_rank_in_gene": "min", "z_rank_in_gene": "min",
     "n_expressed_tss_between": "mean", "gene_nearest_tss_distance": "mean",
     "gene_nearest_expressed_tss_distance": "mean", "kendall_zf_trans": "max",
