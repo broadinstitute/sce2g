@@ -22,8 +22,8 @@ def compute(inputs, sd_floor: str = "median") -> pd.DataFrame:
     :func:`sce2g.background.nulls`). With ``sd_floor="median"``, standard deviations below the
     median over the genes are raised to it; ``"none"`` keeps them. As z grows with Kendall
     within a gene, this is the largest z of the peaks overlapping the element. NaN without a
-    Kendall correlation, a background or a spread; nulls without statistics are left out (RNA
-    data only).
+    Kendall correlation or a background (with ``sd_floor="none"``, also without a spread);
+    nulls without statistics are left out (RNA data only).
     """
     if sd_floor not in SD_FLOORS:
         raise ValueError(f"sd_floor must be one of {SD_FLOORS}, not {sd_floor!r}")
