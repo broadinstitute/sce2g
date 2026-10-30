@@ -17,13 +17,18 @@ Defaults are given in parentheses.
    are longer than 1 kb, most of them single peaks with several summits.
 4. **Exclusion list and promoters.** Regions overlapping the exclusion list are removed.
    The TSS ± 250 bp of every gene is added (even if in the exclusion list), and overlapping regions are merged again.
-5. **Summit split** (`split_summits`, off by default). Each element is cut halfway between
-   consecutive summits inside it, at $\lfloor (a + b) / 2 \rfloor$ for summits $a < b$ (each
-   position once); only cuts strictly inside the element are kept. Elements with fewer than two
-   summits, such as TSS windows, stay whole, and a TSS window merged into an element extends its
-   outer piece. Pieces can be shorter than 500 bp. For element signal, each read then counts in
-   the element holding its midpoint $s + \lfloor (e - s) / 2 \rfloor$, so a read that crosses a
+5. **Summit split** (`split_summits`, off by default). Each element, TSS windows included, is cut
+   halfway between consecutive summits of the kept peaks (step 2) inside it, at
+   $\lfloor (a + b) / 2 \rfloor$ for summits $a < b$ (each position once); only cuts strictly
+   inside the element are kept. Elements with fewer than two summits stay whole, and a TSS window
+   merged into an element extends its outer piece. Summits of peaks removed by the exclusion list
+   count too, so a TSS window on the exclusion list can be cut, and a TSS window joining two
+   summit windows is cut halfway between their summits. Pieces can be shorter than 500 bp. In
+   `elements.abc` (`predict.cluster`, `sce2g run`) and `sc.predict_groups`, each read then counts
+   in the element holding its midpoint $s + \lfloor (e - s) / 2 \rfloor$, so a read that crosses a
    cut counts once; the peak ranking, gene bodies and promoters keep overlap counts.
+   `sce2g abc quantify` counts by overlap, so there a read that crosses a cut counts in both
+   pieces, and it refuses the rank method for book-ended elements.
 
 ## Activity
 

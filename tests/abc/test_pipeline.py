@@ -74,6 +74,10 @@ def test_load_config(tmp_path, ref):
     path.write_text("samples: biosamples.tsv\npeaks:\n  nStrongestPeaks: 1000\n")
     with pytest.raises(ValueError, match=r"peaks\.nStrongestPeaks"):
         pipeline.load_config(path)
+    for value in ("median", "null"):
+        path.write_text(f"samples: biosamples.tsv\nactivity:\n  qnorm_method: {value}\n")
+        with pytest.raises(ValueError, match=r"activity\.qnorm_method must be one of"):
+            pipeline.load_config(path)
 
 
 def test_convert_legacy_config(tmp_path, ref):

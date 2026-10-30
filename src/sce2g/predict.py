@@ -11,7 +11,7 @@ import pandas as pd
 
 from sce2g import elements, features, kendall, matrix, model, predictors, rna
 from sce2g import reference as _reference
-from sce2g.abc import io
+from sce2g.abc import io, regions
 from sce2g.abc import signal as _signal
 from sce2g.features import GENE
 from sce2g.store import Store
@@ -101,6 +101,7 @@ def cluster(
     split_summits, qnorm_method, accessibility_measure
         ABC options (:func:`sce2g.elements.abc`), recorded in the store's provenance.
     """
+    regions.check_split(split_summits, qnorm_method)
     ref = _reference.load()
     sizes = chrom_sizes or io.read_chrom_sizes(ref.chrom_sizes)
     genes = genes if genes is not None else io.read_genes(ref.genes)

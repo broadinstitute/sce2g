@@ -159,14 +159,25 @@ def test_reference_files_as_arguments(tmp_path, mini, groups, ref, monkeypatch):
 
 
 def test_predict_groups_abc_options(mini, groups):
+    from unittest import mock
+
     from sce2g.abc import io
+    from sce2g.abc import signal as sig
 
     peaks = io.read_narrowpeak(mini.parent / "legacy/mini_atac/macs2_peaks.narrowPeak.gz")
     inputs = {
         "fragments": mini / "fragments.tsv.gz", "groups": groups, "genes": mini / "genes.bed",
         "tss": mini / "tss.bed", "group_peaks": {"g1": peaks, "g2": peaks}, "keep_all": True,
     }  # fmt: skip
-    base = sc.predict_groups(**inputs)
+    source, calls = sig._source, []
+
+    def legacy_source(name, fragments, flavor):  # the golden shims' signature
+        calls.append(name)
+        return source(name, fragments, flavor)
+
+    with mock.patch.object(sig, "_source", legacy_source):
+        base = sc.predict_groups(**inputs)
+    assert len(calls) == 2
     split = sc.predict_groups(
         **inputs, split_summits=True, qnorm_method="quantile", accessibility_measure="density"
     )

@@ -139,7 +139,7 @@ def test_quantify_without_reference_directory(tmp_path, mini, ref, monkeypatch):
     assert (tmp_path / "out" / "genes.parquet").exists()
 
 
-def test_candidates_split_summits_tile_legacy_candidates(tmp_path, mini):
+def test_candidates_split_summits(tmp_path, mini):
     from sce2g.abc import _intervals, io
 
     legacy = mini.parent / "legacy" / "mini_dhs"
@@ -156,6 +156,15 @@ def test_candidates_split_summits_tile_legacy_candidates(tmp_path, mini):
     whole = io.read_bed(legacy / "candidateRegions.bed.gz", ["chr", "start", "end"])
     assert len(split) > len(whole)
     pd.testing.assert_frame_equal(_intervals.merge(split), whole, check_dtype=False)
+    options = [
+        *("--regions", out, "--dhs", mini / "dhs.bam", "--genes", mini / "genes.bed"),
+        *("-o", tmp_path / "quantified"),
+    ]
+    result = CliRunner().invoke(main, ["quantify", *map(str, options)])
+    assert "qnorm_method='quantile'" in str(result.exception)  # book-ended: no rank qnorm
+    options += ["--qnorm-method", "quantile"]
+    result = CliRunner().invoke(main, ["quantify", *map(str, options)])
+    assert result.exit_code == 0, result.output
 
 
 def test_quantify_qnorm_method(tmp_path, mini, ref):

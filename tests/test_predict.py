@@ -26,11 +26,13 @@ def test_gene_classes_need_one_row_per_gene_id(classes):
         )
 
 
-def test_abc_refuses_split_summits_with_rank_qnorm():
+def test_split_summits_refuse_rank_qnorm():
     from sce2g import elements
 
     with pytest.raises(ValueError, match="split_summits needs"):
         elements.abc(None, name="c", genes=None, tss=None, chrom_sizes={}, split_summits=True)
+    with pytest.raises(ValueError, match="split_summits needs"):  # before reading any file
+        predict.cluster("missing.tsv.gz", models=["missing"], split_summits=True)
 
 
 def test_cluster_abc_options(tmp_path):

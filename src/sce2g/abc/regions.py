@@ -138,6 +138,12 @@ def check_split(split_summits: bool, qnorm_method: str | None) -> None:
         )
 
 
+def book_ended(regions: pd.DataFrame) -> bool:
+    """Whether a region starts where another on its chromosome ends, as summit-split pieces do."""
+    start, end = regions["start"].to_numpy(), regions["end"].to_numpy()
+    return any(len(np.intersect1d(start[i], end[i])) for _, i in _intervals.by_chrom(regions))
+
+
 def _as_regions(obj: pd.DataFrame | io.PathLike) -> pd.DataFrame:
     if isinstance(obj, pd.DataFrame):
         return obj

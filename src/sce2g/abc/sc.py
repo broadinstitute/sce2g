@@ -120,9 +120,10 @@ def predict_groups(
     codes, labels = frags.group_codes(groups)
     group_peaks = dict(group_peaks or {})
     kept, missing, kept_fragments = {}, {}, {}
+    options = {"midpoints": True} if split_summits else {}
     for group, rows in zip(labels, _signal._split(codes, len(labels)), strict=True):
         sub = frags.take(rows)
-        source = _signal._source(f"{frags.name}.{group}", sub, flavor, midpoints=split_summits)
+        source = _signal._source(f"{frags.name}.{group}", sub, flavor, **options)
         if source.total < min_reads:
             log.info("skipping group %s: library size %d", group, source.total)
             continue

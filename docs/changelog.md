@@ -114,8 +114,10 @@ lists every change for users of legacy scE2G and ABC.
 
   They are keywords of `elements.abc`, `predict.cluster` (recorded in the store's provenance,
   `source.abc`) and `abc.sc.predict_groups`, and an `abc:` section of the `sce2g run` config.
-  `sce2g abc run` takes `activity.qnorm_method`; `sce2g abc candidates --split-summits` and
-  `sce2g abc quantify --qnorm-method`.
+  `sce2g abc run` takes `activity.qnorm_method`, checked when the config is read;
+  `sce2g abc candidates --split-summits` and `sce2g abc quantify --qnorm-method`.
+  `sce2g abc quantify` counts reads by overlap, split elements too, and refuses the rank method
+  for book-ended elements.
 
 ## 0.1.1 (2026-10-23)
 

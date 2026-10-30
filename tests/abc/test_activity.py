@@ -106,10 +106,17 @@ def test_normalize_density_is_zero_without_reads():
     out = activity.normalize(df, None, accessibility_measure="density")
     assert out["element_atac_normalized"].tolist() == [0.0, 4.0, 3.0, 0.5]
     reference = pd.DataFrame(
-        {"element_class": "nonpromoter", "quantile": [0.5, 1.0], "dhs_rpm": [10.0, 20.0]}
+        {
+            "element_class": "nonpromoter",
+            "quantile": [0.5, 1.0],
+            "rank": [2, 0],
+            "dhs_rpm": [10.0, 20.0],
+        }
     )
-    out = activity.normalize(df, reference, method="quantile", accessibility_measure="density")
-    assert out["element_atac_normalized"].tolist() == [0.0, 15.0, 10.0, 5.0]
+    # by density: quantiles 1, 3/4, 1/2, 1/4, i.e. reference ranks 0, 1, 2, 3
+    for method in ("rank", "quantile"):
+        out = activity.normalize(df, reference, method=method, accessibility_measure="density")
+        assert out["element_atac_normalized"].tolist() == [0.0, 15.0, 10.0, 5.0], method
     with pytest.raises(ValueError, match="accessibility_measure"):
         activity.normalize(df, None, accessibility_measure="cuts")
 

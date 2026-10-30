@@ -207,6 +207,8 @@ def load_config(path: io.PathLike) -> Config:
     if unknown:
         raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
     ref, macs, act, con, links = (raw.get(s) or {} for s in SECTIONS)
+    if act.get("qnorm_method", "rank") not in activity.QNORM_METHODS:
+        raise ValueError(f"{path}: activity.qnorm_method must be one of {activity.QNORM_METHODS}")
 
     def file(value) -> str | None:
         return None if value is None else str(root / value)
