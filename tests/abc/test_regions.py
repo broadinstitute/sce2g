@@ -71,6 +71,8 @@ def test_split_summits_cuts_halfway_between_summits():
             ("chr1", 1300, 1700, 100),
             ("chr1", 1300, 1700, 100),  # same summit
             ("chr1", 9000, 9200, 50),
+            ("chr1", 20_000, 20_400, 100),
+            ("chr1", 20_200, 20_600, 200),
             ("chr2", 0, 300, 0),
             ("chr2", 0, 300, 1),  # cut at 0 is not inside [0, 251)
         ]
@@ -78,7 +80,10 @@ def test_split_summits_cuts_halfway_between_summits():
     include = pd.DataFrame(
         {"chr": ["chr1", "chr1"], "start": [1600, 50_000], "end": [2100, 50_500]}
     )
-    exclusion_list = pd.DataFrame({"chr": ["chr1"], "start": [9000], "end": [9100]})
+    # [20_500, 20_550) overlaps one piece of [19_850, 20_650); the whole region is removed
+    exclusion_list = pd.DataFrame(
+        {"chr": ["chr1", "chr1"], "start": [9000, 20_500], "end": [9100, 20_550]}
+    )
     out = regions.candidates(
         pk, [one_read()], SIZES, exclusion_list=exclusion_list, include=include,
         split_summits=True,
