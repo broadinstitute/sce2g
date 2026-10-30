@@ -60,9 +60,12 @@ warning.
   specificity report); and the gene's call rate, the fraction of its background at or above the
   cutoff.
 - **Predictors.** `kendall_z_<null>` is `(kendall - mean) / sd`, where `kendall` is the largest
-  correlation of the element's peaks. Within a gene z grows with Kendall, so this is also the
-  largest z of those peaks. It is missing without a correlation, a background or a spread (filled
-  with 0). `arc_z_<null>` combines it with ABC as ARC-E2G combines Kendall. Models fit
+  correlation of the element's peaks and `sd` is at least the median standard deviation of the
+  genes with a background (parameter `sd_floor`: `median`, the default, or `none` for the
+  gene's own). The floor keeps genes with a narrow background from turning small correlations
+  into large z. Within a gene z grows with Kendall, so this is also the largest z of those
+  peaks. It is missing without a correlation, a background or a spread (filled with 0).
+  `arc_z_<null>` combines it with ABC as ARC-E2G combines Kendall. Models fit
   `log(|x| + 0.01)`, so a strongly negative z of `kendall_z_<null>` alone counts as much as a
   positive one.
 - **Specificity report** (`specificity`): each peak is also correlated with 50 genes of the null

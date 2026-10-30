@@ -143,6 +143,37 @@ def test_kendall_z_per_null_and_arc_z():
     assert predictors.compute(inputs, ["kendall_z_trans"])["kendall_z_trans"].isna().all()
 
 
+def test_kendall_z_floors_the_null_sd_at_the_median():
+    from sce2g import arc
+
+    inputs = toy_rna_inputs()
+    inputs.pairs[GENE] = inputs.kendall[GENE] = ["ENSG1", "ENSG2", "ENSG1"]
+    inputs.kendall["kendall"] = [0.1, 0.3, 0.2]
+    inputs.genes = pd.DataFrame(
+        {
+            GENE: ["ENSG1", "ENSG2", "ENSG3", "ENSG4"], "kendall_null_mean_trans": 0.1,
+            "kendall_null_sd_trans": [0.05, 0.2, 0.1, np.nan],
+        }
+    )  # fmt: skip
+    columns = ["kendall_z_trans", "arc_z_trans"]
+    floored = predictors.compute(inputs, columns)
+    raw = predictors.compute(inputs, columns, {"sd_floor": "none"})
+    np.testing.assert_allclose(floored["kendall_z_trans"], [0.0, 1.0, 1.0])  # 0.05 raised to 0.1
+    np.testing.assert_allclose(raw["kendall_z_trans"], [0.0, 1.0, 2.0])
+    abc = inputs.pairs["abc_score"].to_numpy()
+    for out in (floored, raw):
+        want = arc.integrate(abc, out["kendall_z_trans"].to_numpy())
+        np.testing.assert_array_equal(out["arc_z_trans"], want)
+    assert not np.allclose(floored["arc_z_trans"], raw["arc_z_trans"])
+    inputs.genes.loc[0, "kendall_null_sd_trans"] = 0.0  # without spread: the floor, or NaN
+    z = predictors.compute(inputs, ["kendall_z_trans"])["kendall_z_trans"]
+    np.testing.assert_allclose(z, [0.0, 1.0, 1.0])
+    raw = predictors.compute(inputs, ["kendall_z_trans"], {"sd_floor": "none"})
+    assert raw["kendall_z_trans"].isna().tolist() == [True, False, True]
+    with pytest.raises(ValueError, match="sd_floor"):
+        predictors.compute(inputs, ["kendall_z_trans"], {"sd_floor": "mean"})
+
+
 def test_template_follows_the_contract():
     from sce2g.predictors import _template
 

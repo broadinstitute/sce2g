@@ -16,7 +16,7 @@ against the existing models in a few lines.
 | `expression` | `rna_mean_log_norm`, `rna_tpm`, `rna_pct_cells` of the gene (multiome) |
 | `kendall` | `kendall`: largest Kendall correlation of the element's peaks with the gene's expression (multiome) |
 | `arc_e2g` | `arc_e2g_score`: `abc_score` combined with `kendall` (multiome) |
-| `kendall_z` | `kendall_z_trans`, `kendall_z_far_cis`: `kendall` as a z-score against the gene's Kendall background (multiome, with `kendall_null`; {doc}`methods`) |
+| `kendall_z` | `kendall_z_trans`, `kendall_z_far_cis`: `kendall` as a z-score against the gene's Kendall background, its standard deviation floored at the median over genes (parameter `sd_floor`; multiome, with `kendall_null`; {doc}`methods`) |
 | `arc_z` | `arc_z_trans`, `arc_z_far_cis`: `abc_score` combined with `kendall_z_*` (multiome, with `kendall_null`) |
 | `ctcf_motif` | `element_ctcf_motif_odds`: best match of the CTCF motif in the element's sequence (needs `hg38/genome.fa`) |
 
