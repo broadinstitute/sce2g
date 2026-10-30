@@ -1,16 +1,32 @@
-"""Toy tests of element_sc_features.py.
+"""Toy tests of validation/abc/robustness/element_sc_features.py."""
 
-PYTHONPATH=src:validation/abc/robustness python -m pytest \
-    validation/abc/robustness/test_element_sc_features.py
-"""
+import importlib.util
+import os
+import sys
+from pathlib import Path
 
-import element_sc_features as esf
 import numpy as np
 import pandas as pd
 import pytest
 import scipy.sparse as sp
 
 from sce2g.abc.signal import Fragments
+
+SCRIPTS = Path(__file__).parents[1] / "validation" / "abc" / "robustness"
+
+
+def _script():
+    os.environ.setdefault("USER", "ci")  # common.py, imported by the script, reads it
+    sys.path.insert(0, str(SCRIPTS))
+    spec = importlib.util.spec_from_file_location(
+        "element_sc_features", SCRIPTS / "element_sc_features.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+esf = _script()
 
 
 def test_calibrated_z_floors_the_sd_at_its_median():
@@ -46,6 +62,30 @@ def test_z_features_over_the_genes_of_overlapping_peaks():
 def test_rank_in_ranks_largest_first_with_ties_best():
     ranks = esf.rank_in([0.1, 0.5, 0.5, np.nan, 2.0], ["g", "g", "g", "g", "h"])
     np.testing.assert_allclose(ranks, [3, 1, 1, np.nan, 1])
+
+
+def test_pair_features_are_reciprocal_ranks_and_exp_gaps():
+    pairs = pd.DataFrame(
+        {"chr": "chr1", "start": [100, 100, 100, 1000, 1000], "end": [600, 600, 600, 1500, 1500],
+         "gene_id": list("abcab"), "element": [0, 0, 0, 1, 1],
+         "element_class": ["promoter"] * 3 + ["distal"] * 2,
+         "is_self_promoter": [True, False, False, False, False],
+         "abc_score": [0.5, 0.1, 0.2, 0.5, 0.3]}
+    )  # fmt: skip
+    z = np.array([3.0, 1.0, np.nan, 2.0, np.nan])
+    table = esf.pair_features(pairs, np.array([3.0, 2.0]), z, np.array([1, 2, np.nan, 1, np.nan]))
+    pd.testing.assert_frame_equal(table[esf.KEYS], pairs[esf.KEYS])
+    expected = {
+        "z_gene_reciprocal_rank": [1, 0.5, np.nan, 1, np.nan],
+        "exp_z_gap": [1, np.exp(-2), np.nan, 1, np.nan],
+        "is_other_promoter": [0, 1, 1, 0, 0],
+        # gene a ties at 0.5; gene b: 0.3 above 0.1
+        "abc_reciprocal_rank_in_gene": [1, 0.5, 1, 1, 1],
+        # gene a: 3 above 2; the pairs without a z have none
+        "z_reciprocal_rank_in_gene": [1, 1, np.nan, 0.5, np.nan],
+    }
+    for column, values in expected.items():
+        np.testing.assert_allclose(table[column], values, err_msg=column)
 
 
 @pytest.mark.parametrize("saturating", [False, True])

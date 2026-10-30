@@ -19,17 +19,21 @@ OUT_DIR/element_sc/DATASET.parquet, one row per element of the store (chr, start
   dataset) shorter than 147 bp, the nucleosome-free ones.
 
 OUT_DIR/pair_sc/DATASET.parquet, one row per pair of the store (chr, start, end, gene_id):
-- z_gene_rank: rank of the pair's gene among the genes of the element's z_best_any (1 = best).
-- z_gap: the pair's z minus its element's z_best_any (0 for the best gene, else negative).
+- z_gene_reciprocal_rank: 1 / rank of the pair's gene among the genes of the element's
+  z_best_any, by z (1 for the best gene).
+- exp_z_gap: exp of the pair's z minus its element's z_best_any, which includes the pair's own
+  gene (1 for the best gene, not its margin over the next one).
 - is_other_promoter: 1 for a promoter element that is not the gene's own promoter, else 0.
-- abc_rank_in_gene: rank of the pair among the gene's pairs by abc_score (1 = top).
-- z_rank_in_gene: rank of the pair among the gene's pairs with a z, by z (1 = top).
+- abc_reciprocal_rank_in_gene: 1 / rank of the pair among the gene's pairs by abc_score.
+- z_reciprocal_rank_in_gene: 1 / rank of the pair among the gene's pairs with a z, by z.
 
-Ranks give ties the best rank. Values are NaN without a z, an accessible cell or a fragment.
-Suggested Store.add_features aggregation: max for z_best_any, z_gap and is_other_promoter, min
-for the ranks, mean otherwise. Prints per feature the share missing and nonzero, quantiles and the
-AUROC on the paper's CRISPR pairs with a value (evaluate.crispr_scores, max aggregation), overall
-and at 10-50 kb from the TSS, with abc_score for reference.
+Ranks give ties the best rank. Values are NaN without a z, an accessible cell or a fragment;
+filled with 0, the reciprocal ranks and exp_z_gap are below all their values (the worst) and
+z_best_any is at its null. Suggested Store.add_features aggregation: mean for the dispersions and
+short_fragment_share, max otherwise.
+Prints per feature the share missing and nonzero, quantiles and the AUROC on the paper's CRISPR
+pairs with a value (evaluate.crispr_scores, max aggregation), overall and at 10-50 kb from the
+TSS, with abc_score for reference.
 """
 
 import sys
@@ -44,6 +48,7 @@ from sklearn.metrics import roc_auc_score
 from sce2g import evaluate, matrix, reference, train
 from sce2g.abc import _intervals, io
 from sce2g.elements import read_fragments
+from sce2g.rna import read_counts
 from sce2g.store import Store
 
 LOC = ["chr", "start", "end"]
@@ -90,6 +95,18 @@ def rank_in(values, groups):
     return pd.Series(values).groupby(np.asarray(groups)).rank(ascending=False, method="min")
 
 
+def pair_features(pairs, best, z, z_rank):
+    """The pair table from the elements' z_best_any and the pairs' z and z rank (z_features)."""
+    other_promoter = (pairs["element_class"] == "promoter") & ~pairs["is_self_promoter"]
+    return pairs[KEYS].assign(
+        z_gene_reciprocal_rank=1 / z_rank,
+        exp_z_gap=np.exp(z - best[pairs["element"].to_numpy()]),
+        is_other_promoter=other_promoter.astype(float),
+        abc_reciprocal_rank_in_gene=1 / rank_in(pairs["abc_score"], pairs["gene_id"]).to_numpy(),
+        z_reciprocal_rank_in_gene=1 / rank_in(z, pairs["gene_id"]).to_numpy(),
+    )
+
+
 def dispersion(x, saturating=False):
     """Depth-corrected dispersion of each row of a binary elements by cells matrix; NaN if empty.
 
@@ -128,18 +145,6 @@ def short_share(frags, elements):
         )
         out[rows] = np.where(n_all > 0, n_short / np.maximum(n_all, 1), np.nan)
     return out
-
-
-def rna_cells(path):
-    """Cells of an RNA count matrix in its order, as sce2g.rna.read_counts reads them."""
-    if str(path).endswith((".csv", ".csv.gz")):
-        with open(path, "rb") as f:
-            gzipped = f.read(2) == b"\x1f\x8b"
-        header = pd.read_csv(path, index_col=0, nrows=0, compression="gzip" if gzipped else None)
-        return list(header.columns)
-    from sce2g import rna as _rna
-
-    return list(_rna.read_counts(path).cells)
 
 
 def summary(values):
@@ -200,8 +205,8 @@ def main(store_root, dataset, out_dir):
     best, z, z_rank = z_features(elements, pairs, kendall, genes)
     del kendall
 
+    cells = matrix.select_cells(list(read_counts(rna(dataset)).cells), MAX_CELLS)
     frags = read_fragments(fragments(dataset), store.provenance["chrom_sizes"])
-    cells = matrix.select_cells(rna_cells(rna(dataset)), MAX_CELLS)
     x = sp.csr_matrix(matrix.accessibility(frags, elements, cells))
     depth = np.asarray(x.sum(axis=0)).ravel()
     print(f"{dataset}: {len(frags)} fragments, {len(cells)} cells ({(depth == 0).sum()} without "
@@ -215,16 +220,7 @@ def main(store_root, dataset, out_dir):
     element_table["short_fragment_share"] = short_share(frags, elements)
     del frags
 
-    element = pairs["element"].to_numpy()
-    pair_table = pairs[KEYS].assign(
-        z_gene_rank=z_rank,
-        z_gap=z - best[element],
-        is_other_promoter=(
-            (pairs["element_class"] == "promoter") & ~pairs["is_self_promoter"]
-        ).astype(float),
-        abc_rank_in_gene=rank_in(pairs["abc_score"], pairs["gene_id"]).to_numpy(),
-        z_rank_in_gene=rank_in(z, pairs["gene_id"]).to_numpy(),
-    )
+    pair_table = pair_features(pairs, best, z, z_rank)
     out = Path(out_dir)
     for group, table in (("element_sc", element_table), ("pair_sc", pair_table)):
         (out / group).mkdir(parents=True, exist_ok=True)
@@ -237,6 +233,7 @@ def main(store_root, dataset, out_dir):
         {c: summary(t[c]) for t in (element_table, pair_table) for c in t if c not in KEYS}
     ).T
     print(stats.round(4).to_string())
+    element = pairs["element"].to_numpy()
     evaluated = pair_table.assign(
         **{c: element_table[c].to_numpy()[element] for c in element_table if c not in KEYS},
         abc_score=pairs["abc_score"].to_numpy(),
