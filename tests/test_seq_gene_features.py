@@ -152,10 +152,11 @@ def test_main_writes_the_three_tables(tmp_path):
     script.main(tmp_path, "toy", tmp_path / "out", genome)
     out = tmp_path / "out"
     ctcf = pd.read_parquet(out / "ctcf_motif" / "toy.parquet")
+    assert ctcf.columns.tolist() == [*script.ELEMENT, "element_ctcf_motif_odds"]
     pd.testing.assert_frame_equal(ctcf[script.ELEMENT], elements)
-    scores = ctcf["element_ctcf_motif_score"].to_numpy()
-    assert scores[0] == pytest.approx(_best())
-    assert (scores[1:] < _best() - 1).all()
+    odds = ctcf["element_ctcf_motif_odds"].to_numpy()
+    assert odds[0] == pytest.approx(2 ** _best())
+    assert (odds[1:] < 2 ** (_best() - 1)).all()
     between = pd.read_parquet(out / "n_expressed_tss_between" / "toy.parquet")
     pd.testing.assert_frame_equal(between[script.PAIR], pairs[script.PAIR])
     # midpoints 1040 (pairs of g0 at 100 and g4 at 900), 1550 (g1 at 300) and chr2

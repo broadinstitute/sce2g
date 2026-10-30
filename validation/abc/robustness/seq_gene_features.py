@@ -8,10 +8,11 @@ OUT_DIR/<group>/DATASET.parquet, keyed by element (chr, start, end) or pair (chr
 gene_id):
 
 - ctcf_motif (elements)
-  - element_ctcf_motif_score: best log2-odds score of the JASPAR CTCF matrix MA0139.1 (counts plus
-    a pseudocount of 1 per position, spread evenly over the bases; background 0.25 per base) over
-    the 19 bp windows inside the element, on both strands; windows with N are skipped, so elements
-    without a window are NaN.
+  - element_ctcf_motif_odds: 2 to the power of the best log2-odds score of the JASPAR CTCF matrix
+    MA0139.1 (counts plus a pseudocount of 1 per position, spread evenly over the bases;
+    background 0.25 per base) over the 19 bp windows inside the element, on both strands; windows
+    with N are skipped, so elements without a window are NaN. Odds, not bits, so the models'
+    log(|x| + 0.01) keeps the order (about 0.69 x bits above -5 bits, floored below).
 - n_expressed_tss_between (pairs)
   - n_expressed_tss_between: number of expressed genes' TSSs strictly between the element
     midpoint and the pair's TSS (one TSS per gene, so never the pair's own gene).
@@ -80,8 +81,8 @@ def best_scores(codes: np.ndarray, starts, ends, pwm: np.ndarray) -> np.ndarray:
     return np.where(np.isfinite(best), best, np.nan)
 
 
-def ctcf_scores(elements: pd.DataFrame, genome) -> np.ndarray:
-    """element_ctcf_motif_score of each element (module documentation)."""
+def ctcf_odds(elements: pd.DataFrame, genome) -> np.ndarray:
+    """element_ctcf_motif_odds of each element (module documentation)."""
     pwm = log_odds(CTCF)
     out = np.full(len(elements), np.nan)
     starts, ends = elements["start"].to_numpy(), elements["end"].to_numpy()
@@ -89,7 +90,7 @@ def ctcf_scores(elements: pd.DataFrame, genome) -> np.ndarray:
         for chrom, rows in elements.groupby("chr", sort=False).indices.items():
             codes = CODES[np.frombuffer(fasta.fetch(chrom).encode(), np.uint8)]
             out[rows] = best_scores(codes, starts[rows], ends[rows], pwm)
-    return out
+    return 2.0**out
 
 
 def n_tss_between(pairs: pd.DataFrame, tss: pd.DataFrame) -> np.ndarray:
@@ -152,7 +153,7 @@ def main(store_root, dataset, out_dir, genome=GENOME):
         gene_nearest_expressed_tss_distance=nearest_other(genes, expressed),
     )
     tables = {
-        "ctcf_motif": elements.assign(element_ctcf_motif_score=ctcf_scores(elements, genome)),
+        "ctcf_motif": elements.assign(element_ctcf_motif_odds=ctcf_odds(elements, genome)),
         "n_expressed_tss_between": pairs[PAIR].assign(
             n_expressed_tss_between=n_tss_between(pairs, genes[expressed])
         ),
