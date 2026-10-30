@@ -23,6 +23,19 @@ SMOKE = Path(
 )
 # chr21 and chr22 of K562 Wang with the RNA of their genes, for testing the specificity scripts
 SMOKE_MULTIOME = SMOKE.with_name("smoke_multiome")
+_INPUT = ROOT / "Users/sheth/scE2G_analysis/2025_0127_validation_cell_lines/scE2G_input"
+_EC = ROOT / "Users/rosaxma/share/Dulguun/2408_EC_timepoints_2"
+# validation cell lines with ATAC and RNA from the same cells: fragments and RNA counts
+LINES = {
+    "GM12878": (ROOT / "Projects/scE2G/data/10x_GM12878/atac_fragments.tsv.gz",
+                ROOT / "Projects/scE2G/data/10x_GM12878/rna_count_matrix.csv.gz"),
+    "HCT116": (_INPUT / "HCT116/atac_fragments.tsv.gz", _INPUT / "HCT116/rna_count_matrix.csv.gz"),
+    "Jurkat": (_INPUT / "Jurkat/atac_fragments.tsv.gz", _INPUT / "Jurkat/rna_count_matrix.csv.gz"),
+    "WTC11_c5": (_INPUT / "WTC11_HPC_lenient/cluster_5/atac_fragments.tsv.gz",
+                 _INPUT / "WTC11_HPC_lenient/cluster_5/rna_count_matrix.csv.gz"),
+    "WTC11_d0": (_EC / "barcodes/pseudobulk/combinedFrag/Fragments/d0_ipsc_atac.sorted.fragments.bed.gz",
+                 _EC / "subset/rna_mtx/d0_ipsc/matrix"),
+}  # fmt: skip
 
 
 def fragments(dataset: str) -> Path:
@@ -31,6 +44,8 @@ def fragments(dataset: str) -> Path:
         return SMOKE / "atac_fragments.tsv.gz"
     if dataset == "smoke_multiome":
         return SMOKE_MULTIOME / "atac_fragments.tsv.gz"
+    if dataset in LINES:
+        return LINES[dataset][0]
     return ROOT / "Projects/scE2G/data/K562_260122" / dataset / "atac_fragments.tsv.gz"
 
 
@@ -48,6 +63,8 @@ def rna(dataset: str) -> Path:
     """The paper's RNA count matrix of ``dataset``."""
     if dataset == "smoke_multiome":
         return SMOKE_MULTIOME / "rna_count_matrix.csv"
+    if dataset in LINES:
+        return LINES[dataset][1]
     return ROOT / "Projects/scE2G/data/K562_260122" / dataset / "rna_count_matrix.csv.gz"
 
 
