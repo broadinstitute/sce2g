@@ -1,0 +1,74 @@
+"""Toy tests of encode_features.py (no network).
+
+PYTHONPATH=src:validation/abc/robustness:validation/encode python -m pytest \
+    validation/abc/robustness/test_encode_features.py
+"""
+
+import encode_features as ef
+import numpy as np
+import pandas as pd
+import pyBigWig
+import pytest
+
+# signal 1 on [0, 10), 3 on [10, 20), 0 on [20, 30) (no record), 2 on [30, 40)
+STARTS, ENDS, VALUES = [0, 10, 30], [10, 20, 40], [1.0, 3.0, 2.0]
+
+
+def per_base(starts, ends, values, size):
+    signal = np.zeros(size)
+    for start, end, value in zip(starts, ends, values, strict=True):
+        signal[start:end] = value
+    return signal
+
+
+def test_interval_means_of_a_toy_signal():
+    elements = [(0, 40), (5, 15), (15, 35), (20, 30), (9, 10), (10, 11), (40, 50), (45, 60)]
+    starts, ends = np.array(elements).T
+    # whole signal, two records, record-gap-record, gap only, last and first base of a record
+    # (half-open), past the last record
+    expected = [1.5, 2.0, 1.25, 0.0, 1.0, 3.0, 0.0, 0.0]
+    np.testing.assert_allclose(ef.interval_means(STARTS, ENDS, VALUES, starts, ends), expected)
+
+
+def test_interval_means_match_per_base_means():
+    rng = np.random.default_rng(0)
+    edges = np.sort(rng.choice(np.arange(1, 5000), 400, replace=False))
+    starts, ends = edges[0::2], edges[1::2]  # disjoint records with gaps
+    ends[:-1:5] = starts[1::5]  # every fifth record book-ended with the next
+    values = rng.random(len(starts)) * 10
+    a = rng.integers(0, 5100, 300)
+    b = a + rng.integers(1, 400, 300)
+    signal = per_base(starts, ends, values, 6000)
+    expected = [signal[i:j].mean() for i, j in zip(a, b, strict=True)]
+    np.testing.assert_allclose(ef.interval_means(starts, ends, values, a, b), expected)
+
+
+def test_interval_means_without_records_or_with_overlaps():
+    np.testing.assert_array_equal(ef.interval_means([], [], [], [0, 5], [10, 6]), [0.0, 0.0])
+    with pytest.raises(ValueError, match="overlap"):
+        ef.interval_means([0, 5], [10, 20], [1.0, 1.0], [0], [10])
+
+
+def test_chrom_means_reads_a_bigwig(tmp_path):
+    path = str(tmp_path / "toy.bw")
+    bw = pyBigWig.open(path, "w")
+    bw.addHeader([("chr1", 100), ("chr2", 100)])
+    bw.addEntries(["chr1"] * 3, STARTS, ends=ENDS, values=VALUES)
+    bw.close()
+    starts, ends = np.array([0, 5, 15]), np.array([40, 15, 35])
+    np.testing.assert_allclose(ef.chrom_means(path, "chr1", starts, ends), [1.5, 2.0, 1.25])
+    # a chromosome without records, and one the file lacks
+    np.testing.assert_array_equal(ef.chrom_means(path, "chr2", starts, ends), [0.0, 0.0, 0.0])
+    np.testing.assert_array_equal(ef.chrom_means(path, "chrX", starts, ends), [0.0, 0.0, 0.0])
+
+
+def test_peak_max_takes_the_largest_overlapping_peak():
+    elements = pd.DataFrame(
+        {"chr": ["chr1"] * 3 + ["chr2"], "start": [0, 100, 300, 0], "end": [50, 200, 400, 10]}
+    )
+    peaks = pd.DataFrame(
+        {"chr": "chr1", "start": [40, 150, 199, 400], "end": [60, 160, 250, 450],
+         "signal": [2.0, 5.0, 7.0, 9.0]}
+    )  # fmt: skip
+    # the last peak starts at the end of the third element (half-open): no overlap
+    np.testing.assert_array_equal(ef.peak_max(elements, peaks), [2.0, 7.0, 0.0, 0.0])
