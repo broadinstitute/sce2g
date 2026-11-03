@@ -113,6 +113,10 @@ lists every change for users of legacy scE2G and ABC.
   `arc_z_far_cis`. `specificity=True` (key `specificity`) also writes the specificity report,
   `specificity/distance.tsv.gz` and `specificity/peaks.parquet`. Results without these options
   are unchanged.
+- `kendall_z_*` floor the gene's background standard deviation at the median over genes
+  (parameter `sd_floor`: `"median"`, the default; `"none"` keeps the gene's own, as before).
+  `kendall_z` version 2, so feature stores recompute `kendall_z_*` and the `arc_z_*` that use
+  them.
 - `kendall.expression_tests` also returns the matrices the correlations come from, and
   `kendall.tau` correlates their columns; `predict.cluster` frees the accessibility matrix after
   the Kendall correlations.
