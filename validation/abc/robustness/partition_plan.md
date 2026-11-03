@@ -1,0 +1,189 @@
+# Regulation by partition in scE2G (plan)
+
+Status: plan only, nothing run. Every step runs on Sherlock, where the stores and the results of
+the earlier experiments are (`OUT=/scratch/$USER/sce2g/abc_robustness`, README.md).
+
+## Context
+
+The aim is a held-out AUPRC of about 0.70 on the K562 Xu multiome CRISPR pairs (9,686 pairs; the
+paper's v3 model has 0.6255). The ABC and element variants, Kendall nulls, ENCODE, megamap and
+step 5 features were tested on the other `abc/*` branches.
+
+Valgardson, Swigut & Wysocka, *Regulation by partition predicts enhancer target selection in
+mammalian genomes*, bioRxiv 2026.10.23.761042, argue that an enhancer's output is shared among
+competing promoters. ABC normalises the other way, per gene over its enhancers. scE2G has no
+enhancer-side competition term apart from `n_tss_between` and `n_elements_between`.
+
+Decisions:
+- Every change is judged on the 9,686-pair held-out AUPRC (`accuracy.py`). The paper's narrower
+  "which gene" metric is only a diagnostic.
+- Promoter features come in two tiers: reference-only features, which could ship, and K562 ChIP
+  features, kept separate as an experiment like `abc/encode`.
+
+## The paper
+
+- **SPIE-seq:** piggyBac insertion of enhancers with an allele-specific readout in F1 hybrid mouse
+  ES cells: 724 clonal lines, 29,954 mapped insertions, 18,440 enhancer-gene pairs with an effect.
+- **Findings:**
+  - The insertion's position, not the enhancer's identity, decides the target.
+  - Effects decay with log distance in a similar way across enhancers, and TAD boundaries limit
+    target choice beyond what distance and contact explain.
+  - An enhancer usually activates only one or two promoters. It often skips the nearest one (18 %
+    of insertions bypass at least one promoter), and skipping increases with the number of
+    competing promoters.
+- **Model (RbP):** r_i = attractiveness_i + β_d log d_i + β_c contact_i, followed by a softmax over
+  the enhancer's candidate promoters with a learned temperature (T = softplus(θ) + 0.1). The terms:
+  - Attractiveness is a three-layer MLP on six promoter features: GC and TA dinucleotide content
+    in [TSS - 1000, TSS + 500) on the gene's strand, FANTOM5 CAGE dynamic range (p95 - p5 of
+    log(TPM + 1)) and Gini, and promoter H3K27ac and H3K27me3.
+  - Contact is a Micro-C O/E predicted from sequence by a neural network. Experimental Micro-C
+    and AlphaGenome gave similar results.
+  - Ordinal heads predict the effect size.
+  - Trained on mouse chromosomes 5-19 and X; applied to human without retraining, with the
+    features quantile-mapped to the mouse scale.
+- **Results (AUCPR):**
+  - SPIE-seq, held-out chromosomes 1-2: RbP 0.91, XGBoost with 422 features 0.85, rE2G retrained
+    0.70, AlphaGenome 0.68.
+  - **K562 CRISPRi: RbP 0.91, ENCODE-rE2G-extended 0.87, 1/distance 0.80.** These are computed
+    only on elements with at least one positive and at least two tested genes: 231 elements, 1,069
+    pairs, 292 positives from `EPCrisprBenchmark_combined_data.training_K562`. Other models' scores
+    are reconditioned as p_i / (1 - ∏_j (1 - p_j)) over the element's genes.
+  - GTEx fibroblast eQTLs: 0.93 against 0.58 for rE2G. 18 mESC deletions: 0.878 against 0.445 for
+    ABC.
+  - Gains are largest beyond 100 kb.
+  - Ablations: without the partition (an independent sigmoid instead), SPIE-seq drops from 0.91 to
+    0.77 (0.82 to 0.46 beyond 100 kb) and K562 from 0.91 to 0.81. Without promoter features,
+    SPIE-seq drops only from 0.91 to 0.89.
+- **Not released:** no code, weights or GEO accession ("pending"), so RbP cannot be run zero-shot;
+  using it means reimplementing the idea.
+
+## What transfers
+
+1. **The partition.** This is the effect with the strongest evidence.
+   - Collinearity: for a fixed element, activity is the same for every gene. The element-side
+     share of the ABC numerator is therefore the contact share, which is a distance share under
+     the power law, and the model already has that.
+   - A partition adds information only through gene-specific weights: promoter attractiveness,
+     Kendall or ARC-E2G (multiome), or real Hi-C (megamap).
+2. **Promoter attractiveness.**
+   - Already tested: GC and CpG (E16, `abc/responsiveness`), and `gene_is_ubiquitous_uniform` (a
+     binary version of Gini).
+   - New: the continuous FANTOM5 dynamic range and Gini, TA content, and promoter H3K27me3 and
+     H3K27ac (`encode_features.py` measures these over elements, not promoters).
+3. **Not usable:** insertion orientation and identity, and the ordinal effect-size heads.
+
+RbP addresses "which gene". The full benchmark also asks whether an element is functional at all,
+probably the larger part of the error. Step 0 measures how much of the gap to 0.70 gene choice can
+account for, before anything is built.
+
+## Steps
+
+Scripts in this folder, toy tests in `tests/` loaded with importlib (as
+`tests/test_element_sc_features.py` on `abc/s5-sc`), heavy runs through `run.sbatch`.
+
+### 0. Diagnostics: decide whether to continue
+
+1. `accuracy.py` also writes the CRISPR pairs with their held-out scores as
+   `<stem>.pairs.parquet`, as `celltypes.py` does.
+2. `partition_benchmark.py PAIRS_PARQUET`. Groups are CRISPR elements. For the v3 multiome and
+   scATAC held-out scores, per dataset and per `BANDS` distance band:
+   - the full AUPRC (must match the earlier accuracy runs);
+   - the **conditioned AUPRC**: elements with at least one positive and at least two tested genes,
+     as in the paper, raw and reconditioned with p_i / (1 - ∏ (1 - p_j)). It is the number to put
+     next to the paper's 0.87-0.91;
+   - the **gene-choice oracle**: in elements with a positive, the negatives set to 0. Its AUPRC is
+     the ceiling of any partition feature;
+   - the **element oracle**: all pairs of elements without a positive set to 0. Its AUPRC is the
+     ceiling of fixing element functionality.
+3. Read the accuracy tables of the step 5 competition features in `$OUT/accuracy`, if they were run
+   (`z_gene_reciprocal_rank`, `exp_z_gap`, `is_other_promoter`, `n_expressed_tss_between`): they
+   are evidence for or against this direction.
+4. **Stop rule:** if the gene-choice oracle is less than 0.05 above the baseline, partition
+   features cannot reach 0.70 on their own. Record that here and run only steps 1 and 2 as cheap
+   checks.
+
+### 1. Share features: no new data, no fitting
+
+`partition_features.py`, table `partition`. Over each store element's candidate genes (expressed
+genes with a TSS within 500 kb, the paper's window):
+- `arc_share`: arc_e2g_score_i / Σ_j arc_e2g_score_j (multiome; Kendall makes it gene-specific);
+- `abc_megamap_share`, from `abc_megamap` (table `megamap`: Hi-C contact, not the power law);
+- `contact_share`, a control expected to add nothing over distance.
+
+Each is added to the v3 features in `accuracy.py` and compared with the baseline (paired
+differences).
+
+### 2. Promoter attractiveness, gene table `promoter_rbp`
+
+`promoter_features.py`:
+- **Tier 1, reference only (production candidates):**
+  - `promoter_gc_rbp` and `promoter_ta` over [TSS - 1000, TSS + 500) on the gene's strand, from
+    `promoter_sequence` of `responsiveness.py` (`abc/responsiveness`).
+  - `gene_cage_range` (p95 - p5 of log(TPM + 1)) and `gene_cage_gini`, from the FANTOM5 human
+    phase 1 and 2 CAGE peak TPM matrix (hg38 reprocessing, or hg19 lifted over as the paper did).
+    CAGE peaks are assigned to the reference TSSs by position, within 200 bp, keeping the peak
+    with the highest mean, so genes are matched by `gene_id`, never by name.
+- **Tier 2, K562 ChIP (experiment only):** `promoter_h3k27ac` (ENCFF381NDD) and
+  `promoter_h3k27me3` (ENCFF242ENK), the mean fold change over the same window. These use the
+  streaming and `interval_means` of `encode_features.py`, with TSS windows as the elements.
+- Missing values get the median, not 0, since the models read log(|x| + 0.01). The two tiers are
+  tested separately as additions to v3.
+
+### 3. Fitted partition (RbP-lite), held out by chromosome
+
+In `partition_features.py`:
+- **Score:** r_i = θ · x_promoter + β_d log d + β_c log contact, plus β_z `kendall_zf_far_cis` for
+  multiome. The softmax runs over the element's candidate genes in the store, so fitting and
+  scoring use the same denominator, not just the tested genes.
+- **Loss:** -Σ_elements log Σ_{i ∈ positives} share_i, with an L2 penalty, on the K562 Xu
+  training elements with at least one positive. Fitted with `scipy.optimize.minimize` (L-BFGS),
+  about 6-10 parameters. Attractiveness is linear, not an MLP: there are only a few hundred
+  elements.
+- **No leakage:** for each chromosome c, fit on the others and write the shares of c's pairs into
+  one column, `rbp_share`. The outer leave-one-chromosome-out of `accuracy.py` stays clean.
+- **Feature sets:** v3 + `rbp_share`, and v3 + `rbp_share` + tier 1.
+
+### 4. Optional: boundaries between element and gene
+
+`n_ctcf_between`: CTCF sites between the element and the TSS, from MA0139.1 motif odds above a
+cutoff (reference only, the scan of `seq_gene_features.py`) or from K562 CTCF peaks (tier 2). It
+is the paper's TAD boundary finding as a pair feature, next to `n_tss_between`.
+
+### 5. Promote what passes
+
+A feature that passes becomes a predictor module (`src/sce2g/predictors/partition.py` or
+`promoter_rbp.py`) by the `add-predictor` skill: `MODULES`, a test in `tests/test_predictors.py`,
+`docs/predictors.md` and `docs/methods.md`. The models are then retrained with `sce2g train`.
+
+## Acceptance
+
+- **Primary:** the paired difference in K562 Xu held-out AUPRC, with its 95 % interval above 0.
+- **Checks:** no significant loss on Wang or IGVF (`accuracy.py`), on the five K562 validation
+  screens (`validation.py`) or on the validation lines (`celltypes.py`).
+- **Mechanism, set before running:** the gain must appear at 100 kb and beyond (`BANDS`); a gain
+  only below 10 kb is not the partition effect. The conditioned AUPRC of step 0 is reported for
+  every feature set.
+
+## Code to reuse
+
+- `sce2g.evaluate`: `crispr_scores`, `benchmark`, `benchmark_auprc`, `crispr_data`,
+  `feature_table`.
+- `sce2g.train`: `fit`, `read_crispr`.
+- `sce2g.store.Store`: `add_features`, `features`, `table`.
+- `sce2g.arc.integrate`, `sce2g._intervals.overlap_by_gene`.
+- This folder: `accuracy.py` (`held_out`, `BANDS`, `KEYS`), `common.py` (`DATASETS`, `CRISPR`,
+  `ROOT`), `megamap_features.py`, `encode_features.py`, `encode_tracks.py`; on other branches,
+  `seq_gene_features.py` (`abc/s5-seq`) and `responsiveness.py` (`abc/responsiveness`).
+
+## Verification
+
+- **Toy tests** (`pixi run test`):
+  - the shares of an element sum to 1;
+  - the reconditioned scores and both oracles equal a brute-force computation;
+  - the fit for chromosome c does not change when c's labels are permuted;
+  - GC, TA, Gini and the p95 - p5 range match brute force on a toy FASTA and matrix;
+  - CAGE peaks are assigned to TSSs by position.
+- **Smoke:** `smoke_multiome` (chr21 and chr22) through `run.sbatch`.
+- **Full:** `accuracy.py`, then `validation.py` and `celltypes.py`, with the sets `base` (v3),
+  `+arc_share`, `+tier1`, `+tier2` and `+rbp`. The baseline must reproduce the earlier accuracy
+  runs. Record the time and peak memory of the first run (`seff`) to size the next.
