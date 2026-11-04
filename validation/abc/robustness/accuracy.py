@@ -1,10 +1,12 @@
 """Held-out accuracy of E2G feature sets on the three K562 datasets, with models trained on one.
 
-python accuracy.py OUT [train=DATASET|all] NAME=feature,feature,... [NAME=...]
+python accuracy.py OUT [train=DATASET|all] [bands=split] NAME=feature,feature,... [NAME=...]
 
 Models are trained on Xu by default; train=DATASET trains them on another dataset, and train=all on
 the CRISPR pairs of the three datasets pooled (each pair once per dataset, chromosomes still held
-out).
+out). bands=split fits one model per distance band of the pair (MODEL_BANDS: < 10 kb, 10-100 kb and
+>= 100 kb by the store's `distance`, element midpoint to TSS; a training CRISPR pair takes the mean
+distance of the store pairs overlapping it), and scores each pair with the model of its band.
 
 For each feature set, logistic regressions on the training CRISPR pairs leave out one chromosome at a time
 (sce2g.train.fit, as the v3 models were trained), and every dataset's pairs get the score of the
@@ -13,7 +15,7 @@ held-out scores on the paper's 9,686 CRISPR pairs (evaluate.crispr_scores and be
 reported per dataset, overall and per distance band of the CRISPR element from the TSS (BANDS),
 without and with the TPM >= 1 gate of the multiome models, with paired differences from the first
 set. Stores: OUT/DATASET/store (feature stores of the paper-peak runs; extra columns are tables
-added with Store.add_features). Writes OUT/accuracy/<names>[.train_DATASET].tsv.
+added with Store.add_features). Writes OUT/accuracy/<names>[.train_DATASET][.bands_split].tsv.
 """
 
 import sys
@@ -30,16 +32,27 @@ from sce2g.store import Store
 TRAIN = "K562_Xu"
 KEYS = ["chr", "start", "end", "gene_id"]
 BANDS = {"<10k": (0, 1e4), "10k-50k": (1e4, 5e4), "50k-100k": (5e4, 1e5), ">=100k": (1e5, np.inf)}
+# bands=: the distance bands with a model of their own, by their lower edge
+MODEL_BANDS = {"all": {"all": 0}, "split": {"<10k": 0, "10k-100k": 1e4, ">=100k": 1e5}}
 
 
-def held_out(store: Store, fit: train.Fit, table: pd.DataFrame) -> pd.DataFrame:
-    """The store's pairs with the score of the model fitted without their chromosome."""
+def band_of(distance: np.ndarray, bands: dict) -> np.ndarray:
+    """Index of the band of each distance, with ``bands`` mapping band names to lower edges."""
+    return np.digitize(distance, list(bands.values())[1:])
+
+
+def held_out(store: Store, fits: list, bands: dict, table: pd.DataFrame) -> pd.DataFrame:
+    """The store's pairs with the score of their band's model fitted without their chromosome."""
     pairs = store.table(table)
-    x = np.log(np.abs(pairs[table["feature"]].to_numpy(np.float64)) + fit.epsilon)
-    scores = model._probability(x, fit.coef, fit.intercept)
-    for chrom, (coef, intercept) in fit.cv.items():
-        rows = (pairs["chr"] == chrom).to_numpy()
-        scores[rows] = model._probability(x[rows], coef, intercept)
+    x = np.log(np.abs(pairs[table["feature"]].to_numpy(np.float64)) + fits[0].epsilon)
+    band = band_of(pairs["distance"].to_numpy(), bands)
+    scores = np.empty(len(pairs))
+    for i, fit in enumerate(fits):
+        rows = band == i
+        scores[rows] = model._probability(x[rows], fit.coef, fit.intercept)
+        for chrom, (coef, intercept) in fit.cv.items():
+            held = rows & (pairs["chr"] == chrom).to_numpy()
+            scores[held] = model._probability(x[held], coef, intercept)
     out = pairs[KEYS].copy()
     out["score"] = scores
     tpm = store.features(["rna_tpm"])["rna_tpm"].to_numpy()
@@ -49,8 +62,11 @@ def held_out(store: Store, fit: train.Fit, table: pd.DataFrame) -> pd.DataFrame:
 
 def main(out, *sets):
     out = Path(out)
-    trained_on = sets[0].removeprefix("train=") if sets[0].startswith("train=") else TRAIN
-    sets = sets[1:] if sets[0].startswith("train=") else sets
+    options = {"train": TRAIN, "bands": "all"}
+    while sets and sets[0].split("=", 1)[0] in options:
+        key, value = sets[0].split("=", 1)
+        options[key], sets = value, sets[1:]
+    trained_on, model_bands = options["train"], MODEL_BANDS[options["bands"]]
     pooled = trained_on == "all"
     feature_sets = dict(s.split("=", 1) for s in sets)
     feature_sets = {name: columns.split(",") for name, columns in feature_sets.items()}
@@ -60,17 +76,22 @@ def main(out, *sets):
     frames = dict.fromkeys(DATASETS)
     for name, columns in feature_sets.items():
         table = evaluate.feature_table(columns, stores[TRAIN])
+        with_distance = list(dict.fromkeys([*columns, "distance"]))
+        overlap = evaluate.feature_table(with_distance, stores[TRAIN])
         parts = []
         for dataset in DATASETS if pooled else [trained_on]:
             keys = pd.read_parquet(stores[dataset].root / "pairs.parquet", columns=KEYS)
-            features = pd.concat([keys, stores[dataset].features(columns)], axis=1)
-            parts.append(evaluate.crispr_data(features, crispr, genes, table))
-        fit = train.fit(pd.concat(parts, ignore_index=True), table)
-        print(
-            f"{name}: " + ", ".join(f"{f} {c:+.3f}" for f, c in zip(columns, fit.coef, strict=True))
-        )
+            features = pd.concat([keys, stores[dataset].features(with_distance)], axis=1)
+            parts.append(evaluate.crispr_data(features, crispr, genes, overlap))
+        data = pd.concat(parts, ignore_index=True)
+        band = band_of(data["distance"].to_numpy(), model_bands)
+        fits = [train.fit(data[band == i], table) for i in range(len(model_bands))]
+        for label, fit in zip(model_bands, fits, strict=True):
+            y = fit.predictions["Regulated"].astype(bool)
+            coef = ", ".join(f"{f} {c:+.3f}" for f, c in zip(columns, fit.coef, strict=True))
+            print(f"{name} {label} ({len(y)} pairs, {y.sum()} positive): {coef}")
         for dataset, store in stores.items():
-            scores = held_out(store, fit, table)
+            scores = held_out(store, fits, model_bands, table)
             pairs = evaluate.crispr_scores(scores, crispr, genes, ["score", "gated"])
             pairs = pairs.set_index(["dataset", "name"])
             if frames[dataset] is None:
@@ -95,11 +116,13 @@ def main(out, *sets):
     folder = out / "accuracy"
     folder.mkdir(parents=True, exist_ok=True)
     stem = "+".join(feature_sets) + ("" if trained_on == TRAIN else f".train_{trained_on}")
+    stem += "" if options["bands"] == "all" else f".bands_{options['bands']}"
     table.to_csv(folder / f"{stem}.tsv", sep="\t", index=False)
     pd.set_option("display.width", 250)
     columns = ["dataset", "gate", "band", "score", "AUPRC", "AUPRC_low", "AUPRC_high",
                "delta_AUPRC", "delta_AUPRC_low", "delta_AUPRC_high", "precision"]  # fmt: skip
-    print(table.loc[table["band"] == "all", columns].round(4).to_string(index=False))
+    summary = table.loc[table["band"] == "all"].reindex(columns=columns)  # one set: no deltas
+    print(summary.round(4).to_string(index=False))
 
 
 if __name__ == "__main__":
