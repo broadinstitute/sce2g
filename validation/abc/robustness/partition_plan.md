@@ -18,7 +18,7 @@ Decisions:
 - Every change is judged on the 9,686-pair held-out AUPRC (`accuracy.py`). The paper's narrower
   "which gene" metric is only a diagnostic.
 - Promoter features come in two tiers: reference-only features, which could ship, and K562 ChIP
-  features, kept separate as an experiment like `abc/encode`.
+  features, kept separate as an experiment, like `encode_features.py`.
 
 ## The paper
 
@@ -79,7 +79,7 @@ account for, before anything is built.
 ## Steps
 
 Scripts in this folder, toy tests in `tests/` loaded with importlib (as
-`tests/test_element_sc_features.py` on `abc/s5-sc`), heavy runs through `run.sbatch`.
+`tests/test_element_sc_features.py`), heavy runs through `run.sbatch`.
 
 ### 0. Diagnostics: decide whether to continue
 
@@ -172,8 +172,8 @@ A feature that passes becomes a predictor module (`src/sce2g/predictors/partitio
 - `sce2g.store.Store`: `add_features`, `features`, `table`.
 - `sce2g.arc.integrate`, `sce2g._intervals.overlap_by_gene`.
 - This folder: `accuracy.py` (`held_out`, `BANDS`, `KEYS`), `common.py` (`DATASETS`, `CRISPR`,
-  `ROOT`), `megamap_features.py`, `encode_features.py`, `encode_tracks.py`; on other branches,
-  `seq_gene_features.py` (`abc/s5-seq`) and `responsiveness.py` (`abc/responsiveness`).
+  `ROOT`), `megamap_features.py`, `encode_features.py`, `encode_tracks.py`,
+  `seq_gene_features.py`; on another branch, `responsiveness.py` (`abc/responsiveness`).
 
 ## Verification
 
