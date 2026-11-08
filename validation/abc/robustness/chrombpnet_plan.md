@@ -97,3 +97,44 @@ attribution and no called hit) and add a control set with `element_is_covered` a
 The features need a ChromBPNet model of the cell type: ENCODE has them for many biosamples
 (K562, GM12878, HCT116, WTC11, Jurkat), and otherwise one would be trained on the sample's own
 ATAC pseudobulk (a GPU job).
+
+## Results (2026-11-08)
+
+Held-out AUPRC, models trained on Xu, ungated; Δ from the base set, * when the 95 % interval
+excludes 0. Tables: `$OUT/accuracy/v3_multiome+v3_attr+v3_attr_max+v3_motifs+v3_families+v3_cbp+v3_covered.tsv`
+and `$OUT/accuracy/pl_enc+enc_attr+enc_motifs+enc_families+enc_cbp+enc_covered.tsv`.
+
+| added | to v3 (0.630 / 0.608 / 0.587) | to `pl_enc` (0.683 / 0.655 / 0.649) |
+|---|---|---|
+| `element_attr_pos_sum` | -0.000 / +0.000 / -0.001* | -0.000 / +0.000 / -0.000 |
+| `element_attr_max` | +0.008* / +0.010* / +0.012* | |
+| motif counts | +0.000 / -0.001 / -0.004 | +0.001 / +0.002 / +0.003 |
+| families | +0.018* / +0.017* / +0.023* | +0.002 / +0.003 / +0.005 |
+| all (`cbp`) | +0.023* / +0.020* / +0.024* | +0.005 / +0.005 / +0.006 |
+| `element_is_covered` (control) | -0.001* / -0.000 / -0.001* | -0.000 / -0.000 / -0.000 |
+
+- **Primary criterion: not met.** On the ENCODE marks, `cbp` adds +0.005 / +0.005 / +0.006 with
+  intervals across 0 (Xu [-0.001, +0.012]).
+- On v3, without ChIP, `cbp` adds +0.02 on all three datasets, about 40 % of what the ENCODE marks
+  add (+0.053 / +0.047 / +0.062); the families carry most of it. Coverage alone adds nothing, so
+  the gain is not "the element is a bulk ATAC peak".
+- Expectations: `element_attr_pos_sum` was expected to be the best feature; it adds nothing over
+  ARC (its coefficient is about 0: the counts attribution restates accessibility). The largest
+  attribution adds +0.01. Coefficients on v3 (`v3_families`): GATA +0.18, CTCF -0.15, ETS +0.06,
+  KLF/SP +0.01, AP-1 -0.03; GATA and CTCF as expected, AP-1 not positive, KLF/SP not negative.
+- Mechanism: on v3 the gain is at 10-50 kb (+0.034 to +0.051 for `cbp`), as expected; false
+  positives in inactive elements at 70 % recall fall on Xu (236 -> 215) and Wang (263 -> 254), not
+  on IGVF (300 -> 300; 259 with the families only). On `pl_enc` the small gain is at 50 kb and
+  beyond, and inactive false positives fall only on Wang (224 -> 198).
+- Exploratory enrichment (step 2, evaluation labels): GATA hits in 75 % of functional against
+  57 % of other CRISPR elements (log2 odds +1.22 [0.88, 1.56]), CTCF depleted (-0.98 [-1.49,
+  -0.55]), KLF/SP enriched (+0.85), AP-1 neutral (-0.07); element AUROC of
+  `element_attr_pos_sum` 0.661 [0.628, 0.686], `element_attr_max` 0.645, motif hits 0.586.
+
+### Decision
+
+ChromBPNet's sequence features carry part of the element-activity information that the ENCODE
+marks carry, and little beyond it: they are worth +0.02 where there is no ChIP and +0.005 (n.s.)
+where there is. The validation screens and lines are not run, as the primary criterion failed. Not
+tested (post hoc, if wanted): `cbp` on top of v3 + `element_ctcf_motif_odds`, the reference-only
+predictor on `main`, which overlaps the CTCF family.
