@@ -163,3 +163,15 @@ model the CTCF family's coefficient falls to about 0 (+0.007 to +0.030; the moti
 -0.15), while GATA (+0.17) and the largest attribution (+0.48 to +0.55) keep theirs. The last set
 is 0.662 / 0.636 / 0.618 ungated and 0.657 / 0.629 / 0.550 with the gate (paper's v3: 0.626 /
 0.602 / 0.523), with no ChIP; it was chosen after seeing the results, so expect it to shrink.
+
+## Validation of the post hoc set (written 2026-11-08, before running it)
+
+Sets: `v3_multiome`, `ctcf_odds`, `v3_cbp` (v3 + ChromBPNet) and `ctcf_cbp_max` (v3 + CTCF motif +
+ChromBPNet + `element_attr_max`), paired differences from `v3_multiome`.
+- K562 screens of the validation file (`validation.py`, models fitted on all Xu chromosomes).
+- Lines (`celltypes.py`, K562-trained models on each line's own CRISPR pairs), with the features
+  computed from the line's own ChromBPNet model: the 2026 ATAC model of the line, the one with
+  more selected regions when there are two (GM12878); Jurkat has only a DNase model, which is used
+  and reported as such. WTC11 c5 and d0 share the WTC11 model.
+- Expectations: K562 screens and GM12878, HCT116 gain; WTC11 loses, as the CTCF motif did there
+  (-0.034 / -0.051). The lines have 7-40 positives, so only large changes are readable.
