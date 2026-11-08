@@ -46,6 +46,25 @@ already do?
      + all (`cbp`);
    - on the ENCODE marks: `pl_enc`, and the same four additions.
 
+### Motif families (fixed on reading the instances file, before any label)
+
+The bigBed (1,489,583 hits) names each hit by its MotifCompendium cluster (`<name>_<pos|neg>_<confidence>`),
+from the counts or the profile head. Hits are those of positive patterns (`_pos_`) from either head,
+without the non-canonical classes (`unvalidated`, `low-complexity`, `tandem-repeats`,
+`high-GC/AT`); a hit found by both heads at the same position and with the same cluster counts
+once. `element_n_motif_hits` counts them and `element_n_motifs` their distinct clusters. Families:
+
+| family | clusters |
+|---|---|
+| GATA | `GATA_pos_high` (the file has no separate GATA::TAL composite) |
+| AP-1 | `FOS-JUN_pos_high`, `AP1_pos_low`, `MAF-NFE_pos_high` |
+| CTCF | `CTCF_pos_high` |
+| ETS | `ELF-GABP_pos_high`, `ELF1::ELF1_pos_low`, `GABP::ETV-ETS_pos_high`, `ETV-ETS::AP1_pos_low` |
+| KLF/SP | `KLF-SP_pos_high`, `KLF-SP_pos_low`, `SP1_pos_high` |
+
+Negative patterns (`_neg_`, 248,000 hits: GATA, HIC, KLF, NFYB, SNAI-TCF-ZEB, FOS, REST, CTCF) are
+counted only in the exploratory enrichment of step 2.
+
 ## Expectations
 
 - `element_attr_pos_sum` beats `element_attr_max` and is the feature with the largest gain.
