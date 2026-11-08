@@ -1,0 +1,86 @@
+"""Toy tests of partition_benchmark.py and partition_features.py (validation/abc/robustness)."""
+
+import importlib.util
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+SCRIPTS = Path(__file__).parents[1] / "validation" / "abc" / "robustness"
+
+
+def _script(name):
+    os.environ.setdefault("USER", "ci")  # common.py, imported through accuracy.py, reads it
+    sys.path.insert(0, str(SCRIPTS))
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+pb = _script("partition_benchmark")
+pf = _script("partition_features")
+
+
+def toy_pairs(seed=0, n_elements=30):
+    rng = np.random.default_rng(seed)
+    rows = []
+    for e in range(n_elements):
+        for g in range(rng.integers(1, 5)):
+            rows.append(("chr1", 1000 * e, 1000 * e + 500, f"G{e}_{g}", rng.random() < 0.3))
+    pairs = pd.DataFrame(rows, columns=[*pb.ELEMENT, "gene_id", "Regulated"])
+    pairs["distance"] = rng.integers(0, 200_000, len(pairs))
+    pairs["score"] = rng.random(len(pairs))
+    pairs.loc[rng.random(len(pairs)) < 0.1, "score"] = 0.0
+    return pairs
+
+
+def test_recondition_matches_brute_force():
+    pairs = toy_pairs()
+    element = pairs.groupby(pb.ELEMENT).ngroup()
+    got = pb.recondition(pairs["score"], element)
+    for e in element.unique():
+        p = pairs["score"][element == e].to_numpy()
+        some = 1 - np.prod(1 - p)
+        expected = p / some if some > 0 else np.zeros_like(p)
+        np.testing.assert_allclose(got[element == e], expected)
+        assert np.all(got[element == e] <= 1 + 1e-12)
+
+
+def test_recondition_of_an_element_without_scores_is_zero():
+    got = pb.recondition(pd.Series([0.0, 0.0, 0.5]), pd.Series([0, 0, 1]))
+    np.testing.assert_array_equal(got, [0.0, 0.0, 1.0])
+
+
+def test_oracles_and_conditioning_match_brute_force():
+    pairs = toy_pairs(seed=1)
+    out = pb.variants(pairs, "score")
+    for i, row in pairs.iterrows():
+        same = (pairs[pb.ELEMENT] == row[pb.ELEMENT]).all(axis=1)
+        has_positive = pairs["Regulated"][same].any()
+        assert out.at[i, "is_conditioned"] == (has_positive and same.sum() >= 2)
+        gene = 0.0 if has_positive and not row["Regulated"] else row["score"]
+        assert out.at[i, "gene_oracle"] == gene
+        assert out.at[i, "element_oracle"] == (row["score"] if has_positive else 0.0)
+        assert out.at[i, "full"] == out.at[i, "conditioned"] == row["score"]
+
+
+def test_shares_of_an_element_sum_to_one_over_its_candidates():
+    rng = np.random.default_rng(2)
+    element = rng.integers(0, 20, 300)
+    values = rng.random(300)
+    candidate = rng.random(300) < 0.6
+    got = pf.shares(values, element, candidate)
+    assert np.all(got[~candidate] == 0)
+    for e in np.unique(element):
+        rows = (element == e) & candidate
+        if rows.any():
+            np.testing.assert_allclose(got[rows].sum(), 1.0)
+            np.testing.assert_allclose(got[rows], values[rows] / values[rows].sum())
+
+
+def test_shares_of_an_element_without_signal_are_zero():
+    got = pf.shares(np.array([0.0, 0.0, 2.0]), np.array([0, 0, 1]), np.array([True, True, False]))
+    np.testing.assert_array_equal(got, [0.0, 0.0, 0.0])

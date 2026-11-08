@@ -1,7 +1,8 @@
 # Regulation by partition in scE2G (plan)
 
-Status: plan only, nothing run. Every step runs on Sherlock, where the stores and the results of
-the earlier experiments are (`OUT=/scratch/$USER/sce2g/abc_robustness`, README.md).
+Status (2026-11-08): steps 0 and 1 run on slurm1, on the phase 2 power-law stores
+(`OUT=/scratch/$USER/sce2g/phase2/powerlaw`). The stop rule of step 0 triggered and step 1 failed
+its mechanism check; steps 2-5 are not run. Results at the end of this file.
 
 ## Context
 
@@ -187,3 +188,57 @@ A feature that passes becomes a predictor module (`src/sce2g/predictors/partitio
 - **Full:** `accuracy.py`, then `validation.py` and `celltypes.py`, with the sets `base` (v3),
   `+arc_share`, `+tier1`, `+tier2` and `+rbp`. The baseline must reproduce the earlier accuracy
   runs. Record the time and peak memory of the first run (`seff`) to size the next.
+
+## Results (2026-11-08)
+
+Held-out AUPRC (`accuracy.py`, models trained on Xu, ungated) on the 9,686 pairs; triples are
+Xu / Wang / IGVF. Tables: `$OUT/accuracy/v3_multiome+v3_atac+pl_all.{tsv,pairs.parquet,partition.tsv}`
+and `$OUT/accuracy/{v3_multiome+arc_share+abc_share+contact_share,pl_all+pl_all_arc_share}.tsv`.
+The baselines reproduce the earlier runs exactly (v3 0.630 / 0.608 / 0.587, `pl_all` 0.685 /
+0.659 / 0.652).
+
+### Step 0: the partition can add at most 0.02
+
+- The benchmark has 3,760 CRISPR elements; 411 have a positive. The paper's conditioned set
+  (a positive and at least two tested genes) is 228 elements, 1,043 pairs, 278 positives (the
+  paper: 231, 1,069, 292 on `combined_data.training_K562`). Only 765 of the 9,225 negatives are in
+  elements with a positive, 633 of them at 100 kb or more.
+
+| set | full | gene-choice oracle | element oracle | conditioned | reconditioned |
+|---|---|---|---|---|---|
+| v3_multiome | 0.630 / 0.608 / 0.587 | 0.646 / 0.627 / 0.606 | 0.849 / 0.834 / 0.828 | 0.795 / 0.787 / 0.772 | 0.842 / 0.843 / 0.833 |
+| v3_atac | 0.587 / 0.593 / 0.585 | 0.604 / 0.612 / 0.604 | 0.843 / 0.834 / 0.829 | 0.790 / 0.785 / 0.773 | 0.841 / 0.840 / 0.833 |
+| pl_all | 0.685 / 0.659 / 0.652 | 0.702 / 0.678 / 0.670 | 0.845 / 0.832 / 0.828 | 0.790 / 0.781 / 0.773 | 0.842 / 0.842 / 0.834 |
+
+- The gene-choice oracle is 0.015-0.019 above the full AUPRC (0.010-0.035 per band; at 100 kb
+  and beyond 0.322 -> 0.336 on Xu): below the stop rule's 0.05. The element oracle is 0.18-0.24
+  above: the error is which elements are functional, not which of their genes they regulate.
+- On the paper's conditioned metric v3 already scores 0.77-0.80, and reconditioning alone (no new
+  feature) raises it to 0.83-0.84, next to the paper's 0.87 for ENCODE-rE2G-extended; the metric
+  favours a partition by construction. The paper's file differs, so the numbers are close but not
+  comparable.
+- Step 5 competition features (step 0.3) were already null: `z_rr` +0.005 / +0.007 / -0.002,
+  `zgap` -0.001 / 0.000 / 0.000, `otherprom` -0.002 / -0.002 / -0.002, all intervals across 0.
+
+### Step 1: share features
+
+Candidates: expressed genes (TPM >= 1) with a TSS within 500 kb (11 % of the store pairs, median
+6 per element). `partition_features.py` added table `partition` to the three power-law stores
+(`Store.remove_features("partition")` removes it).
+
+| added to | arc_share | abc_share | contact_share (control) |
+|---|---|---|---|
+| v3_multiome | +0.007* / +0.006 / -0.004 | +0.007* / +0.005 / -0.005 | +0.010* / +0.009* / -0.004 |
+| pl_all | +0.002 / +0.001 / -0.005 | | |
+
+\* 95 % interval above 0. The control, a distance share without anything gene-specific, does
+best, and the gains are at 10-50 kb (+0.012 to +0.020); at 100 kb and beyond IGVF loses 0.04 with
+every share. This fails the mechanism criterion set above.
+
+### Decision
+
+Stop. A partition cannot reach 0.70 (ceiling +0.02), the shares that use gene-specific evidence
+add nothing over the distance-share control, and the gain disappears on top of `pl_all`. Step 2
+(promoter attractiveness) is not run: promoter CpG / GC lost 0.003 (E16) and the paper's own
+ablation puts promoter features at 0.02 on SPIE-seq. The direction that the oracles point to is
+element functionality (element oracle +0.2).

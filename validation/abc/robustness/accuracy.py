@@ -15,7 +15,8 @@ held-out scores on the paper's 9,686 CRISPR pairs (evaluate.crispr_scores and be
 reported per dataset, overall and per distance band of the CRISPR element from the TSS (BANDS),
 without and with the TPM >= 1 gate of the multiome models, with paired differences from the first
 set. Stores: OUT/DATASET/store (feature stores of the paper-peak runs; extra columns are tables
-added with Store.add_features). Writes OUT/accuracy/<names>[.train_DATASET][.bands_split].tsv.
+added with Store.add_features). Writes OUT/accuracy/<names>[.train_DATASET][.bands_split].tsv, and
+the CRISPR pairs with their held-out scores as .pairs.parquet (`store`: the dataset scored).
 """
 
 import sys
@@ -97,7 +98,8 @@ def main(out, *sets):
             if frames[dataset] is None:
                 tss = (pairs["startTSS"] + pairs["endTSS"]) / 2
                 distance = ((pairs["chromStart"] + pairs["chromEnd"]) / 2 - tss).abs()
-                frames[dataset] = pairs[["Regulated"]].assign(distance=distance)
+                identity = ["chrom", "chromStart", "chromEnd", "gene_id", "Regulated"]
+                frames[dataset] = pairs[identity].assign(distance=distance)
             frames[dataset][name] = pairs["score"]
             frames[dataset][f"{name} gated"] = pairs["gated"]
     rows = []
@@ -118,6 +120,10 @@ def main(out, *sets):
     stem = "+".join(feature_sets) + ("" if trained_on == TRAIN else f".train_{trained_on}")
     stem += "" if options["bands"] == "all" else f".bands_{options['bands']}"
     table.to_csv(folder / f"{stem}.tsv", sep="\t", index=False)
+    scored = pd.concat(
+        {dataset: frame.fillna(0) for dataset, frame in frames.items()}, names=["store"]
+    )
+    scored.reset_index().to_parquet(folder / f"{stem}.pairs.parquet")
     pd.set_option("display.width", 250)
     columns = ["dataset", "gate", "band", "score", "AUPRC", "AUPRC_low", "AUPRC_high",
                "delta_AUPRC", "delta_AUPRC_low", "delta_AUPRC_high", "precision"]  # fmt: skip
