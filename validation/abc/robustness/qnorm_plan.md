@@ -22,3 +22,25 @@ K562 the map should matter little (K562 onto K562); a cost, if any, should show 
 on those least like K562 (WTC11, GM12878). The lines have 7-40 positives, so only large changes are
 readable. The score map (`e2g_score_qnorm`) is monotone within a sample and cannot change AUPRC;
 its effect is on which links a fixed threshold calls, measured separately if wanted.
+
+## Results (2026-11-08)
+
+Δ = without the map minus with it, models refitted on each, * when the 95 % interval excludes 0.
+Tables: `$OUT/accuracy/{v3_multiome+v3_noq,v3_atac+v3_atac_noq}.tsv`, the same under
+`accuracy/validation/` and `celltypes/`.
+
+| | v3 multiome | v3 scATAC |
+|---|---|---|
+| K562 held out, Xu / Wang / IGVF | -0.003 / +0.005* / -0.001 | -0.001 / +0.006* / -0.001 |
+| K562 validation screens | -0.012 / -0.008 / -0.008 | -0.007 / -0.005 / -0.010 |
+| GM12878 (18 positives) | +0.003 (0.534 → 0.536) | +0.008 (0.536 → 0.544) |
+| HCT116 (36) | +0.023 (0.348 → 0.372) | +0.010 (0.337 → 0.347) |
+| WTC11 c5 / d0 (40) | -0.009 / -0.003 | -0.008 / -0.006 |
+| Jurkat (7) | -0.046 | -0.119 |
+
+Every validation and line difference has an interval across 0. The map costs nothing measurable,
+in K562 or on the other cell types, and gains nothing measurable either: within a sample it keeps
+the order of the elements and ABC divides by the gene's sum, and the remaining change of shape
+barely moves the ranking. The lines rule out only large effects (about ±0.04). Decision: keep it,
+since the v3 models and the ABC thresholds assume it and removing it gains nothing. Not measured:
+the score map (`e2g_score_qnorm`), which decides how many links a fixed threshold calls per cell type.
