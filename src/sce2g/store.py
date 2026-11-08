@@ -13,12 +13,17 @@ A store is a results folder (see :mod:`sce2g.outputs`) with:
   parameters of each predictor (or the source file and checksum of each added table).
 
 Columns are recomputed only when missing or when their predictor's version or parameters change.
+Files are written under a temporary name and renamed into place, and changes to
+``provenance.json`` hold an exclusive lock on ``.lock``, so several processes can read and add
+features to one store at once (the lock needs a file system with ``flock``).
 """
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
+import os
 import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -50,33 +55,34 @@ class Store:
         removed (with a warning for added tables, which are not recomputed).
         """
         store = cls(root)
-        if (store.root / "provenance.json").exists():
-            added = list(store.provenance.get("added", {}))
-            if added:
-                warnings.warn(
-                    f"{root}: removing the added tables {added}; add them again", stacklevel=2
-                )
-            for path in (store.root / "features").glob("*.parquet"):
-                path.unlink()
         (store.root / "features").mkdir(parents=True, exist_ok=True)
         pairs = outputs.pairs(inputs.pairs.reset_index(drop=True))
-        pairs.to_parquet(store.root / "pairs.parquet", compression="zstd")
-        for name in TABLES:
-            table = getattr(inputs, name)
-            path = store.root / f"{name}.parquet"
-            if table is None:
-                path.unlink(missing_ok=True)
-                continue
-            if name == "kendall":
-                table = table[KENDALL]
-            table.reset_index(drop=True).to_parquet(path, compression="zstd")
-        provenance = {
-            "sce2g": sce2g.__version__,
-            "source": dict(source),
-            "chrom_sizes": dict(inputs.chrom_sizes or {}),
-            "features": {},
-        }
-        store._write_provenance(provenance)
+        with store._lock():
+            if (store.root / "provenance.json").exists():
+                added = list(store.provenance.get("added", {}))
+                if added:
+                    warnings.warn(
+                        f"{root}: removing the added tables {added}; add them again", stacklevel=2
+                    )
+                for path in (store.root / "features").glob("*.parquet"):
+                    path.unlink()
+            _write_parquet(pairs, store.root / "pairs.parquet")
+            for name in TABLES:
+                table = getattr(inputs, name)
+                path = store.root / f"{name}.parquet"
+                if table is None:
+                    path.unlink(missing_ok=True)
+                    continue
+                if name == "kendall":
+                    table = table[KENDALL]
+                _write_parquet(table.reset_index(drop=True), path)
+            provenance = {
+                "sce2g": sce2g.__version__,
+                "source": dict(source),
+                "chrom_sizes": dict(inputs.chrom_sizes or {}),
+                "features": {},
+            }
+            store._write_provenance(provenance)
         store._inputs = predictors.Inputs(**{**inputs.__dict__, "pairs": pairs})
         return store
 
@@ -126,10 +132,13 @@ class Store:
                 table = module.compute(self._inputs_for(module, params), **used)
             elif not path.exists() or cached is None or {k: cached.get(k) for k in entry} != entry:
                 table = module.compute(self._inputs_for(module, params), **used)
-                table.to_parquet(path, compression="zstd")
-                provenance = self.provenance  # used columns may have just been recorded
-                provenance["features"][name] = {**entry, "columns": list(table.columns)}
-                self._write_provenance(provenance)
+                with self._lock():
+                    _write_parquet(table, path)
+                    provenance = (
+                        self.provenance
+                    )  # used columns, or another process, may have written
+                    provenance["features"][name] = {**entry, "columns": list(table.columns)}
+                    self._write_provenance(provenance)
             else:
                 table = pd.read_parquet(path)
             for column in wanted:
@@ -220,25 +229,27 @@ class Store:
         for column, value in fills.items():
             if value is not None:
                 values[column] = values[column].fillna(value)
-        provenance = self.provenance
-        if name in provenance.get("added", {}):
-            warnings.warn(f"replacing the added table {name!r}", stacklevel=2)
-        values.to_parquet(self.root / "features" / f"added_{name}.parquet", compression="zstd")
         entry = {"key": kind, "columns": columns, "aggregate": how, "fill": fills}
         if source is not None:
             entry |= {"source": str(source), "sha256": _sha256(source)}
-        provenance.setdefault("added", {})[name] = entry
-        self._write_provenance(provenance)
+        with self._lock():
+            provenance = self.provenance
+            if name in provenance.get("added", {}):
+                warnings.warn(f"replacing the added table {name!r}", stacklevel=2)
+            _write_parquet(values, self.root / "features" / f"added_{name}.parquet")
+            provenance.setdefault("added", {})[name] = entry
+            self._write_provenance(provenance)
         return columns
 
     def remove_features(self, name: str) -> None:
         """Remove a table added with :meth:`add_features`."""
-        provenance = self.provenance
-        if name not in provenance.get("added", {}):
-            raise KeyError(f"no added table {name!r}")
-        (self.root / "features" / f"added_{name}.parquet").unlink(missing_ok=True)
-        del provenance["added"][name]
-        self._write_provenance(provenance)
+        with self._lock():
+            provenance = self.provenance
+            if name not in provenance.get("added", {}):
+                raise KeyError(f"no added table {name!r}")
+            (self.root / "features" / f"added_{name}.parquet").unlink(missing_ok=True)
+            del provenance["added"][name]
+            self._write_provenance(provenance)
 
     def n_pairs(self) -> int:
         """Number of pairs."""
@@ -247,9 +258,28 @@ class Store:
         return pq.ParquetFile(self.root / "pairs.parquet").metadata.num_rows
 
     def _write_provenance(self, provenance: dict) -> None:
-        (self.root / "provenance.json").write_text(
-            json.dumps(provenance, indent=1, default=str) + "\n"
-        )
+        path = self.root / "provenance.json"
+        temporary = _temporary(path)
+        temporary.write_text(json.dumps(provenance, indent=1, default=str) + "\n")
+        os.replace(temporary, path)
+
+    def _lock(self):
+        """The store's lock file, held exclusively until it is closed."""
+        lock = open(self.root / ".lock", "a")  # noqa: SIM115 (closed by the caller's with)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return lock
+
+
+def _temporary(path: Path) -> Path:
+    """A temporary name next to ``path``, unique to this process."""
+    return path.with_name(f".{path.name}.{os.getpid()}.tmp")
+
+
+def _write_parquet(table: pd.DataFrame, path: Path) -> None:
+    """Write ``table`` to ``path`` under a temporary name, then rename it into place."""
+    temporary = _temporary(path)
+    table.to_parquet(temporary, compression="zstd")
+    os.replace(temporary, path)
 
 
 def _overlap_values(pairs, table, columns, how, *, by_gene) -> pd.DataFrame:

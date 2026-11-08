@@ -163,3 +163,28 @@ def test_duplicate_gene_ids_are_rejected_and_tables_can_be_removed(tmp_path):
     assert "once" not in store.provenance["added"]
     with pytest.raises(ValueError, match="no predictor or added table"):
         store.features(["x"])
+
+
+def _add_table(root, i):
+    from tests.test_predictors import toy_inputs
+
+    pairs = toy_inputs().pairs
+    table = pairs[["chr", "start", "end", GENE]].assign(**{f"score_{i}": float(i)})
+    Store(root).add_features(table, f"table_{i}", aggregate="max")
+
+
+@pytest.mark.filterwarnings("ignore:replacing the added table")
+def test_concurrent_add_features_keep_every_table(tmp_path):
+    import multiprocessing
+
+    root = tmp_path / "s"
+    Store.create(root, toy_inputs(), {})
+    n = 8
+    with multiprocessing.get_context("fork").Pool(n) as pool:
+        pool.starmap(_add_table, [(root, i) for i in range(n)] * 3)
+    store = Store(root)
+    assert sorted(store.provenance["added"]) == sorted(f"table_{i}" for i in range(n))
+    out = store.features([f"score_{i}" for i in range(n)])
+    for i in range(n):
+        assert out[f"score_{i}"].tolist() == [float(i)] * 3
+    assert not list(root.rglob("*.tmp"))

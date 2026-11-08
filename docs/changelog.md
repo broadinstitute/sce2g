@@ -9,6 +9,8 @@ lists every change for users of legacy scE2G and ABC.
   (`hg38/genome.fa` in the reference directory); {doc}`predictors`.
 - {mod}`sce2g.encode`: ENCODE histone marks, CTCF and EP300 of a store's elements, streamed
   from the portal and added as precomputed scores with the H3K27ac ABC; {doc}`predictors`.
+- Feature stores write their files under a temporary name and rename them into place, and lock
+  `provenance.json` while changing it, so several processes can add features to one store at once.
 - snake_case names everywhere: columns (one name per quantity, e.g. `gene_id`, `element_class`,
   `abc_score`, `n_tss_between`, `e2g_score_qnorm`), files, config keys and sample-table columns.
   {mod}`sce2g.legacy` maps the legacy names and converts legacy tables and model directories.
