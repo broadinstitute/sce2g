@@ -175,3 +175,24 @@ ChromBPNet + `element_attr_max`), paired differences from `v3_multiome`.
   and reported as such. WTC11 c5 and d0 share the WTC11 model.
 - Expectations: K562 screens and GM12878, HCT116 gain; WTC11 loses, as the CTCF motif did there
   (-0.034 / -0.051). The lines have 7-40 positives, so only large changes are readable.
+
+## Cell-type lineage motifs instead of K562's families (written 2026-11-08, before computing them)
+
+The families above are K562's: GATA, the largest family weight, is erythroid and absent from the
+GM12878 and HCT116 hits, so a K562-trained weight on it cannot transfer. Replacement, the same in
+every cell type and chosen without CRISPR labels (`lineage_motifs.py`):
+
+- For cell type c (K562, GM12878, HCT116, WTC11, Jurkat; each its ChromBPNet model's instances) and
+  positive canonical cluster m, the share s(c, m) of c's hits (positive patterns, non-canonical
+  classes dropped, a hit of both heads counted once), and its enrichment
+  r(c, m) = (s(c, m) + 1e-4) / (mean of s(c', m) over the four other cell types + 1e-4).
+- c's lineage clusters: r(c, m) >= 3 and s(c, m) >= 0.005. CTCF is never one (it is a feature of
+  its own). The lists are reported before any accuracy run.
+- Features (table `chrombpnet_lineage`): `element_n_lineage_hits`, the hits of c's lineage
+  clusters in the element, and `element_is_lineage`.
+- Sets, against v3 and v3 + CTCF motif: `lin` = attribution (`element_attr_pos_sum`,
+  `element_attr_max`), motif counts, `element_is_ctcf` and the two lineage columns, in place of the
+  five K562 families. Scored on K562 held out, the K562 validation screens and the lines, next to
+  the pre-registered `ctcf_cbp_max`.
+- Expectation: in K562 about the same as the families (the lineage clusters should include GATA);
+  on the lines better than the K562 families.
