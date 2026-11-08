@@ -152,14 +152,14 @@ def test_lineage_table_calls_enriched_clusters_but_never_ctcf():
     table = lm.lineage_table({
         "A": hits({"GATA_pos_high": 300, "CTCF_pos_high": 400, "KLF-SP_pos_high": 300}),
         "B": hits({"IRF_pos_high": 200, "CTCF_pos_high": 100, "KLF-SP_pos_high": 700}),
-        "C": hits({"TEAD_pos_high": 1, "CTCF_pos_high": 49, "KLF-SP_pos_high": 950}),
+        "C": hits({"TEAD_pos_high": 1, "CTCF_pos_high": 49, "KLF-SP_pos_high": 900, "CTCF_pos_low": 50}),
     })  # fmt: skip
     t = table.set_index(["cell_type", "cluster"])
     assert np.isclose(t.loc[("A", "GATA_pos_high"), "share"], 0.3)
-    others = (0.1 + 0.049) / 2  # CTCF in B and C
+    others = (0.1 + 0.049) / 2  # CTCF_pos_high in B and C
     assert np.isclose(t.loc[("A", "CTCF_pos_high"), "enrichment"], (0.4 + 1e-4) / (others + 1e-4))
     lineage = table[table["is_lineage"]].groupby("cell_type")["cluster"].apply(set).to_dict()
-    # CTCF is enriched in A but never lineage; TEAD in C is below the share floor
+    # CTCF clusters are never lineage (enriched in A, CTCF_pos_low in C); TEAD is below the floor
     assert lineage == {"A": {"GATA_pos_high"}, "B": {"IRF_pos_high"}}
 
 

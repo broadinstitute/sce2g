@@ -196,3 +196,17 @@ every cell type and chosen without CRISPR labels (`lineage_motifs.py`):
   the pre-registered `ctcf_cbp_max`.
 - Expectation: in K562 about the same as the families (the lineage clusters should include GATA);
   on the lines better than the K562 families.
+
+### The lineage clusters (computed 2026-11-08, before any accuracy run)
+
+`/scratch/$USER/sce2g/chrombpnet/lineage_motifs.tsv`; share of the cell type's hits and enrichment:
+
+- K562: ARNTL (an E-box cluster; 0.193, x1931), HIC (0.052), MAF-NFE (0.014, x145), GATA (0.120, x15), YY, ATF.
+- GM12878: REL, RELB, IKZF1, POU2F1, EBF, IKZF, IRF::IRF (0.082, x47), ELF-GABP (0.412, x5.6), JUND, ATF.
+- HCT116: CAMTA-DNTTIP, ZBTB7A (0.084), NFI, FOS-JUN (0.112, x4.4).
+- WTC11: ZIC, SOX, NANOG-POU, POU, RFX, SIX, TEAD, TFAP, ZBTB, BHLH-HEY.
+- Jurkat (DNase model): TCF-TFAP (0.106, x1057), CAMTA2, ZNF606, RUNX2::TCF, ETV::ETV, TCF, CBFB, CBFB-RUNX (0.275, x8).
+
+Each is the cell type's known lineage program (erythroid, B cell, epithelial AP-1, pluripotency,
+T cell). The first run let `CTCF_pos_low` into HCT116's list; the rule excludes every CTCF cluster,
+as written above, and the table was recomputed.

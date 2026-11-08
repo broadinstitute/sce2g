@@ -6,7 +6,7 @@ python lineage_motifs.py add STORE INSTANCES LINEAGE_TSV CELL
 `table`: for each cell type c (INSTANCES, its ChromBPNet motif instances bigBed) and positive
 canonical cluster m (chrombpnet_features.positive_hits), the share s(c, m) of c's hits and the
 enrichment r(c, m) = (s(c, m) + 1e-4) / (mean of s(c', m) over the other cell types + 1e-4).
-Lineage clusters: r >= 3 and s >= 0.005, never CTCF. Writes OUT_TSV (cell_type, cluster, share,
+Lineage clusters: r >= 3 and s >= 0.005, never a CTCF cluster. Writes OUT_TSV (cell_type, cluster, share,
 enrichment, is_lineage) and prints each cell type's lineage clusters.
 
 `add`: adds table `chrombpnet_lineage` to STORE, keyed by element: element_n_lineage_hits, the hits
@@ -23,7 +23,7 @@ from sce2g.abc import _intervals
 from sce2g.store import Store
 
 RATIO, MIN_SHARE, PSEUDOCOUNT = 3.0, 0.005, 1e-4
-NEVER = ("CTCF_pos_high",)
+NEVER = "CTCF"  # no CTCF cluster is a lineage cluster
 
 
 def lineage_table(hits: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -34,7 +34,11 @@ def lineage_table(hits: dict[str, pd.DataFrame]) -> pd.DataFrame:
     for cell in shares:
         others = shares.drop(columns=cell).mean(axis=1)
         enrichment = (shares[cell] + PSEUDOCOUNT) / (others + PSEUDOCOUNT)
-        lineage = (enrichment >= RATIO) & (shares[cell] >= MIN_SHARE) & ~shares.index.isin(NEVER)
+        lineage = (
+            (enrichment >= RATIO)
+            & (shares[cell] >= MIN_SHARE)
+            & ~shares.index.str.startswith(NEVER)
+        )
         rows.append(pd.DataFrame({
             "cell_type": cell, "cluster": shares.index, "share": shares[cell].to_numpy(),
             "enrichment": enrichment.to_numpy(), "is_lineage": lineage.to_numpy(),
