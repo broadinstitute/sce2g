@@ -241,6 +241,52 @@ Candidates: expressed genes (TPM >= 1) with a TSS within 500 kb (11 % of the sto
 best, and the gains are at 10-50 kb (+0.012 to +0.020); at 100 kb and beyond IGVF loses 0.04 with
 every share. This fails the mechanism criterion set above.
 
+### Gene-choice diagnostic
+
+`gene_choice.py` (K562 Xu stores of phase 2: power law, megamap and K562 Hi-C;
+`$OUT/accuracy/v3_multiome+v3_atac+pl_all.gene_choice.tsv`). Within-element AUROC: over the
+(positive, negative) pairs of different genes of one CRISPR element, the share where the positive
+has the better value (ties 1/2; lower is better for distance and the `n_*_between` counts),
+pooled over elements, with 95 % intervals from 1000 bootstrap samples of the elements; top-1 is
+the share of positives among an element's best-valued genes. Subsets: the 228 conditioned elements
+(278 positives, 959 comparisons); the 42 of them with a positive at 100 kb or more (those
+positives only, 181 comparisons); the 36 elements where a negative outscores a positive under the
+held-out v3 scores (53 positives, 338 comparisons). Signals are read as the models read them
+(aggregate of the overlapping store pairs, the feature's fill without one); `distance` is the
+CRISPR element-TSS distance. `kendall_zf_far_cis` equals `kendall_z_far_cis` (the predictor's
+default floor) and is left out. \* / - : the paired difference from `distance` has its 95 %
+interval above / below 0.
+
+| signal | conditioned | >= 100 kb | beaten | top-1 (cond. / >= 100 kb / beaten) |
+|---|---|---|---|---|
+| `distance` | 0.89 [0.84, 0.93] | 0.52 [0.43, 0.64] | 0.73 [0.66, 0.81] | 0.89 / 0.50 / 0.56 |
+| `v3_multiome` | 0.87 [0.83, 0.90] | 0.59 [0.44, 0.69] | 0.68 [0.56, 0.75] | 0.85 / 0.60 / 0.28 |
+| `pl_all` | 0.86 [0.82, 0.90] | 0.57 [0.45, 0.68] | 0.68 [0.58, 0.75] | 0.85 / 0.60 / 0.33 |
+| `n_tss_between` | 0.86 [0.82, 0.90]- | 0.54 [0.45, 0.66] | 0.72 [0.65, 0.79] | 0.82 / 0.56 / 0.46 |
+| `n_expressed_tss_between` | 0.86 [0.82, 0.91]- | 0.54 [0.45, 0.66] | 0.72 [0.65, 0.80] | 0.84 / 0.57 / 0.53 |
+| `n_elements_between` | 0.85 [0.81, 0.90]- | 0.46 [0.35, 0.56]- | 0.70 [0.63, 0.78] | 0.82 / 0.41 / 0.50 |
+| `abc_score` | 0.85 [0.79, 0.90]- | 0.46 [0.37, 0.59] | 0.67 [0.58, 0.76]- | 0.84 / 0.48 / 0.44 |
+| `arc_e2g_score` | 0.86 [0.83, 0.90] | 0.58 [0.48, 0.67] | 0.71 [0.63, 0.78] | 0.86 / 0.55 / 0.50 |
+| `kendall` | 0.64 [0.58, 0.69]- | 0.67 [0.53, 0.75] | 0.51 [0.36, 0.62]- | 0.58 / 0.57 / 0.25 |
+| `kendall_z_trans` | 0.63 [0.57, 0.68]- | 0.65 [0.51, 0.74] | 0.52 [0.37, 0.62]- | 0.53 / 0.57 / 0.25 |
+| `kendall_z_far_cis` | 0.61 [0.56, 0.67]- | 0.64 [0.50, 0.74] | 0.49 [0.34, 0.60]- | 0.55 / 0.57 / 0.22 |
+| `rna_tpm` | 0.46 [0.40, 0.52]- | 0.44 [0.31, 0.54] | 0.50 [0.41, 0.63]- | 0.30 / 0.31 / 0.17 |
+| `promoter_atac_rpkm_quantile` | 0.40 [0.32, 0.48]- | 0.55 [0.32, 0.71] | 0.47 [0.28, 0.61]- | 0.29 / 0.31 / 0.17 |
+| `gene_nearest_tss_distance` | 0.61 [0.55, 0.66]- | 0.58 [0.51, 0.70] | 0.53 [0.41, 0.61]- | 0.52 / 0.60 / 0.22 |
+| `megamap_contact` | 0.86 [0.82, 0.91]- | 0.52 [0.41, 0.63] | 0.70 [0.62, 0.78] | 0.85 / 0.45 / 0.42 |
+| `megamap_abc` | 0.87 [0.82, 0.91] | 0.55 [0.45, 0.69] | 0.70 [0.62, 0.79] | 0.86 / 0.60 / 0.50 |
+| `k562_hic_contact` | 0.86 [0.79, 0.91]- | 0.49 [0.39, 0.66] | 0.69 [0.60, 0.81] | 0.87 / 0.57 / 0.53 |
+| `k562_hic_abc` | 0.86 [0.80, 0.91] | 0.50 [0.39, 0.68] | 0.70 [0.60, 0.82] | 0.86 / 0.60 / 0.53 |
+
+No signal ranks the right gene above distance does: overall, distance (0.89) is the best and most
+signals are significantly worse; at 100 kb and beyond, where distance is at chance (0.52), the
+Kendall correlation is highest (0.67, difference +0.14 [-0.05, +0.27]) but no interval clears
+distance's; in the beaten elements nothing beats distance (0.73) and the Kendall signals are at
+chance (0.49-0.52), with Hi-C contact (megamap or K562) no better than distance anywhere. (The
+beaten elements are selected by v3's errors, which biases signals correlated with v3 down.) So
+the +0.08 ceiling needs a new gene-specific signal; an allocation (softmax, optimal transport,
+diffusion) over the present ones has nothing to redistribute by.
+
 ### Decision
 
 The ceiling of a perfect choice of gene (+0.08) is above the stop rule, but the share features

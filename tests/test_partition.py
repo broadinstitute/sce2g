@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 SCRIPTS = Path(__file__).parents[1] / "validation" / "abc" / "robustness"
 
@@ -87,3 +88,66 @@ def test_shares_of_an_element_sum_to_one_over_its_candidates():
 def test_shares_of_an_element_without_signal_are_zero():
     got = pf.shares(np.array([0.0, 0.0, 2.0]), np.array([0, 0, 1]), np.array([True, True, False]))
     np.testing.assert_array_equal(got, [0.0, 0.0, 0.0])
+
+
+gc = _script("gene_choice")
+
+
+def toy_elements(seed=3, n_elements=25):
+    rng = np.random.default_rng(seed)
+    rows = []
+    for e in range(n_elements):
+        n = rng.integers(2, 6)
+        y = rng.random(n) < 0.35
+        y[0] = True  # every element has a positive
+        for g in range(n):
+            rows.append(("chr1", 1000 * e, 1000 * e + 500, f"G{e}_{g % 4}", y[g]))
+    pairs = pd.DataFrame(rows, columns=[*gc.ELEMENT, "gene_id", "Regulated"])
+    pairs["element"] = pairs.groupby(gc.ELEMENT).ngroup()
+    pairs["distance"] = rng.integers(0, 5, len(pairs)) * 1000.0  # ties
+    pairs["kendall"] = rng.integers(0, 4, len(pairs)) / 4  # ties
+    return pairs
+
+
+def brute_auroc(pairs, signal, lower):
+    wins = n = 0
+    for _, part in pairs.groupby("element"):
+        for _, p in part[part["Regulated"]].iterrows():
+            for _, q in part[~part["Regulated"]].iterrows():
+                if p["gene_id"] == q["gene_id"]:
+                    continue
+                a, b = (-p[signal], -q[signal]) if lower else (p[signal], q[signal])
+                wins += 1.0 if a > b else 0.5 if a == b else 0.0
+                n += 1
+    return wins / n
+
+
+def brute_top1(pairs, signal, lower):
+    shares = []
+    for _, part in pairs.groupby("element"):
+        value = -part[signal] if lower else part[signal]
+        shares.append(part["Regulated"][value == value.max()].mean())
+    return np.mean(shares)
+
+
+def test_gene_choice_auroc_and_top1_match_brute_force():
+    pairs = toy_elements()
+    out = gc.table(pairs, ["distance", "kendall"]).set_index("signal")
+    for signal, lower in (("distance", True), ("kendall", False)):
+        assert out.at[signal, "auroc"] == pytest.approx(brute_auroc(pairs, signal, lower))
+        assert out.at[signal, "top1"] == pytest.approx(brute_top1(pairs, signal, lower))
+        assert (
+            out.at[signal, "auroc_low"] <= out.at[signal, "auroc"] <= out.at[signal, "auroc_high"]
+        )
+    assert out.at["distance", "delta_distance"] == 0.0
+
+
+def test_gene_choice_lower_is_better_and_ties_count_half():
+    pairs = pd.DataFrame(
+        {"chrom": "chr1", "chromStart": 0, "chromEnd": 10, "gene_id": ["A", "B", "C"],
+         "Regulated": [True, False, False], "distance": [10.0, 20.0, 10.0]}
+    )  # fmt: skip
+    pairs["element"] = 0
+    out = gc.table(pairs, ["distance"])
+    assert out["auroc"].item() == pytest.approx(0.75)  # beats B, ties C
+    assert out["top1"].item() == pytest.approx(0.5)  # tied first with C
