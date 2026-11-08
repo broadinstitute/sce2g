@@ -64,6 +64,9 @@ def test_oracles_and_conditioning_match_brute_force():
         gene = 0.0 if has_positive and not row["Regulated"] else row["score"]
         assert out.at[i, "gene_oracle"] == gene
         assert out.at[i, "element_oracle"] == (row["score"] if has_positive else 0.0)
+        best = pairs["score"][same].max()
+        choice = (best if row["Regulated"] else 0.0) if has_positive else row["score"]
+        assert out.at[i, "choice_oracle"] == choice
         assert out.at[i, "full"] == out.at[i, "conditioned"] == row["score"]
 
 

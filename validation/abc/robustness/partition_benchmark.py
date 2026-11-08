@@ -7,8 +7,9 @@ score columns (default: every feature set, without and with the gate). Elements 
 elements (chrom, chromStart, chromEnd). Per scored dataset (`store`), distance band (accuracy.BANDS)
 and score, the AUPRC of:
 - `full`: all pairs;
-- `gene_oracle`: the negatives of elements with a positive set to 0 (the ceiling of choosing the
-  right genes of the functional elements);
+- `gene_oracle`: the negatives of elements with a positive set to 0;
+- `choice_oracle`: also the positives of those elements given their element's best score (the
+  ceiling of choosing the right genes of the functional elements);
 - `element_oracle`: the pairs of elements without a positive set to 0 (the ceiling of knowing which
   elements are functional);
 - `conditioned` and `reconditioned`: the pairs of elements with a positive and at least two tested
@@ -38,16 +39,18 @@ def recondition(scores: pd.Series, element: pd.Series) -> np.ndarray:
 
 
 def variants(pairs: pd.DataFrame, score: str) -> pd.DataFrame:
-    """The pairs with the five scores of the module docstring, and `is_conditioned`."""
+    """The pairs with the six scores of the module docstring, and `is_conditioned`."""
     element = pairs.groupby(ELEMENT).ngroup()
     y = pairs["Regulated"].astype(bool)
     has_positive = y.groupby(element).transform("any")
     n_genes = element.map(element.value_counts())
     s = pairs[score].fillna(0)
+    best = s.groupby(element).transform("max")
     out = pairs[["Regulated", "distance"]].copy()
     out["is_conditioned"] = has_positive & (n_genes >= 2)
     out["full"] = s
     out["gene_oracle"] = s.where(~has_positive | y, 0.0)
+    out["choice_oracle"] = out["gene_oracle"].where(~(has_positive & y), best)
     out["element_oracle"] = s.where(has_positive, 0.0)
     out["conditioned"] = s
     out["reconditioned"] = recondition(s, element)
@@ -68,7 +71,11 @@ def main(path, *scores):
                 for band, (lo, hi) in BANDS.items()
             ]
             for band, sub in bands:
-                parts = [evaluate.benchmark(sub, ["full", "gene_oracle", "element_oracle"])]
+                parts = [
+                    evaluate.benchmark(
+                        sub, ["full", "gene_oracle", "choice_oracle", "element_oracle"]
+                    )
+                ]
                 cond = sub[sub["is_conditioned"]]
                 if cond["Regulated"].nunique() == 2:  # both outcomes
                     parts.append(evaluate.benchmark(cond, ["conditioned", "reconditioned"]))
@@ -80,7 +87,7 @@ def main(path, *scores):
     wide = table.pivot_table(
         index=["store", "score", "band"], columns="variant", values="AUPRC", sort=False
     )
-    wide["gene_gain"] = wide["gene_oracle"] - wide["full"]
+    wide["choice_gain"] = wide["choice_oracle"] - wide["full"]
     pd.set_option("display.width", 250)
     print(wide.round(4).to_string())
 
