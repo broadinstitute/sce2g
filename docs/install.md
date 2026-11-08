@@ -45,6 +45,7 @@ the files below into that directory. "Legacy" is the
 | `hg38/genes.bed.gz` | gene bodies (BED with Ensembl IDs and gene types) | scE2G `resources/genome_annotations/CollapsedGeneBounds.hg38.intGENCODEv43.bed`, gzipped |
 | `hg38/tss500bp.bed.gz` | TSS ± 250 bp | scE2G `resources/genome_annotations/CollapsedGeneBounds.hg38.intGENCODEv43.TSS500bp.bed`, gzipped |
 | `hg38/exclusion_list.bed.gz` | regions excluded from candidate elements | legacy `reference/hg38/GRCh38_unified_blacklist.bed`, gzipped |
+| `hg38/genome.fa` | genome sequence with its index `genome.fa.fai` (`samtools faidx`), for the `ctcf_motif` predictor | the GRCh38 no-alt analysis set of the IGVF portal (`IGVFFI0653VCGH.fasta.gz`), decompressed |
 | `qnorm_K562.tsv` | quantile-normalization reference of element signal | legacy `reference/EnhancersQNormRef.K562.txt` |
 | `ubiquitous_genes.txt` | ubiquitously expressed genes | legacy `reference/UbiquitouslyExpressedGenes.txt` |
 | `abc_thresholds.tsv` | recommended score thresholds | legacy `reference/abc_thresholds.tsv` |

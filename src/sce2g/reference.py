@@ -60,6 +60,11 @@ class Reference:
         return self._file(f"{self.genome}/tss500bp.bed.gz")
 
     @property
+    def genome_fasta(self) -> Path:
+        """Genome sequence (FASTA with its samtools faidx index)."""
+        return self._file(f"{self.genome}/genome.fa")
+
+    @property
     def exclusion_list(self) -> Path:
         """Regions excluded from candidate elements."""
         return self._file(f"{self.genome}/exclusion_list.bed.gz")

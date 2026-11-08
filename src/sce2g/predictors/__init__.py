@@ -29,6 +29,7 @@ from sce2g.predictors import (
     abc_scores,
     arc_e2g,
     arc_z,
+    ctcf_motif,
     expression,
     gene_classes,
     kendall,
@@ -49,6 +50,7 @@ MODULES = (
     arc_e2g,
     kendall_z,
     arc_z,
+    ctcf_motif,
 )
 REGISTRY = {column: module for module in MODULES for column in module.COLUMNS}
 

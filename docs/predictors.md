@@ -18,8 +18,19 @@ against the existing models in a few lines.
 | `arc_e2g` | `arc_e2g_score`: `abc_score` combined with `kendall` (multiome) |
 | `kendall_z` | `kendall_z_trans`, `kendall_z_far_cis`: `kendall` as a z-score against the gene's Kendall background (multiome, with `kendall_null`; {doc}`methods`) |
 | `arc_z` | `arc_z_trans`, `arc_z_far_cis`: `abc_score` combined with `kendall_z_*` (multiome, with `kendall_null`) |
+| `ctcf_motif` | `element_ctcf_motif_odds`: best match of the CTCF motif in the element's sequence (needs `hg38/genome.fa`) |
 
 `sce2g.predictors.REGISTRY` maps each column to its module.
+
+`element_ctcf_motif_odds` is 2 to the power of the best log2-odds score of the JASPAR CTCF matrix
+MA0139.1 (counts plus a pseudocount of 1 per position spread evenly over the bases, background 0.25
+per base) over the 19 bp windows inside the element, on both strands; windows with N are skipped
+and elements without a window get the fill, 0. It is odds rather than bits so that the models'
+`log(|x| + 0.01)` keeps the order of the scores. Held out on the scE2G paper's 9,686 K562 CRISPR
+pairs (models trained on K562 Xu), adding it to the multiome v3 features gave +0.016 / +0.018 /
++0.017 AUPRC on Xu / Wang / IGVF (95 % intervals above 0) and +0.029 on the K562 screens of the
+validation file; on the validation cell lines it gained in GM12878 (+0.026) and HCT116 (+0.038)
+and lost in WTC11 (-0.034, -0.051), where true links have higher CTCF scores than in K562.
 
 ## Write a predictor
 
