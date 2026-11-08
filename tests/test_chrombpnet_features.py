@@ -95,3 +95,22 @@ def test_crispr_coverage_by_function(tmp_path):
     table = cf.crispr_coverage(path, regions)
     assert table.loc[True].tolist() == [1, 1.0]  # the element at 0-50 has a positive
     assert table.loc[False].tolist() == [2, 0.5]
+
+
+def _error_split():
+    spec = importlib.util.spec_from_file_location("error_split", SCRIPTS / "error_split.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_error_split_counts_false_positives_by_element_function():
+    es = _error_split()
+    pairs = pd.DataFrame(
+        {"chrom": "chr1", "chromStart": [0, 0, 100, 200, 300, 400],
+         "chromEnd": [50, 50, 150, 250, 350, 450],
+         "Regulated": [True, False, True, False, False, False],
+         "score": [0.9, 0.8, 0.5, 0.7, 0.6, 0.1]}
+    )  # fmt: skip
+    # recall 0.7 of 2 positives needs both: cutoff 0.5 calls the first five pairs
+    assert es.split(pairs, "score") == {"tp": 2, "fp_inactive": 2, "fp_wrong_gene": 1}
