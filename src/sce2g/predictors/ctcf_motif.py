@@ -2,7 +2,6 @@
 
 import numpy as np
 import pandas as pd
-import pysam
 
 from sce2g import reference
 
@@ -38,6 +37,8 @@ def motif_odds(elements: pd.DataFrame, fasta, counts: np.ndarray = CTCF) -> np.n
 
     NaN for elements without a 19 bp window free of N, or on a chromosome the FASTA lacks.
     """
+    import pysam
+
     pwm = log_odds(counts)
     out = np.full(len(elements), np.nan)
     starts, ends = elements["start"].to_numpy(), elements["end"].to_numpy()
