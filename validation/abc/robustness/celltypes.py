@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-from accuracy import KEYS, TRAIN, held_out
+from accuracy import KEYS, MODEL_BANDS, TRAIN, held_out
 from common import CRISPR, LINES, ROOT
 from validation import VALIDATION
 
@@ -44,7 +44,7 @@ def main(root, *sets):
         for line in lines:
             cell_type = line.split("_")[0]
             truth = screens[screens["CellType"] == cell_type]
-            scores = held_out(Store(root / line / "store"), full, table)
+            scores = held_out(Store(root / line / "store"), [full], MODEL_BANDS["all"], table)
             hits = evaluate.crispr_scores(scores, truth, genes, ["score", "gated"])
             hits = hits.set_index(["dataset", "name"])
             if frames[line] is None:

@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-from accuracy import DATASETS, KEYS, TRAIN, held_out
+from accuracy import DATASETS, KEYS, MODEL_BANDS, TRAIN, held_out
 from common import CRISPR, ROOT
 
 from sce2g import evaluate, reference, train
@@ -48,7 +48,7 @@ def main(out, *sets):
             parts.append(evaluate.crispr_data(features, crispr, genes, table))
         full = dataclasses.replace(train.fit(pd.concat(parts, ignore_index=True), table), cv={})
         for dataset, store in stores.items():
-            scores = held_out(store, full, table)
+            scores = held_out(store, [full], MODEL_BANDS["all"], table)
             pairs = evaluate.crispr_scores(scores, screens, genes, ["score", "gated"])
             pairs = pairs.set_index(["dataset", "name"])
             if frames[dataset] is None:
