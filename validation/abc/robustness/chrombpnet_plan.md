@@ -138,3 +138,10 @@ marks carry, and little beyond it: they are worth +0.02 where there is no ChIP a
 where there is. The validation screens and lines are not run, as the primary criterion failed. Not
 tested (post hoc, if wanted): `cbp` on top of v3 + `element_ctcf_motif_odds`, the reference-only
 predictor on `main`, which overlaps the CTCF family.
+
+## Post hoc: on top of the CTCF motif predictor (added 2026-11-08, after the results above)
+
+The families include CTCF, which overlaps `element_ctcf_motif_odds` (the reference-only `ctcf_motif`
+predictor on `main`, +0.016 / +0.018 / +0.017 on v3). Base `ctcf_odds` = v3 +
+`element_ctcf_motif_odds`; sets + families, + `element_attr_max`, + `cbp` and + `cbp` with
+`element_attr_max`. Same models and pairs; paired differences from `ctcf_odds`.
