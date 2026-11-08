@@ -76,6 +76,8 @@ gene_is_ubiquitous_uniform, n_elements_between; marks = H3K27ac, H3K4me1, H3K4me
 signal, CTCF and EP300 peaks (`abc/encode`); `enc` = b5 + `arc_h3k27ac` + marks; `all` = `enc` +
 CTCF motif + access dispersion. Power law (`pl_`), megamap (`mm_`, contact instead of
 n_elements_between) and K562 intact Hi-C (`hic_`, addendum) contact.
+On `main`, `sce2g.encode` names the mark columns with the `element_` prefix (`element_h3k27ac`,
+...); the phase 2 stores and the sets below use the bare names (`h3k27ac`).
 
 | Test | Branch | Result | Verdict |
 |---|---|---|---|
