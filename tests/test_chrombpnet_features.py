@@ -114,3 +114,21 @@ def test_error_split_counts_false_positives_by_element_function():
     )  # fmt: skip
     # recall 0.7 of 2 positives needs both: cutoff 0.5 calls the first five pairs
     assert es.split(pairs, "score") == {"tp": 2, "fp_inactive": 2, "fp_wrong_gene": 1}
+
+
+def test_enrichment_auroc_and_odds_match_brute_force():
+    spec = importlib.util.spec_from_file_location(
+        "chrombpnet_enrichment", SCRIPTS / "chrombpnet_enrichment.py"
+    )
+    ce = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ce)
+    rng = np.random.default_rng(3)
+    y = rng.random(80) < 0.3
+    x = rng.integers(0, 5, 80).astype(float)  # with ties
+    pairs = [(a, b) for a in x[y] for b in x[~y]]
+    want = np.mean([1.0 if a > b else 0.5 if a == b else 0.0 for a, b in pairs])
+    assert np.isclose(ce.auroc(y, x), want)
+    hit = rng.random(80) < 0.4
+    a, b, c, d = (hit & y).sum(), (~hit & y).sum(), (hit & ~y).sum(), (~hit & ~y).sum()
+    want = np.log2((a + 0.5) * (d + 0.5) / ((b + 0.5) * (c + 0.5)))
+    assert np.isclose(ce.log2_odds(y, hit), want)
