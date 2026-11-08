@@ -65,6 +65,16 @@ once. `element_n_motif_hits` counts them and `element_n_motifs` their distinct c
 Negative patterns (`_neg_`, 248,000 hits: GATA, HIC, KLF, NFYB, SNAI-TCF-ZEB, FOS, REST, CTCF) are
 counted only in the exploratory enrichment of step 2.
 
+### Gate result and decision (2026-11-08, before any accuracy run)
+
+The selected regions cover 71 % / 77 % / 72 % of the elements of the Xu / Wang / IGVF stores, and
+94.9 % of the 411 functional CRISPR elements against 89.4 % of the 3,349 others (Xu store). The
+regions are the peaks of ENCODE's own K562 ATAC-seq, made without the CRISPR data, so coverage is
+not a leak of the label; but part of any gain could be "the element is a bulk ATAC peak" rather than
+what the model learned from sequence. Decision: keep fill 0 (an element outside the peaks has no
+attribution and no called hit) and add a control set with `element_is_covered` alone, on v3 and on
+`pl_enc`. The pre-registered `element_attr_max` set is run too.
+
 ## Expectations
 
 - `element_attr_pos_sum` beats `element_attr_max` and is the feature with the largest gain.
