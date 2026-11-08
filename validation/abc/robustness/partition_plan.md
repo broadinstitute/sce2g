@@ -1,8 +1,9 @@
 # Regulation by partition in scE2G (plan)
 
 Status (2026-11-08): steps 0 and 1 run on slurm1, on the phase 2 power-law stores
-(`OUT=/scratch/$USER/sce2g/phase2/powerlaw`). The stop rule of step 0 triggered and step 1 failed
-its mechanism check; steps 2-5 are not run. Results at the end of this file.
+(`OUT=/scratch/$USER/sce2g/phase2/powerlaw`). Step 0's oracle as planned understated the
+ceiling: perfect gene choice is worth about +0.08, not +0.02 (below). Step 1 failed its mechanism
+check; steps 2-5 are not run. Results at the end of this file.
 
 ## Context
 
@@ -197,7 +198,7 @@ and `$OUT/accuracy/{v3_multiome+arc_share+abc_share+contact_share,pl_all+pl_all_
 The baselines reproduce the earlier runs exactly (v3 0.630 / 0.608 / 0.587, `pl_all` 0.685 /
 0.659 / 0.652).
 
-### Step 0: the partition can add at most 0.02
+### Step 0: perfect gene choice is worth about 0.08
 
 - The benchmark has 3,760 CRISPR elements; 411 have a positive. The paper's conditioned set
   (a positive and at least two tested genes) is 228 elements, 1,043 pairs, 278 positives (the
@@ -210,9 +211,14 @@ The baselines reproduce the earlier runs exactly (v3 0.630 / 0.608 / 0.587, `pl_
 | v3_atac | 0.587 / 0.593 / 0.585 | 0.604 / 0.612 / 0.604 | 0.843 / 0.834 / 0.829 | 0.790 / 0.785 / 0.773 | 0.841 / 0.840 / 0.833 |
 | pl_all | 0.685 / 0.659 / 0.652 | 0.702 / 0.678 / 0.670 | 0.845 / 0.832 / 0.828 | 0.790 / 0.781 / 0.773 | 0.842 / 0.842 / 0.834 |
 
-- The gene-choice oracle is 0.015-0.019 above the full AUPRC (0.010-0.035 per band; at 100 kb
-  and beyond 0.322 -> 0.336 on Xu): below the stop rule's 0.05. The element oracle is 0.18-0.24
-  above: the error is which elements are functional, not which of their genes they regulate.
+- The gene-choice oracle as planned is 0.015-0.019 above the full AUPRC, below the stop rule's
+  0.05. It understates the ceiling: it zeroes the negatives of functional elements but leaves a
+  positive that its element's negative outscores where it is. With the positives of each
+  functional element given the element's best score instead (`realloc_max`, the perfect choice of
+  gene), Xu reaches 0.711 with v3 (+0.081) and 0.762 with `pl_all` (+0.077); Wang and IGVF
+  +0.085 / +0.079 and +0.085 / +0.079. 41 of the 461 positives (v3) are outscored by a negative
+  gene of their element, 21 of them at 100 kb or more, where AUPRC would go from 0.322 to 0.547
+  (`pl_all`: 0.335 -> 0.575). The element oracle is 0.18-0.24 above the full AUPRC.
 - On the paper's conditioned metric v3 already scores 0.77-0.80, and reconditioning alone (no new
   feature) raises it to 0.83-0.84, next to the paper's 0.87 for ENCODE-rE2G-extended; the metric
   favours a partition by construction. The paper's file differs, so the numbers are close but not
@@ -237,8 +243,12 @@ every share. This fails the mechanism criterion set above.
 
 ### Decision
 
-Stop. A partition cannot reach 0.70 (ceiling +0.02), the shares that use gene-specific evidence
-add nothing over the distance-share control, and the gain disappears on top of `pl_all`. Step 2
-(promoter attractiveness) is not run: promoter CpG / GC lost 0.003 (E16) and the paper's own
-ablation puts promoter features at 0.02 on SPIE-seq. The direction that the oracles point to is
-element functionality (element oracle +0.2).
+The ceiling of a perfect choice of gene (+0.08) is above the stop rule, but the share features
+realize none of it: those built from gene-specific evidence (Kendall in ARC) add nothing over the
+distance-share control, the gains are at 10-50 kb rather than beyond 100 kb, and nothing remains
+on top of `pl_all`. Any allocation (softmax, optimal transport, diffusion) only redistributes the
+evidence it is given, so the next step is a diagnostic, not a model: in the 41 elements where a
+negative gene outscores the positive, which available signal (Kendall z, megamap or K562 Hi-C
+contact, promoter marks, expression, CTCF sites between) ranks the positive first more often than
+distance does. Step 2 (promoter attractiveness) is not run: promoter CpG / GC lost 0.003 (E16) and
+the paper's own ablation puts promoter features at 0.02 on SPIE-seq.
