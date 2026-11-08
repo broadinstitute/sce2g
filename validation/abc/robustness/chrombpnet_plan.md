@@ -145,3 +145,21 @@ The families include CTCF, which overlaps `element_ctcf_motif_odds` (the referen
 predictor on `main`, +0.016 / +0.018 / +0.017 on v3). Base `ctcf_odds` = v3 +
 `element_ctcf_motif_odds`; sets + families, + `element_attr_max`, + `cbp` and + `cbp` with
 `element_attr_max`. Same models and pairs; paired differences from `ctcf_odds`.
+
+### Post hoc result
+
+Base `ctcf_odds` 0.646 / 0.625 / 0.604 (table
+`$OUT/accuracy/ctcf_odds+ctcf_families+ctcf_attr_max+ctcf_cbp+ctcf_cbp_max.tsv`):
+
+| added to v3 + CTCF motif | AUPRC | Δ |
+|---|---|---|
+| families | 0.654 / 0.631 / 0.616 | +0.008* / +0.006 / +0.012* |
+| `element_attr_max` | 0.655 / 0.634 / 0.617 | +0.009* / +0.009* / +0.014* |
+| `cbp` | 0.659 / 0.635 / 0.616 | +0.013* / +0.009 / +0.013* |
+| `cbp` + `element_attr_max` | 0.662 / 0.636 / 0.618 | +0.016* / +0.011 / +0.015* |
+
+ChromBPNet adds about +0.01 to +0.016 beyond the CTCF motif predictor. With the motif odds in the
+model the CTCF family's coefficient falls to about 0 (+0.007 to +0.030; the motif odds keep
+-0.15), while GATA (+0.17) and the largest attribution (+0.48 to +0.55) keep theirs. The last set
+is 0.662 / 0.636 / 0.618 ungated and 0.657 / 0.629 / 0.550 with the gate (paper's v3: 0.626 /
+0.602 / 0.523), with no ChIP; it was chosen after seeing the results, so expect it to shrink.
