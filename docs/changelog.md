@@ -5,6 +5,10 @@
 Breaking changes; results, files and names differ from 0.1 and legacy scE2G. {doc}`from-legacy`
 lists every change for users of legacy scE2G and ABC.
 
+- New predictor `ctcf_motif` (`element_ctcf_motif_odds`), from the reference genome
+  (`hg38/genome.fa` in the reference directory); {doc}`predictors`.
+- {mod}`sce2g.encode`: ENCODE histone marks, CTCF and EP300 of a store's elements, streamed
+  from the portal and added as precomputed scores with the H3K27ac ABC; {doc}`predictors`.
 - snake_case names everywhere: columns (one name per quantity, e.g. `gene_id`, `element_class`,
   `abc_score`, `n_tss_between`, `e2g_score_qnorm`), files, config keys and sample-table columns.
   {mod}`sce2g.legacy` maps the legacy names and converts legacy tables and model directories.

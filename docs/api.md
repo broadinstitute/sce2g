@@ -20,6 +20,7 @@
    predictors
    store
    evaluate
+   encode
    model
    train
    qc

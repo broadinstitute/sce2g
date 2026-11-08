@@ -44,8 +44,26 @@ def toy_rna_inputs():
     return inputs
 
 
+def write_genome(root, sequences):
+    """A reference directory with ``sequences`` (name: str) as hg38/genome.fa and its index."""
+    import pysam
+
+    path = root / "hg38" / "genome.fa"
+    path.parent.mkdir(parents=True)
+    path.write_text("".join(f">{name}\n{seq}\n" for name, seq in sequences.items()))
+    pysam.faidx(str(path))
+    return root
+
+
+@pytest.fixture
+def toy_genome(tmp_path, monkeypatch):
+    rng = np.random.default_rng(0)
+    chr1 = "".join(rng.choice(list("ACGT"), 10_000))
+    monkeypatch.setenv("SCE2G_DATA", str(write_genome(tmp_path, {"chr1": chr1})))
+
+
 @pytest.mark.parametrize("module", predictors.MODULES, ids=lambda m: m.__name__.split(".")[-1])
-def test_predictor_contract(module):
+def test_predictor_contract(module, toy_genome):
     assert module.COLUMNS
     assert set(module.AGGREGATE) == set(module.COLUMNS)
     assert set(module.FILL) == set(module.COLUMNS)
@@ -159,5 +177,50 @@ def test_kendall_z_floors_the_null_sd_at_the_median():
 def test_template_follows_the_contract():
     from sce2g.predictors import _template
 
-    test_predictor_contract(_template)
+    test_predictor_contract(_template, None)
     assert _template not in predictors.MODULES
+
+
+CTCF_CONSENSUS = "TGGCCACCAGGGGGCGCTA"  # the most likely base at each MA0139.1 position
+
+
+def test_ctcf_motif_best_scores_match_brute_force():
+    from sce2g.predictors import ctcf_motif as cm
+
+    rng = np.random.default_rng(1)
+    codes = rng.integers(0, 5, 3000).astype(np.uint8)  # with N (4)
+    starts = rng.integers(0, 2900, 50)
+    ends = starts + rng.integers(1, 200, 50)
+    pwm = cm.log_odds(cm.CTCF)
+    rc = cm.reverse_complement(pwm)
+    got = cm.best_scores(codes, starts, ends, pwm)
+    for i, (start, end) in enumerate(zip(starts, ends, strict=True)):
+        scores = [
+            max(sum(m[k, codes[p + k]] for k in range(19)) for m in (pwm, rc))
+            for p in range(start, min(end, len(codes)) - 18)
+        ]
+        best = max(scores, default=-np.inf)
+        assert got[i] == pytest.approx(best) if np.isfinite(best) else np.isnan(got[i])
+
+
+def test_ctcf_motif_finds_the_consensus_on_both_strands(tmp_path, monkeypatch):
+    from sce2g.predictors import ctcf_motif as cm
+
+    rc = CTCF_CONSENSUS[::-1].translate(str.maketrans("ACGT", "TGCA"))
+    seq = "A" * 100 + CTCF_CONSENSUS + "A" * 100 + rc.lower() + "A" * 100 + "N" * 50 + "A" * 50
+    monkeypatch.setenv("SCE2G_DATA", str(write_genome(tmp_path, {"chr1": seq})))
+    elements = pd.DataFrame(
+        {"chr": ["chr1", "chr1", "chr1", "chr1", "chr2"], "start": [90, 210, 330, 430, 0],
+         "end": [130, 250, 345, 480, 100], "element_id": ["fwd", "rev", "short", "n", "chr2"]}
+    )  # fmt: skip
+    pairs = pd.DataFrame({"element_id": ["rev", "fwd", "n", "short", "chr2", "fwd"]})
+    out = cm.compute(predictors.Inputs(pairs, elements=elements))["element_ctcf_motif_odds"]
+    best = 2.0 ** cm.log_odds(cm.CTCF)[:, :4].max(axis=1).sum()
+    np.testing.assert_allclose(out.iloc[[0, 1, 5]], best)  # the consensus on either strand
+    assert out.iloc[2:5].isna().all()  # only N, shorter than the motif, chromosome not in FASTA
+
+
+def test_ctcf_motif_needs_the_genome(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCE2G_DATA", str(tmp_path))
+    with pytest.raises(FileNotFoundError, match=r"genome\.fa"):
+        predictors.compute(toy_inputs(), ["element_ctcf_motif_odds"])
