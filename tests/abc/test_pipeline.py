@@ -63,16 +63,21 @@ def test_load_config(tmp_path, ref):
     path = tmp_path / "config.yaml"
     path.write_text(
         "samples: biosamples.tsv\nresults_dir: out\npeaks:\n  n_strongest: 1000\n"
-        "contact:\n  scale_hic_using_powerlaw: false\n"
+        "contact:\n  scale_hic_using_powerlaw: false\nactivity:\n  qnorm_method: quantile\n"
     )
     config = pipeline.load_config(path)
     assert config.n_strongest_peaks == 1000
+    assert config.qnorm_method == "quantile"
     assert config.scale_hic_using_powerlaw is False
     assert config.results_dir == str(tmp_path / "out")
     assert config.chrom_sizes.endswith("chrom_sizes.tsv")
     path.write_text("samples: biosamples.tsv\npeaks:\n  nStrongestPeaks: 1000\n")
     with pytest.raises(ValueError, match=r"peaks\.nStrongestPeaks"):
         pipeline.load_config(path)
+    for value in ("median", "null"):
+        path.write_text(f"samples: biosamples.tsv\nactivity:\n  qnorm_method: {value}\n")
+        with pytest.raises(ValueError, match=r"activity\.qnorm_method must be one of"):
+            pipeline.load_config(path)
 
 
 def test_convert_legacy_config(tmp_path, ref):
@@ -118,6 +123,23 @@ def _legacy_peaks_config(tmp_path, mini, **kwargs):
     return pipeline.Config(
         biosamples=pipeline.read_biosamples(path), results_dir=str(tmp_path / "results"), **kwargs
     )
+
+
+def test_qnorm_method_reaches_enhancers(tmp_path, mini, monkeypatch):
+    config = _legacy_peaks_config(tmp_path, mini, qnorm_method="quantile")
+    run = pipeline.Run(config, config.biosamples[0])
+    seen = {}
+
+    def enhancers(*args, **kwargs):
+        seen.update(kwargs)
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(activity, "enhancers", enhancers)
+    run.root.mkdir(parents=True)
+    run.step_peaks()
+    with pytest.raises(RuntimeError, match="stop"):
+        run.step_elements()
+    assert seen["qnorm_method"] == "quantile"
 
 
 def test_run_mini_from_legacy_peaks(tmp_path, mini):

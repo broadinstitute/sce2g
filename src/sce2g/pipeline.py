@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from sce2g import features, io, model, outputs, predict, qc
+from sce2g.abc import activity, regions
 from sce2g.abc import io as abc_io
 from sce2g.features import GENE
 from sce2g.store import Store
@@ -33,11 +34,15 @@ class Config:
     tss: Path | None = None
     score_column: str = "e2g_score_qnorm"
     models: Sequence[str] = field(default_factory=lambda: list(predict.DEFAULT_MODELS))
+    split_summits: bool = False
+    qnorm_method: str | None = "rank"
+    accessibility_measure: str = "reads"
 
 
 KEYS = {"samples", "results_dir", "threads", "models", "max_cells", "rna_filtered",
-        "score_column", "reference"}  # fmt: skip
+        "score_column", "reference", "abc"}  # fmt: skip
 REFERENCE_KEYS = {"genes", "tss", "gtf"}
+ABC_KEYS = {"split_summits", "qnorm_method", "accessibility_measure"}
 SCORE_COLUMNS = ("e2g_score", "e2g_score_qnorm", "e2g_score_cv", "e2g_score_cv_qnorm")
 
 
@@ -46,8 +51,10 @@ def load_config(path: io.PathLike) -> Config:
 
     Keys: ``samples`` (the sample table, see :func:`sce2g.io.read_samples`), and optionally
     ``results_dir``, ``threads``, ``models`` (for samples without their own), ``max_cells``,
-    ``rna_filtered``, ``score_column`` and ``reference`` (``genes``, ``tss``, ``gtf``). Legacy
-    scE2G configs are converted with ``sce2g convert-config``.
+    ``rna_filtered``, ``score_column``, ``reference`` (``genes``, ``tss``, ``gtf``) and ``abc``
+    (``split_summits``, ``qnorm_method``, ``accessibility_measure``; see
+    :func:`sce2g.elements.abc`). Legacy scE2G configs are converted with
+    ``sce2g convert-config``.
     """
     import yaml
 
@@ -55,7 +62,8 @@ def load_config(path: io.PathLike) -> Config:
     with open(path) as f:
         raw = yaml.safe_load(f) or {}
     ref = raw.get("reference") or {}
-    for keys, known in ((raw, KEYS), (ref, REFERENCE_KEYS)):
+    abc = raw.get("abc") or {}
+    for keys, known in ((raw, KEYS), (ref, REFERENCE_KEYS), (abc, ABC_KEYS)):
         unknown = set(keys) - known
         if unknown:
             raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
@@ -66,6 +74,14 @@ def load_config(path: io.PathLike) -> Config:
     score_column = raw.get("score_column", "e2g_score_qnorm")
     if score_column not in SCORE_COLUMNS:
         raise ValueError(f"{path}: score_column must be one of {', '.join(SCORE_COLUMNS)}")
+    split, method = bool(abc.get("split_summits", False)), abc.get("qnorm_method", "rank")
+    measure = abc.get("accessibility_measure", "reads")
+    if method not in (*activity.QNORM_METHODS, None) or measure not in activity.MEASURES:
+        raise ValueError(
+            f"{path}: abc.qnorm_method must be one of {activity.QNORM_METHODS} or null, "
+            f"abc.accessibility_measure one of {activity.MEASURES}"
+        )
+    regions.check_split(split, method)
     return Config(
         clusters=io.read_samples(root / raw["samples"]),
         results_dir=root / raw.get("results_dir", "results"),
@@ -77,6 +93,9 @@ def load_config(path: io.PathLike) -> Config:
         tss=file(ref.get("tss")),
         score_column=score_column,
         models=io.model_list(raw.get("models", predict.DEFAULT_MODELS), root),
+        split_summits=split,
+        qnorm_method=method,
+        accessibility_measure=measure,
     )
 
 
@@ -126,6 +145,9 @@ def run_cluster(config: Config, spec: io.ClusterSpec, *, force: bool = False) ->
         score_column=config.score_column,
         store=root,
         threads=config.threads,
+        split_summits=config.split_summits,
+        qnorm_method=config.qnorm_method,
+        accessibility_measure=config.accessibility_measure,
     )
     log.info("%s: predicted in %.1f s", spec.name, time.perf_counter() - start)
     start = time.perf_counter()

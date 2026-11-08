@@ -95,7 +95,7 @@ genes["gene_tss"] = genes["start"].where(genes["strand"] != "-", genes["end"] - 
 pred, gt = run(signals, genes=genes)
 results.append(summarize("minus-strand TSS at end - 1", pred, base, base_genes, gt))
 
-with mock.patch.object(sig, "count", lambda s, r, double_sex_chromosomes=True: s.count(r)):
+with mock.patch.object(sig, "count", lambda s, r, **kwargs: s.count(r)):
     pred, gt = run(signals)
 results.append(summarize("no chrX/chrY doubling", pred, base, base_genes, gt))
 

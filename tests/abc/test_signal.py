@@ -102,3 +102,34 @@ def test_read_bam_in_script_without_main_guard(tmp_path, mini):
     )
     out = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=True)
     assert int(out.stdout) > 0
+
+
+def test_density_is_the_peak_of_smoothed_cut_sites():
+    chroms = np.array(["chr1", "chrX"], dtype=object)
+    starts = np.array([1000, 1003, 5000, 1000], dtype=np.int32)
+    ends = np.array([1300, 1400, 5100, 1300], dtype=np.int32)
+    codes = np.array([0, 0, 0, 1], dtype=np.int32)
+    frags = signal.Fragments("f", codes, chroms, starts, ends)
+    regions = pd.DataFrame(
+        {
+            "chr": ["chr1", "chr1", "chr1", "chrX", "chr2", "chr1"],
+            "start": [900, 1250, 3000, 900, 0, 2000],
+            "end": [1100, 1500, 3500, 1100, 500, 2000],
+        }
+    )
+    offsets = np.arange(-40, 41)
+    weights = np.exp(-0.5 * (offsets / 10) ** 2)
+    weights /= weights.sum()
+    want = []
+    for chrom, a, b in regions.itertuples(index=False):
+        rows = chroms[codes] == chrom
+        cuts = np.r_[starts[rows], ends[rows] - 1] // 10
+        bins = np.arange(a // 10, (b - 1) // 10 + 1)
+        d = bins[:, None] - cuts[None, :]
+        smooth = np.where(np.abs(d) <= 40, weights[np.clip(d + 40, 0, 80)], 0).sum(axis=1)
+        want.append(smooth.max(initial=0.0) * (2 if chrom == "chrX" else 1))
+    want = 1e6 * np.array(want) * 50 / (2 * len(frags))
+    got = signal.density(frags, regions)
+    np.testing.assert_allclose(got, want, rtol=1e-12)
+    assert got[[0, 1, 3]].min() > 0
+    assert got[[2, 4, 5]].tolist() == [0.0, 0.0, 0.0]  # far from cut sites, no fragments, empty

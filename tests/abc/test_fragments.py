@@ -62,6 +62,49 @@ def test_flavors_match_brute_force(fragments, flavor):
         assert counts.attrs["total"][group] == per_fragment * len(sub)
 
 
+def read_midpoints(frags, flavor):
+    s, e = frags["start"].to_numpy(), frags["end"].to_numpy()
+    if flavor == "abc":
+        mid = (s + e) // 2
+        s, e = np.r_[s, mid + 1], np.r_[mid, e]
+    elif flavor == "insertion":
+        s, e = np.r_[s, e - 1], np.r_[s + 1, e]
+    zero = s == e
+    s, e = np.where(zero, s - 1, s), np.where(zero, e + 1, e)
+    return s + (e - s) // 2
+
+
+@pytest.mark.parametrize("flavor", ["abc", "fragment", "insertion"])
+def test_midpoint_counts_match_brute_force(fragments, flavor):
+    _, frags = fragments
+    codes = np.zeros(len(frags), dtype=np.int32)
+    chroms = np.array(["chr1"], dtype=object)
+    loaded = signal.Fragments(
+        "f", codes, chroms, frags["start"].to_numpy(), frags["end"].to_numpy()
+    )
+    reads = signal._source("f", loaded, flavor, midpoints=True)
+    cuts = REGIONS["start"].to_numpy()[:, None] + np.array([0, 100, 300, 500])
+    pieces = pd.DataFrame(
+        {"chr": "chr1", "start": cuts[:, :-1].ravel(), "end": cuts[:, 1:].ravel()}
+    )
+    counts = reads.count_midpoints(pieces)
+    mids = read_midpoints(frags, flavor)
+    bounds = zip(pieces["start"], pieces["end"], strict=True)
+    np.testing.assert_array_equal(counts, [((mids >= a) & (mids < b)).sum() for a, b in bounds])
+    parents = counts.reshape(-1, 3).sum(axis=1)  # each read counts once among the pieces
+    np.testing.assert_array_equal(parents, reads.count_midpoints(REGIONS))
+    assert (parents <= brute(frags, flavor)).all()
+
+
+def test_midpoints_need_reads(fragments):
+    path, _ = fragments
+    frags = signal.Fragments.read(path, barcodes=False)
+    with pytest.raises(ValueError, match="without midpoints"):
+        signal._source("f", frags, "abc").count_midpoints(REGIONS)
+    with pytest.raises(ValueError, match="no read midpoints"):
+        signal._source("f", frags, "paired-insertion", midpoints=True)
+
+
 def test_without_groups(fragments):
     path, frags = fragments
     counts = signal.count_fragments(path, REGIONS, flavor="fragment")

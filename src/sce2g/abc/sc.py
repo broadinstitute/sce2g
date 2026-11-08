@@ -51,6 +51,9 @@ def predict_groups(
     min_reads: int = 0,
     keep_all: bool = False,
     workdir: io.PathLike | None = None,
+    split_summits: bool = False,
+    qnorm_method: str | None = "rank",
+    accessibility_measure: str = "reads",
 ) -> pd.DataFrame:
     """ABC predictions for each group of cells.
 
@@ -89,6 +92,9 @@ def predict_groups(
         Return all scored pairs instead of the thresholded ones.
     workdir
         Directory for MACS3 files (a temporary directory by default).
+    split_summits, qnorm_method, accessibility_measure
+        Element and activity options, see :func:`sce2g.elements.abc`; ``split_summits`` builds
+        the candidates from peaks, so not with ``candidate_regions``.
 
     Returns
     -------
@@ -96,11 +102,15 @@ def predict_groups(
     """
     if flavor not in _signal.FLAVORS:
         raise ValueError(f"flavor must be one of {_signal.FLAVORS}, not {flavor!r}")
+    regions.check_split(split_summits, qnorm_method)
+    if split_summits and candidate_regions is not None:
+        raise ValueError("split_summits builds candidates from peaks, not candidate_regions")
     ref = reference.load(genome)
     sizes = io.read_chrom_sizes(chrom_sizes or ref.chrom_sizes)
     gene_table = genes if isinstance(genes, pd.DataFrame) else io.read_genes(genes or ref.genes)
     gene_table = activity.prepare_genes(gene_table, sizes)
     include = tss if tss is not None else ref.tss
+    qnorm = None if qnorm_method is None else (ref.qnorm if qnorm is None else qnorm)
     kind = "hic" if hic is not None else "powerlaw"
     cutoff = threshold if threshold is not None else score.default_threshold("ATAC", False, kind)
     ubiquitous = io.read_gene_list(ubiquitous_genes or ref.ubiquitous_genes)
@@ -109,14 +119,17 @@ def predict_groups(
     frags = _signal.Fragments.read(fragments)
     codes, labels = frags.group_codes(groups)
     group_peaks = dict(group_peaks or {})
-    kept, missing = {}, {}
+    kept, missing, kept_fragments = {}, {}, {}
+    options = {"midpoints": True} if split_summits else {}
     for group, rows in zip(labels, _signal._split(codes, len(labels)), strict=True):
         sub = frags.take(rows)
-        source = _signal._source(f"{frags.name}.{group}", sub, flavor)
+        source = _signal._source(f"{frags.name}.{group}", sub, flavor, **options)
         if source.total < min_reads:
             log.info("skipping group %s: library size %d", group, source.total)
             continue
         kept[group] = source
+        if accessibility_measure == "density":
+            kept_fragments[group] = sub
         if candidate_regions is None and group not in group_peaks:
             chroms = pd.Categorical.from_codes(sub.chrom_codes, sub.chroms)
             missing[group] = chroms, sub.starts, sub.ends
@@ -135,6 +148,7 @@ def predict_groups(
                 exclusion_list=ref.exclusion_list if exclusion_list is None else exclusion_list,
                 include=include,
                 n_strongest=n_strongest,
+                split_summits=split_summits,
             )
         signals = {"ATAC": [source]}
         genes_q = activity.genes(
@@ -146,7 +160,11 @@ def predict_groups(
             gene_table,
             sizes,
             accessibility="ATAC",
-            qnorm=ref.qnorm if qnorm is None else qnorm,
+            qnorm=qnorm,
+            qnorm_method=qnorm_method,
+            accessibility_measure=accessibility_measure,
+            midpoints=split_summits,
+            fragments=kept_fragments.get(group),
         )
         pred = predict.run(enh, genes_q, accessibility="ATAC", hic=hic)
         if not keep_all:

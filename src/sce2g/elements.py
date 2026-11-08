@@ -43,22 +43,32 @@ def abc(
     hic=None,
     workdir=None,
     threads: int | None = None,
+    split_summits: bool = False,
+    qnorm_method: str | None = "rank",
+    accessibility_measure: str = "reads",
 ) -> ABC:
     """ABC for one cluster from its fragments (:func:`read_fragments`), each split into two reads.
 
     ``genes`` is a gene BED table (:func:`sce2g.abc.io.read_genes`) and ``tss`` the TSS regions
     added to the candidates. Peaks are called with MACS3 unless ``cluster_peaks`` are given.
+    ``split_summits`` cuts elements between summits (:func:`sce2g.abc.regions.candidates`) and
+    counts each read in the element holding its midpoint. ``qnorm_method`` is ``"rank"``,
+    ``"quantile"`` or ``None`` (no quantile normalization) and ``accessibility_measure``
+    ``"reads"`` or ``"density"`` (:func:`sce2g.abc.activity.enhancers`).
     """
+    regions.check_split(split_summits, qnorm_method)
     ref = reference.load(genome)
-    source = _signal._source(f"{name}.tagAlign", fragments, "abc")
+    options = {"midpoints": True} if split_summits else {}
+    source = _signal._source(f"{name}.tagAlign", fragments, "abc", **options)
     if cluster_peaks is None:
         chroms = pd.Categorical.from_codes(fragments.chrom_codes, fragments.chroms)
         cluster_peaks = peaks.call_fragments(
             chroms, fragments.starts, fragments.ends, name=name, workdir=workdir, threads=threads
         )
     cand = regions.candidates(
-        cluster_peaks, [source], chrom_sizes, exclusion_list=ref.exclusion_list, include=tss
-    )
+        cluster_peaks, [source], chrom_sizes, exclusion_list=ref.exclusion_list, include=tss,
+        split_summits=split_summits,
+    )  # fmt: skip
     gene_table = activity.prepare_genes(genes, chrom_sizes)
     signals = {"ATAC": [source]}
     gene_activity = activity.genes(
@@ -66,8 +76,10 @@ def abc(
         ubiquitous=io.read_gene_list(ref.ubiquitous_genes),
     )  # fmt: skip
     enhancers = activity.enhancers(
-        cand, signals, gene_table, chrom_sizes, accessibility="ATAC", qnorm=ref.qnorm
-    )
+        cand, signals, gene_table, chrom_sizes, accessibility="ATAC",
+        qnorm=None if qnorm_method is None else ref.qnorm, qnorm_method=qnorm_method,
+        accessibility_measure=accessibility_measure, midpoints=split_summits, fragments=fragments,
+    )  # fmt: skip
     pred = predict.run(enhancers, gene_activity, accessibility="ATAC", hic=hic)
     pred["is_self_genic"] = features.self_genic(pred, gene_table)
     return ABC(cluster_peaks, cand, enhancers, gene_activity, pred)

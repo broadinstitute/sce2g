@@ -59,8 +59,8 @@ sce2g column names; the legacy files convert with {func}`sce2g.legacy.convert_ta
 {func}`sce2g.legacy.convert_model`.
 
 Each file except the examples and models can also be given in the config or as an argument. A
-file is only needed when it is used: `qnorm_K562.tsv` not with `use_qnorm: false`,
-`abc_thresholds.tsv` not with an explicit threshold.
+file is only needed when it is used: `qnorm_K562.tsv` not with `use_qnorm: false` (or
+`qnorm_method: null` in `sce2g run`), `abc_thresholds.tsv` not with an explicit threshold.
 
 ## Development
 
