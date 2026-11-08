@@ -28,13 +28,15 @@ first round's full report is `abc_robustness/report/REPORT.md` there. This file 
 - Best on K562, with K562-specific inputs: K562 intact Hi-C + ENCODE marks, 0.711 / 0.681 / 0.675
   (0.712 / 0.686 / 0.679 with the CTCF motif and access dispersion). Power-law contact + ENCODE
   marks: 0.683 / 0.655 / 0.649; megamap + ENCODE marks: 0.692 / 0.663 / 0.656.
-- Best without ChIP: v3 + ChromBPNet sequence features, 0.653 / 0.628 / 0.611; v3 + CTCF motif,
-  0.646 / 0.625 / 0.604; megamap + calibrated Kendall, 0.638 / 0.625 / 0.605.
+- Best without ChIP: v3 + CTCF motif + ChromBPNet features (post hoc), 0.662 / 0.636 / 0.618;
+  v3 + ChromBPNet, 0.653 / 0.628 / 0.611; v3 + CTCF motif, 0.646 / 0.625 / 0.604; megamap +
+  calibrated Kendall, 0.638 / 0.625 / 0.605.
 - Against the paper, with the gate on both sides (Xu / Wang / IGVF): the published v3 0.626 /
   0.602 / 0.523; v3 + CTCF motif 0.641 / 0.620 / 0.539; v3 + ChromBPNet 0.647 / 0.622 / 0.543;
+  v3 + CTCF motif + ChromBPNet (post hoc) 0.657 / 0.629 / 0.550;
   power law + ENCODE marks 0.678 / 0.648 / 0.576; K562 Hi-C + ENCODE marks 0.705 / 0.674 / 0.594.
-  Without ChIP the gain is about +0.02; the ChIP and Hi-C models need those data for every cell
-  type, and lose on WTC11.
+  Without ChIP the gain is +0.02 to +0.03; the ChIP and Hi-C models need those data for every
+  cell type, and lose on WTC11.
 - Where the error is (partition step 0): knowing which CRISPR elements are functional would add
   0.18-0.24; choosing the right gene of each functional element 0.08, and no signal tried picks
   that gene better than distance does.
@@ -131,6 +133,7 @@ data. Branch `abc/chrombpnet`, `chrombpnet_plan.md` (pre-registered) for the ful
 | Coverage gate | v3 + coverage 0.630 / 0.608 / 0.586 | Selected regions cover 71-77 % of store elements, 94.9 % of functional and 89.4 % of other CRISPR elements; coverage alone adds -0.001 | No leak; fill 0 |
 | On v3 (no ChIP) | All 0.653 / 0.628 / 0.611; families 0.648 / 0.625 / 0.609; max attribution 0.638 / 0.618 / 0.599; summed attribution 0.630 / 0.608 / 0.586 | Families (GATA, AP-1, CTCF, ETS, KLF/SP) +0.018* / +0.017* / +0.023*; all features +0.023* / +0.020* / +0.024*, at 10-50 kb; summed attribution 0.000, max attribution +0.008* / +0.010* / +0.012* | +0.02 without ChIP |
 | On the ENCODE marks (`pl_enc`, primary) | All 0.688 / 0.659 / 0.655; families 0.685 / 0.658 / 0.654 | All features +0.005 / +0.005 / +0.006, intervals across 0 | Fail: little beyond the marks |
+| On v3 + CTCF motif (post hoc) | All + max attribution 0.662 / 0.636 / 0.618 (gated 0.657 / 0.629 / 0.550); families 0.654 / 0.631 / 0.616 | +0.016* / +0.011 / +0.015* over v3 + CTCF motif (0.646 / 0.625 / 0.604); the CTCF family adds nothing beyond the motif odds, GATA and the largest attribution keep their weight | +0.01-0.016 beyond the motif; post hoc |
 
 ## Library branches
 
