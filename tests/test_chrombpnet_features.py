@@ -132,3 +132,42 @@ def test_enrichment_auroc_and_odds_match_brute_force():
     a, b, c, d = (hit & y).sum(), (~hit & y).sum(), (hit & ~y).sum(), (~hit & ~y).sum()
     want = np.log2((a + 0.5) * (d + 0.5) / ((b + 0.5) * (c + 0.5)))
     assert np.isclose(ce.log2_odds(y, hit), want)
+
+
+def _lineage():
+    spec = importlib.util.spec_from_file_location("lineage_motifs", SCRIPTS / "lineage_motifs.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_lineage_table_calls_enriched_clusters_but_never_ctcf():
+    lm = _lineage()
+
+    def hits(counts):
+        names = [n for n, k in counts.items() for _ in range(k)]
+        return pd.DataFrame({"chr": "chr1", "start": range(len(names)), "end": range(1, len(names) + 1),
+                             "name": names})  # fmt: skip
+
+    table = lm.lineage_table({
+        "A": hits({"GATA_pos_high": 300, "CTCF_pos_high": 400, "KLF-SP_pos_high": 300}),
+        "B": hits({"IRF_pos_high": 200, "CTCF_pos_high": 100, "KLF-SP_pos_high": 700}),
+        "C": hits({"TEAD_pos_high": 1, "CTCF_pos_high": 49, "KLF-SP_pos_high": 950}),
+    })  # fmt: skip
+    t = table.set_index(["cell_type", "cluster"])
+    assert np.isclose(t.loc[("A", "GATA_pos_high"), "share"], 0.3)
+    others = (0.1 + 0.049) / 2  # CTCF in B and C
+    assert np.isclose(t.loc[("A", "CTCF_pos_high"), "enrichment"], (0.4 + 1e-4) / (others + 1e-4))
+    lineage = table[table["is_lineage"]].groupby("cell_type")["cluster"].apply(set).to_dict()
+    # CTCF is enriched in A but never lineage; TEAD in C is below the share floor
+    assert lineage == {"A": {"GATA_pos_high"}, "B": {"IRF_pos_high"}}
+
+
+def test_lineage_features_count_hits_of_the_chosen_clusters():
+    lm = _lineage()
+    hits = pd.DataFrame({"chr": "chr1", "start": [10, 20, 30, 300], "end": [15, 25, 35, 305],
+                         "name": ["GATA_pos_high", "GATA_pos_high", "CTCF_pos_high", "GATA_pos_high"]})  # fmt: skip
+    elements = pd.DataFrame({"chr": "chr1", "start": [0, 100, 290], "end": [50, 200, 310]})
+    out = lm.lineage_features(elements, hits, ["GATA_pos_high"])
+    assert out["element_n_lineage_hits"].tolist() == [2, 0, 1]
+    assert out["element_is_lineage"].tolist() == [1, 0, 1]
