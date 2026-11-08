@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from sce2g import elements, features, kendall, matrix, model, predictors, rna
+from sce2g import background, elements, features, kendall, matrix, model, predictors, rna
 from sce2g import reference as _reference
 from sce2g.abc import io, regions
 from sce2g.abc import signal as _signal
@@ -31,6 +31,7 @@ class Result:
     cells: list[str] = field(default_factory=list)
     fragment_count: int = 0
     umi_count: int = 0
+    specificity: dict[str, pd.DataFrame] | None = None
 
 
 def cluster(
@@ -50,6 +51,8 @@ def cluster(
     hic=None,
     cv: bool = False,
     score_column: str = "e2g_score_qnorm",
+    kendall_null: str | None = None,
+    specificity: bool = False,
     store=None,
     workdir=None,
     threads: int | None = None,
@@ -93,6 +96,13 @@ def cluster(
         ``score_column`` starting with ``e2g_score_cv``.
     score_column
         Score that pairs are thresholded on (legacy ``final_score_col``).
+    kendall_null
+        Kendall background computed with the Kendall correlations: ``trans``, ``far_cis`` or
+        ``both`` (:func:`sce2g.background.nulls`). Its statistics are added to the genes, for
+        the ``kendall_z_*`` and ``arc_z_*`` predictors. Ignored, with a warning, without RNA
+        counts and a model that uses Kendall correlations.
+    specificity
+        Also compute the specificity report of each ``kendall_null`` (``Result.specificity``).
     store
         Directory to write the cluster's feature store to (see :mod:`sce2g.store`); features
         are then computed through it.
@@ -114,6 +124,10 @@ def cluster(
             "gene classes need one row per gene_id; legacy tables (by gene name) convert with "
             "sce2g.legacy.convert_table(source, target, 'gene_classes', genes)"
         )
+    if kendall_null not in (None, *background.NULLS, "both"):
+        raise ValueError(f"kendall_null must be {', '.join(background.NULLS)} or both")
+    if specificity and kendall_null is None:
+        raise ValueError("the specificity report needs a kendall_null")
     loaded = [m if isinstance(m, model.Model) else model.Model.load(m) for m in models]
     if rna_counts is None:
         loaded = [m for m in loaded if not features.uses_rna(m.scoring_table)]
@@ -150,20 +164,33 @@ def cluster(
         cells = matrix.select_cells(cells, max_cells)
         pairs = kendall.pairs(abc.peaks, pred)
         unique = pairs.drop_duplicates("peak_id")[["chr", "start", "end"]]
-        access = matrix.accessibility(fragments, unique, cells)
         names = rna.gene_names(gtf) if gtf is not None and counts.gene_ids is None else None
         ids = rna.gene_ids(counts, genes, names)
         used = counts.cells_subset(cells)
-        result.kendall, metrics = kendall.expression_pairs(
-            pairs, used, access, gene_ids=ids, threads=threads
-        )
+        result.kendall, metrics, matrices = kendall.expression_tests(
+            pairs, used, matrix.accessibility(fragments, unique, cells), gene_ids=ids,
+            threads=threads,
+        )  # fmt: skip
         metrics = metrics[list(predictors.expression.COLUMNS)].rename_axis(GENE).reset_index()
         gene_table = gene_table.merge(metrics, on=GENE, how="left")
         gene_table["gene_is_in_rna"] = gene_table["rna_tpm"].notna()
+        if kendall_null is not None:
+            stats, result.specificity = background.nulls(
+                result.kendall, matrices, gene_table, kendall_null, specificity=specificity,
+                threads=threads,
+            )  # fmt: skip
+            gene_table = gene_table.merge(stats, on=GENE, how="left")
+        del matrices
         inputs.genes = gene_table
         result.umi_count = int(used.matrix.sum())
         result.cells = cells
         inputs.kendall = result.kendall
+    elif kendall_null is not None:
+        warnings.warn(
+            f"{name}: kendall_null is ignored without RNA counts and a model that uses Kendall "
+            "correlations",
+            stacklevel=2,
+        )
     result.genes = gene_table
     params = model_params(loaded)
     columns = features.union([m.scoring_table for m in loaded])

@@ -17,6 +17,7 @@ _SUBMODULES = (
     "matrix",
     "rna",
     "kendall",
+    "background",
     "arc",
     "features",
     "model",

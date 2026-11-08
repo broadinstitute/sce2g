@@ -26,9 +26,11 @@ directories, comma-separated, and defaults to the config's `models`. Other
 config keys are `models` (a list or comma-separated; default `multiome_powerlaw_v3` and
 `scATAC_powerlaw_v3`; samples without RNA run only the models that need none), `max_cells`
 (20000), `rna_filtered` (true), `score_column` (`e2g_score_qnorm`, the score that pairs are
-thresholded on; `e2g_score`, `e2g_score_cv` or `e2g_score_cv_qnorm`), `reference` (`genes`, `tss`, `gtf`; by default the files
-of the reference directory, see {doc}`install`) and `abc`, the candidate elements and activity
-({doc}`abc/methods`):
+thresholded on; `e2g_score`, `e2g_score_cv` or `e2g_score_cv_qnorm`), `kendall_null` (none;
+`trans`, `far_cis` or `both` computes the Kendall background, see {doc}`methods`),
+`specificity` (false; true, with `kendall_null`, also writes its specificity report),
+`reference` (`genes`, `tss`, `gtf`; by default the files of the reference directory, see
+{doc}`install`) and `abc`, the candidate elements and activity ({doc}`abc/methods`):
 
 ```yaml
 abc:
