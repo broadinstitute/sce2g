@@ -109,6 +109,18 @@ competing promoters). Branch `abc/partition`, `partition_plan.md` for the full r
 | Step 1 element-side shares (expressed genes within 500 kb) | v3 + `arc_share` +0.007* / +0.006 / -0.004; the distance-share control +0.010* / +0.009* / -0.004; gains at 10-50 kb, IGVF -0.04 at ≥ 100 kb; on `pl_all` +0.002 / +0.001 / -0.005 | Fail (mechanism check) |
 | Gene-choice diagnostic: within-element AUROC of each signal | Distance 0.89 on the conditioned elements, best of all; nothing beats it at ≥ 100 kb (distance 0.52, Kendall 0.67 n.s.) or in the elements v3 gets wrong (Kendall at chance, Hi-C no better) | No signal for a partition; stop |
 
+## ChromBPNet sequence features (2026-11-08)
+
+ENCODE's ChromBPNet model of K562 ATAC-seq ENCSR868FGK (annotation ENCSR893SUD): counts
+contribution scores and MotifCompendium motif instances of each element; no STARR-seq or MPRA
+data. Branch `abc/chrombpnet`, `chrombpnet_plan.md` (pre-registered) for the full results.
+
+| Test | Result | Verdict |
+|---|---|---|
+| Coverage gate | Selected regions cover 71-77 % of store elements, 94.9 % of functional and 89.4 % of other CRISPR elements; coverage alone adds -0.001 | No leak; fill 0 |
+| On v3 (no ChIP) | Families (GATA, AP-1, CTCF, ETS, KLF/SP) +0.018* / +0.017* / +0.023*; all features +0.023* / +0.020* / +0.024*, at 10-50 kb; summed attribution 0.000, max attribution +0.008* / +0.010* / +0.012* | +0.02 without ChIP |
+| On the ENCODE marks (`pl_enc`, primary) | All features +0.005 / +0.005 / +0.006, intervals across 0 | Fail: little beyond the marks |
+
 ## Library branches
 
 | Branch | What | Status |
