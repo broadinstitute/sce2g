@@ -134,6 +134,24 @@ data. Branch `abc/chrombpnet`, `chrombpnet_plan.md` (pre-registered) for the ful
 | On v3 (no ChIP) | All 0.653 / 0.628 / 0.611; families 0.648 / 0.625 / 0.609; max attribution 0.638 / 0.618 / 0.599; summed attribution 0.630 / 0.608 / 0.586 | Families (GATA, AP-1, CTCF, ETS, KLF/SP) +0.018* / +0.017* / +0.023*; all features +0.023* / +0.020* / +0.024*, at 10-50 kb; summed attribution 0.000, max attribution +0.008* / +0.010* / +0.012* | +0.02 without ChIP |
 | On the ENCODE marks (`pl_enc`, primary) | All 0.688 / 0.659 / 0.655; families 0.685 / 0.658 / 0.654 | All features +0.005 / +0.005 / +0.006, intervals across 0 | Fail: little beyond the marks |
 | On v3 + CTCF motif (post hoc) | All + max attribution 0.662 / 0.636 / 0.618 (gated 0.657 / 0.629 / 0.550); families 0.654 / 0.631 / 0.616 | +0.016* / +0.011 / +0.015* over v3 + CTCF motif (0.646 / 0.625 / 0.604); the CTCF family adds nothing beyond the motif odds, GATA and the largest attribution keep their weight | +0.01-0.016 beyond the motif; post hoc |
+| K562 validation screens (post hoc set) | v3 0.471 / 0.528 / 0.497; + CTCF motif 0.501 / 0.552 / 0.512; + ChromBPNet 0.521 / 0.580 / 0.542; + both 0.531 / 0.590 / 0.541 | + both +0.059* / +0.062* / +0.044* over v3; + ChromBPNet +0.049* / +0.051* / +0.045* | Replicates on screens not used for training |
+
+## Quantile normalization of activity (2026-11-08)
+
+ABC rank-maps each element's ATAC RPM onto a K562 DHS reference (`qnorm_K562.tsv`) before activity x
+contact. Branch `abc/qnorm-impact`, `qnorm_plan.md` (written before running): ABC and ARC-E2G
+rebuilt from the stores' raw RPM (from the normalized activity the rebuild equals the stored
+scores exactly, in all eight stores), models refitted on each set. Δ = without the map minus with
+it.
+
+| Test | AUPRC without the map | Result | Verdict |
+|---|---|---|---|
+| K562 held out | v3 0.627 / 0.613 / 0.585; scATAC 0.586 / 0.599 / 0.584 | v3 -0.003 / +0.005* / -0.001; scATAC -0.001 / +0.006* / -0.001 | No cost |
+| K562 validation screens | v3 0.459 / 0.521 / 0.489 | v3 -0.012 / -0.008 / -0.008; scATAC -0.007 / -0.005 / -0.010 (all n.s.) | No cost |
+| Lines (K562-trained models) | v3: GM12878 0.536, HCT116 0.372, WTC11 c5 / d0 0.242 / 0.224, Jurkat 0.221 | v3 +0.003, +0.023, -0.009 / -0.003, -0.046 (7 positives); scATAC +0.008, +0.010, -0.008 / -0.006, -0.119; all n.s. | No cost; keep it (the models and thresholds assume it) |
+
+The score map (`e2g_score_qnorm`) is monotone within a sample and cannot change AUPRC; its effect
+on how many links a fixed threshold calls per cell type is not measured.
 
 ## Library branches
 
