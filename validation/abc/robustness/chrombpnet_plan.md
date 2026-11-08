@@ -210,3 +210,41 @@ every cell type and chosen without CRISPR labels (`lineage_motifs.py`):
 Each is the cell type's known lineage program (erythroid, B cell, epithelial AP-1, pluripotency,
 T cell). The first run let `CTCF_pos_low` into HCT116's list; the rule excludes every CTCF cluster,
 as written above, and the table was recomputed.
+
+## Validation and lineage results (2026-11-08)
+
+`attr` = `element_attr_pos_sum`, `element_attr_max` and the two motif counts; `fam` adds the five
+K562 families, `lin` adds `element_is_ctcf` and the two lineage columns. AUPRC (Δ from the base).
+
+| set | K562 held out | K562 validation screens |
+|---|---|---|
+| v3 | 0.630 / 0.608 / 0.587 | 0.471 / 0.528 / 0.497 |
+| v3 + attr + fam | 0.656 / 0.630 / 0.613 (+0.026* / +0.022* / +0.027*) | 0.523 / 0.577 / 0.538 (+0.051* / +0.049* / +0.041*) |
+| v3 + attr + lin | 0.654 / 0.634 / 0.618 (+0.024* / +0.026* / +0.032*) | 0.520 / 0.578 / 0.548 (+0.049* / +0.050* / +0.051*) |
+| v3 + CTCF motif | 0.646 / 0.625 / 0.604 | 0.501 / 0.552 / 0.512 |
+| + attr + fam (`ctcf_cbp_max`) | 0.662 / 0.636 / 0.618 (+0.016* / +0.011 / +0.015*) | 0.531 / 0.590 / 0.541 (+0.030 / +0.039* / +0.029) |
+| + attr + lin | 0.659 / 0.640 / 0.622 (+0.013* / +0.014* / +0.019*) | 0.531 / 0.595 / 0.554 (+0.030 / +0.043* / +0.042*) |
+
+Lines (K562-trained models, each line's own ChromBPNet model and lineage clusters; Δ from v3):
+
+| set | GM12878 (18) | HCT116 (36) | WTC11 c5 / d0 (40) | Jurkat (7) |
+|---|---|---|---|---|
+| v3 | 0.534 | 0.348 | 0.251 / 0.227 | 0.268 |
+| + CTCF motif | 0.560 | 0.386 | 0.217 / 0.176 | 0.557* |
+| + attr + fam | 0.560 | 0.390 | 0.241 / 0.222 | 0.418 |
+| + attr + lin | 0.552 | 0.382 | 0.227 / 0.193 (-0.034*) | 0.290 |
+| + CTCF motif + attr + fam | 0.597 (+0.063) | 0.409 (+0.061) | 0.222 / 0.195 | 0.641* |
+| + CTCF motif + attr + lin | 0.567 | 0.403 | 0.200 / 0.167 (-0.060*) | 0.555* |
+
+- K562: the lineage columns match the families (the expectation), and the gain replicates on the
+  validation screens, larger than on the training pairs. The lineage hit count carries a weight
+  of +0.51.
+- Lines: **the lineage columns do not beat the families** (the expectation is not met): they are
+  0.01-0.03 lower everywhere, within noise. GM12878 and HCT116 lean positive with every ChromBPNet
+  set (up to +0.06, n.s. with 18 and 36 positives); WTC11 loses with every set that carries CTCF
+  information (significantly on d0 for the lineage sets), as the CTCF motif did; Jurkat's 7
+  positives cannot be read.
+- Reading: in other cell types the K562 GATA indicator is 0 everywhere, so the family model falls
+  back on CTCF, AP-1, ETS and KLF/SP terms that exist in every cell type; the lineage column asks
+  one K562-trained weight to mean the same for SOX/POU in WTC11 as for GATA in K562, which these
+  lines cannot confirm. Transfer beyond K562 is not shown for either encoding.
