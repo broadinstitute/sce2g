@@ -152,6 +152,54 @@ On the tested benchmark pairs (max over peaks, clipped at 0):
 - Raw Spearman rho agrees poorly in Xu (0.40). It is not adjusted for depth, and Xu's RNA is the
   deepest.
 
-### Step 1: accuracy
+### Step 1: accuracy (2026-11-19)
 
-(Filled in after the runs.)
+Models were trained on Xu with one chromosome held out at a time. The tables give AUPRC on the
+9,686 pairs, ungated, with the paired Δ and its 95 % interval. Outputs are in
+`OUT/accuracy/{v3_multiome+v3_o4g+v3_o4g_tested, abc_kendall+abc_o4g, ctcf_cbp_max+ctcf_cbp_o4g}.tsv`
+and `OUT/accuracy/validation/`.
+
+| Set | Xu | Wang | IGVF |
+|---|---|---|---|
+| `v3_multiome` | 0.630 | 0.608 | 0.587 |
+| `v3_o4g` (primary) | 0.630, Δ -0.001 [-0.003, 0.002] | 0.608, Δ +0.001 [-0.002, 0.003] | 0.585, Δ -0.001 [-0.004, 0.002] |
+| `v3_o4g_tested` (control) | 0.628, Δ -0.002 [-0.003, -0.001] | 0.608, Δ 0.000 | 0.585, Δ -0.002 [-0.005, 0.001] |
+| `abc_kendall` | 0.627 | 0.604 | 0.574 |
+| `abc_o4g` | 0.603, Δ -0.023 [-0.038, -0.009] | 0.601, Δ -0.004 [-0.017, 0.011] | 0.583, Δ +0.009 [-0.004, 0.022] |
+| `ctcf_cbp_max` | 0.662 | 0.636 | 0.618 |
+| `ctcf_cbp_o4g` | 0.661, Δ -0.001 [-0.002, 0.001] | 0.635, Δ -0.000 [-0.002, 0.002] | 0.617, Δ -0.002 [-0.004, 0.001] |
+
+Gated, the Δ values are the same within 0.001 to 0.004.
+
+**Coefficients** (on log(|x| + 0.01)):
+- In v3: `o4g_zero_z` +0.025, `o4g_count_z` +0.022, `arc_e2g_score` +1.724 → +1.672.
+- In place of Kendall: zero z +0.125, count z +0.088 (`kendall` had +1.368), `abc_score` +1.581 →
+  +1.716.
+- On `ctcf_cbp_max`: +0.013 and +0.026.
+
+**Distance bands** (`v3_o4g`): no band gains. The largest Δ is +0.004 under 10 kb on IGVF, and all
+intervals include 0. The 10-100 kb band has Δ between -0.007 and +0.001.
+
+**Validation screens** (2,648 pairs, 85 positives; all screens, ungated):
+
+| Comparison | Xu | Wang | IGVF |
+|---|---|---|---|
+| v3 0.471 / 0.528 / 0.497 → `v3_o4g` | -0.001 | +0.001 | +0.001 (all n.s.) |
+| `abc_kendall` 0.500 / 0.518 / 0.472 → `abc_o4g` | -0.050* | +0.018 | +0.025 (n.s.) |
+| `ctcf_cbp_max` 0.531 / 0.590 / 0.541 → `ctcf_cbp_o4g` | +0.003 | +0.000 | -0.002 (all n.s.) |
+
+**Verdict: fail.**
+- The primary Δ is within ±0.0015 on all three datasets, with every interval across 0, so the cell
+  lines are not run.
+- Expectations:
+  - Gain under +0.01: held (the gain is about 0).
+  - Zero z vs Kendall at 0.7-0.9: lower, 0.62-0.77.
+  - A gain at 10-100 kb from the depth adjustment: not seen.
+- Once ARC-E2G is in the model, the association adds nothing. ARC already carries the Kendall
+  signal, and Open4Gene's extra pieces (depth and MT covariates, separate detection and level, ATAC
+  counts) add no ranking information on these pairs.
+- In place of Kendall it is worse on Xu: -0.023 on the benchmark and -0.050 on the validation
+  screens, both with intervals excluding 0. On Wang and IGVF it is level or slightly better, within
+  noise. A likely cause on Xu is the 442 tests without a zero cell, whose highly expressed genes get
+  fill 0. Kendall has no such hole.
+- No library predictor follows.
