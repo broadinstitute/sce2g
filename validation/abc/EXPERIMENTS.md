@@ -155,6 +155,25 @@ it.
 The score map (`e2g_score_qnorm`) is monotone within a sample and cannot change AUPRC; its effect
 on how many links a fixed threshold calls per cell type is not measured.
 
+## Open4Gene association (2026-11-18)
+
+Open4Gene (hbliu/Open4Gene v1.1.0) fits a hurdle model of each gene's UMIs per cell on the peak's
+ATAC cut counts, adjusted for log UMIs and percent MT:
+- a logit zero part, for whether the gene is detected;
+- a zero-truncated NB2 count part, for its level.
+
+It was refitted in Python on the peak-gene pairs under the K562 CRISPR pairs, about 12k tests per
+dataset. The count part uses our own fit, because statsmodels' fit failed on near-Poisson genes.
+The features are the z of ATAC in each part, clipped at 0, max over the element's peaks, fill 0.
+Branch `abc/open4gene`; see `open4gene_plan.md` (pre-registered) for the full results.
+
+| Test | AUPRC | Result | Verdict |
+|---|---|---|---|
+| Coverage and agreement (step 0) | — | Tested: 90 / 92 / 84 % of positives, 86 / 91 / 83 % of negatives; in Xu, 442 tests of highly expressed genes have no zero cell and cannot be fitted. Zero-part z vs Kendall: Spearman 0.63 / 0.62 / 0.77; count-part z 0.49 / 0.41 / 0.31 | Not a copy of Kendall; small gap in Xu, control run |
+| On v3 (primary) | v3 + both z 0.630 / 0.608 / 0.585 | -0.001 / +0.001 / -0.001 (n.s.); coefficients +0.025 and +0.022; no distance band gains; validation screens ±0.001; coverage control -0.002* / 0.000 / -0.002 | Fail |
+| In place of Kendall (ABC + association) | ABC + Kendall 0.627 / 0.604 / 0.574; ABC + Open4Gene 0.603 / 0.601 / 0.583 | -0.023* / -0.004 / +0.009; validation -0.050* / +0.018 / +0.025 | Worse on Xu, level elsewhere |
+| On v3 + CTCF motif + ChromBPNet | 0.661 / 0.635 / 0.617 | -0.001 / -0.000 / -0.002 (n.s.); validation +0.003 / +0.000 / -0.002 | Nothing added |
+
 ## Library branches
 
 | Branch | What | Status |
