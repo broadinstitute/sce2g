@@ -24,7 +24,9 @@ Does its association, added to v3 or used in place of Kendall, raise held-out AU
 - For each, the peaks of the store's Kendall table that overlap it for that gene (the same peak-gene
   pairs as Kendall).
 
-**Cells:** all cells of the RNA matrix (7,821 / 4,574 / 4,459), as `predict.cluster` uses them.
+**Cells:** all cells of the RNA matrix (7,821 / 4,574 / 4,459), as `predict.cluster` uses them for
+Kendall. The pre-registered 8,882 for IGVF was the paper's cell count of the IGVF run, not the RNA
+matrix's (corrected 2026-11-18).
 
 **Fit:** Open4Gene's `AssociationTest` with `Celltype = "All"`, `Binary = FALSE` and
 `MinNum.Cells = 5`.
@@ -169,7 +171,8 @@ and `OUT/accuracy/validation/`.
 | `ctcf_cbp_max` | 0.662 | 0.636 | 0.618 |
 | `ctcf_cbp_o4g` | 0.661, Δ -0.001 [-0.002, 0.001] | 0.635, Δ -0.000 [-0.002, 0.002] | 0.617, Δ -0.002 [-0.004, 0.001] |
 
-Gated, the Δ values are the same within 0.001 to 0.004.
+Gated, the Δ values are within 0.002 of the ungated ones, except `abc_o4g` on IGVF (+0.004 gated,
++0.009 ungated); no interval changes side of 0.
 
 **Coefficients** (on log(|x| + 0.01)):
 - In v3: `o4g_zero_z` +0.025, `o4g_count_z` +0.022, `arc_e2g_score` +1.724 → +1.672.
@@ -200,6 +203,6 @@ intervals include 0. The 10-100 kb band has Δ between -0.007 and +0.001.
   counts) add no ranking information on these pairs.
 - In place of Kendall it is worse on Xu: -0.023 on the benchmark and -0.050 on the validation
   screens, both with intervals excluding 0. On Wang and IGVF it is level or slightly better, within
-  noise. A likely cause on Xu is the 442 tests without a zero cell, whose highly expressed genes get
-  fill 0. Kendall has no such hole.
+  noise. The loss on Xu is at 50 kb and beyond (-0.067 and -0.068). Its cause is not tested: the 442
+  Xu tests without a zero cell (fill 0) are one candidate, but they are under 4 % of the tests.
 - No library predictor follows.
